@@ -174,10 +174,8 @@ services:
       homehub.route: "/music/"
       homehub.icon: "music"
       homehub.description: "Cassette-deck streaming"
-    command:
-      - sh
-      - -c
-      - exec uv run gunicorn 'app:create_app()' -c gunicorn.conf.py
+    # No command: the image's own (gunicorn straight from the virtualenv, whose
+    # config runs the migrations). `uv run` installed the dev tools on every start.
     healthcheck:
       test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5003/healthz')"]
       interval: 30s
