@@ -125,3 +125,26 @@ async def test_tapes_add_to_missing_playlist_is_an_error(config, backend, fake):
         lambda r, m: httpx.Response(404, json={"error": "The requested URL was not found on the server."}))
     err, text = await run(config, backend, "tapes_add_to_playlist", playlist_id=3, track_ids=[1])
     assert err and "Not found." in text
+
+
+async def test_tapes_search_youtube_gives_links_to_rip_and_channels_to_follow(config, backend, fake):
+    @fake.on("GET", "tapes", r"/api/youtube/search")
+    def search(request, m):
+        assert request.url.params["q"] == "dwarkesh" and request.url.params["limit"] == "8"
+        return httpx.Response(200, json=[
+            {"title": "Episode 1", "url": "https://www.youtube.com/watch?v=a", "channel": "Dwarkesh",
+             "channel_url": "https://www.youtube.com/@dwarkesh", "duration": 3600},
+            {"title": "Clip", "url": "https://www.youtube.com/watch?v=b", "channel": "", "channel_url": "", "duration": None},
+        ])
+
+    err, text = await run(config, backend, "tapes_search_youtube", query="dwarkesh")
+    assert not err, text
+    first, second = text.splitlines()
+    assert "https://www.youtube.com/watch?v=a" in first and "channel Dwarkesh https://www.youtube.com/@dwarkesh" in first
+    assert "channel" not in second
+
+
+async def test_tapes_search_youtube_with_no_results(config, backend, fake):
+    fake.on("GET", "tapes", r"/api/youtube/search")(lambda r, m: httpx.Response(200, json=[]))
+    err, text = await run(config, backend, "tapes_search_youtube", query="zzzz")
+    assert not err and text == "Nothing on YouTube for 'zzzz'."

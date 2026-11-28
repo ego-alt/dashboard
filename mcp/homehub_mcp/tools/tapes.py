@@ -50,8 +50,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         description=(
             "Rip audio from a link (YouTube, SoundCloud, Bandcamp and other sites yt-dlp "
             "supports) into the music library. A playlist link queues every track and "
-            "creates a matching playlist. Tapes can't search the web; you need the link "
-            "itself, so find it with your own search tool first if you have one. Rips run "
+            "creates a matching playlist. Find YouTube links with tapes_search_youtube. Rips run "
             "in the background; check them with tapes_list_downloads. Duplicates of songs "
             "already in the library are detected and skipped."
         ),
@@ -65,6 +64,32 @@ def register(server: MCPServer, deps: Deps) -> None:
         if res.get("playlist"):
             msg += f" They'll be collected in a new playlist '{res['playlist']}'."
         return msg
+
+    @server.tool(
+        name="tapes_search_youtube",
+        annotations=FETCH,
+        description=(
+            "Search YouTube for videos. Nothing is downloaded: each result has the video's "
+            "link (for tapes_download) and its channel's link (for tapes_add_podcast, to "
+            "follow the channel as a show)."
+        ),
+    )
+    async def tapes_search_youtube(
+        query: Annotated[str, Field(min_length=1)],
+        limit: Annotated[int, Field(ge=1, le=20)] = 8,
+    ) -> str:
+        results = await call("GET", "/api/youtube/search", params={"q": query, "limit": limit})
+        if not results:
+            return f"Nothing on YouTube for '{query}'."
+        lines = []
+        for r in results:
+            line = f"{r['title']} · {duration(r.get('duration'))} · {r['url']}"
+            if r.get("channel"):
+                line += f" · channel {r['channel']}"
+                if r.get("channel_url"):
+                    line += f" {r['channel_url']}"
+            lines.append(line)
+        return "\n".join(lines)
 
     @server.tool(
         name="tapes_list_downloads",

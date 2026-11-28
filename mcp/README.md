@@ -85,22 +85,23 @@ Two caveats:
   through a tunnel would make cloud clients work; keep the dashboard and apps
   off it.
 
-## Tools (32)
+## Tools (33)
 
 The day marker is intentionally absent: it is never read, shown or set.
 
 | Calendar | Tapes | Library |
 |---|---|---|
 | `calendar_get_day` | `tapes_download` | `library_find_book` |
-| `calendar_list_entries` | `tapes_list_downloads` | `library_list_books` |
-| `calendar_get_entry` | `tapes_dismiss_download` | `library_get_book` |
-| `calendar_search` | `tapes_search_tracks` | `library_update_book` |
-| `calendar_create_entry` | `tapes_list_playlists` | `library_list_tags` |
-| `calendar_update_entry` | `tapes_get_playlist` | `library_restore_book` |
-| `calendar_restore_entry` | `tapes_create_playlist` | |
-| `calendar_set_mood` | `tapes_rename_playlist` | |
-| `calendar_add_to_day_note` | `tapes_add_to_playlist` | |
-| `calendar_stats` | `tapes_remove_from_playlist` | |
+| `calendar_list_entries` | `tapes_search_youtube` | `library_list_books` |
+| `calendar_get_entry` | `tapes_list_downloads` | `library_get_book` |
+| `calendar_search` | `tapes_dismiss_download` | `library_update_book` |
+| `calendar_create_entry` | `tapes_search_tracks` | `library_list_tags` |
+| `calendar_update_entry` | `tapes_list_playlists` | `library_restore_book` |
+| `calendar_restore_entry` | `tapes_get_playlist` | |
+| `calendar_set_mood` | `tapes_create_playlist` | |
+| `calendar_add_to_day_note` | `tapes_rename_playlist` | |
+| `calendar_stats` | `tapes_add_to_playlist` | |
+| | `tapes_remove_from_playlist` | |
 | | `tapes_update_track` | |
 | | `tapes_restore_track` | |
 | | `tapes_list_podcasts` | |
