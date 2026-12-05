@@ -190,9 +190,11 @@ pull_image() {  # repo-folder service [suffix: "-mcp" for the dashboard's mcp]
   ref="ghcr.io/$slug$suffix:$sha"
   docker pull -q "$ref" >/dev/null 2>&1 || return 1
   docker tag "$ref" "$service:dev"
-  # Keep this and the one before (for a rollback); older pulls go.
+  # Keep this and the one before (for a rollback); older pulls go, and so do images
+  # nothing names any more (a local build replaced, a :dev tag moved on).
   docker images --format '{{.Repository}}:{{.Tag}}' "ghcr.io/$slug$suffix" | tail -n +3 \
     | xargs -r docker rmi >/dev/null 2>&1 || true
+  docker image prune -f >/dev/null 2>&1 || true
 }
 
 # The service's image for what's checked out: CI's if it published one,
