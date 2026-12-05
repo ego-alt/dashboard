@@ -177,8 +177,10 @@ def test_render_compose_and_routes(tmp_path):
     assert f'build: "{stack / "situation"}"' in compose and 'APPLICATION_ROOT: "/situation"' in compose
     assert f'"{stack / "situation" / "instance"}:/app/instance"' in compose and '"5000"' in compose
     assert 'homehub.accent: "#ffb020"' in compose
+    assert 'INTERNAL_AUTH_SECRET: "${INTERNAL_AUTH_SECRET:-}"' in compose          # read from the Pi's .env
     route = (state_dir / "generated" / "nginx" / "situation.locations").read_text()
     assert "set                $app_situation http://situation:5000;" in route and "auth_request" in route
+    assert "proxy_set_header   X-Internal-Auth $internal_auth;" in route           # with who you are
     assert (state_dir / "generated" / "icons" / "situation.svg").read_text().startswith("<svg")
     assert r.render(state_dir, stack) is False                       # nothing changed: no nginx reload
 
@@ -265,3 +267,15 @@ def test_with_a_token_files_come_through_the_api(monkeypatch):
     assert github.raw("ego-alt/situation", "main", "homestack.toml") == (200, "title = 'x'")
     assert calls[0][0] == "https://api.github.com/repos/ego-alt/situation/contents/homestack.toml?ref=main"
     assert calls[0][1]["accept"] == "application/vnd.github.raw"
+
+
+def test_every_route_that_says_who_you_are_sends_the_secret_too():
+    """An app trusts X-Forwarded-User only with X-Internal-Auth (docs/APPS.md, the contract), so
+    a route that passes one on without the other would sign everyone out of that app."""
+    conf = (ROOT / "nginx" / "conf.d" / "home.conf").read_text()
+    blocks = conf.split("location ")[1:]
+    named = [b for b in blocks if "X-Forwarded-User $user;" in b]
+    assert len(named) >= 3 and all("X-Internal-Auth $internal_auth;" in b for b in named)
+    assert "include /etc/nginx/internal/*.conf;" in conf
+    template = (ROOT / "nginx" / "templates" / "internal-auth.conf.template").read_text()
+    assert '"${INTERNAL_AUTH_SECRET}"' in template and "$internal_auth" in template

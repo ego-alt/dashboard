@@ -1,0 +1,8 @@
+# The secret nginx sends each app along with who you are (X-Internal-Auth). The apps
+# trust X-Forwarded-User only when it comes with this, so another container on the
+# compose network can't call them as you. Rendered at start from INTERNAL_AUTH_SECRET
+# in .env (the image's envsubst step, filtered to that one name) into a tmpfs, so it's
+# never written to disk; empty when unset, and the apps then don't ask for it.
+map $host $internal_auth {
+    default "${INTERNAL_AUTH_SECRET}";
+}

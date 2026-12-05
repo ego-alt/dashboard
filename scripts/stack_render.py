@@ -51,7 +51,8 @@ def compose_yaml(apps: list[tuple[dict, dict]], stack_dir: pathlib.Path = STACK_
     lines.append("services:")
     for app, m in apps:
         n = app["name"]
-        env = {"APPLICATION_ROOT": f"/{n}", "AUTH_PROXY_HEADER": "X-Forwarded-User", **m["env"]}
+        env = {"APPLICATION_ROOT": f"/{n}", "AUTH_PROXY_HEADER": "X-Forwarded-User",
+               "INTERNAL_AUTH_SECRET": "${INTERNAL_AUTH_SECRET:-}", **m["env"]}
         lines += [
             f"  {n}:",
             f"    build: {json.dumps(str(stack_dir / n))}",
@@ -91,6 +92,7 @@ location /{name}/ {{
     auth_request_set   $user $upstream_http_x_user;
     proxy_set_header   X-Forwarded-User $user;
     proxy_set_header   X-Forwarded-User-Original "";
+    proxy_set_header   X-Internal-Auth $internal_auth;
 
     resolver           127.0.0.11 valid=30s ipv6=off;
     set                {var} http://{name}:{m["port"]};
