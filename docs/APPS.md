@@ -25,7 +25,7 @@ health = "/healthz"              # answers 2xx when the app is up (default /heal
 data = "/app/instance"           # a folder kept across deploys, at <stack>/<name>/instance on the Pi
 
 [env]                            # more environment; "${VAR}" reads the dashboard's .env on the Pi
-NTFY_TOPIC = "${NTFY_TOPIC}"
+FETCH_EVERY_MINUTES = "15"
 ```
 
 The rules live in `app/stack_manifest.py`; the Deploy tab and the Pi both use them.
