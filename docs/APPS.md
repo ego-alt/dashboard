@@ -37,12 +37,13 @@ What the stack gives every app:
 - **Sign-in.** nginx lets a request through only with a dashboard session (or a dashboard API token, for native apps), and adds `X-Forwarded-User`: who it is. Deciding which apps a user may open belongs here too, once it's built, so apps never need to know.
 - **Signed out.** When the session ends, nginx answers the page's requests with a 401 and `X-Signed-Out: 1`, and a full page load goes to the dashboard's sign-in.
 - **Its own path:** `/<name>/`, with the prefix removed before the request reaches the app and passed as `X-Forwarded-Prefix`. `APPLICATION_ROOT` is set to `/<name>` (in Flask, `ProxyFix(x_prefix=1)` makes `url_for` use it).
-- **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, and anything under `[env]`.
+- **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, `INTERNAL_AUTH_SECRET` (empty until the Pi's `.env` sets it), and anything under `[env]`.
+- **A secret with the user header.** nginx and `mcp` send `X-Internal-Auth: <INTERNAL_AUTH_SECRET>` alongside `X-Forwarded-User` (nginx renders it from `nginx/templates/` into a tmpfs at start).
 - **Deploys, rollbacks and backups** (below), and websockets passed through.
 
 What every app owes the stack:
 
-1. **Trust the user header only in the stack.** Read `X-Forwarded-User` only when `AUTH_PROXY_HEADER` is set, and create the user on their first visit.
+1. **Trust the user header only in the stack.** Read `X-Forwarded-User` only when `AUTH_PROXY_HEADER` is set and, when `INTERNAL_AUTH_SECRET` is set, only with `X-Internal-Auth` equal to it (compared in constant time). Create the user on their first visit. Another container on the compose network can then send the header but not be believed.
 2. **Fail safe on its own.** Without the header (run outside the stack, or reached directly) an app has its own sign-in, or refuses. It is never open to whoever reaches it.
 3. **Answer the health path** without signing in, and only when it can do its job.
 4. **Build every link from the prefix.** Never assume the app is at `/`.
@@ -58,9 +59,9 @@ Where the apps stand:
 | Calendar | yes | its own sign-in |
 | Library | yes | its own sign-in |
 | Tapes | yes | **open**: a single local user, for development |
-| Situation | no sign-in at all | **open** |
+| Situation | no sign-in (reads the header only to keep each person's forecast answers) | refuses whatever lacks `X-Internal-Auth`, once the secret is set; **open** without it |
 
-Two gaps remain (see the [roadmap](roadmap.md)): Tapes and Situation don't yet fail safe, and the apps trust the user header from anything on the compose network, not only nginx and `mcp` (the planned fix is a shared `X-Internal-Auth` secret, which `mcp` already sends).
+All four check `X-Internal-Auth` once `INTERNAL_AUTH_SECRET` is set. The gap that remains (see the [roadmap](roadmap.md)): Tapes run without `AUTH_PROXY_HEADER` is open to whoever reaches it.
 
 ## Adding one
 
