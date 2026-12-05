@@ -26,7 +26,7 @@ homestack.toml (everything but `title` is optional):
                                      # (on the Pi: <stack>/<name>/instance)
 
     [env]                            # extra environment; "${VAR}" reads the Pi's .env
-    NTFY_TOPIC = "${NTFY_TOPIC}"
+    FETCH_EVERY_MINUTES = "15"
 
 The app is served at /<name>/ (its repo's name) behind the dashboard's
 sign-in. Every request carries X-Forwarded-User (who) and X-Forwarded-Prefix

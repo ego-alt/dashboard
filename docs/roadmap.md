@@ -2,6 +2,8 @@
 
 What's left to do for the dashboard, the stack around it and the MCP server. The audits it came from (October 2026) are in git history; everything else from them is done.
 
+No push alerts, for the stack or any app: decided in December 2026. The Monitor page is where a down service shows.
+
 A trusted Tailscale certificate was tried and reverted in October 2026: the stack is reached by IP address, which no public certificate can cover, and the ts.net name is too clunky to use instead.
 
 **The stack contract** ([APPS.md](APPS.md#the-contract))
@@ -19,9 +21,6 @@ A trusted Tailscale certificate was tried and reverted in October 2026: the stac
 - **Add many songs to a tape in one call** (the endpoint takes one `track_id`), and add a book from a link (with a host check like Tapes' `netguard.py`).
 - **A "no notes" read mode** per connection, if diary text shouldn't reach a model vendor.
 - Not rechecked since the October audit: removing a tag from its last book may leave the tag offered in autocomplete.
-
-**Monitoring**
-- **Down and recovered alerts.** When a service is down for 3+ minutes, or the backup goes stale, send one push (ntfy is the simplest; it works on Android), and one when it recovers. Builds on the uptime sampler.
 
 **Feel**
 - **Loading skeletons**: each card drawn straight away with placeholder lines, instead of "Loading…".
