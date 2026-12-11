@@ -46,15 +46,6 @@ command -v restic  >/dev/null 2>&1 || die "restic not found on PATH"
 command -v sqlite3 >/dev/null 2>&1 || die "sqlite3 not found on PATH"
 [[ -n "${RESTIC_REPOSITORY:-}" ]] || die "RESTIC_REPOSITORY is not set (load /etc/restic/home-stack.env)"
 
-# Resolve an app's checkout dir, tolerating the dev clone name (library-app).
-resolve_app_dir() {
-  local app="$1" cand
-  for cand in "$app" "$app-app"; do
-    [[ -d "$STACK_ROOT/$cand" ]] && { printf '%s\n' "$STACK_ROOT/$cand"; return 0; }
-  done
-  return 1
-}
-
 # --- run-status file (consumed by the dashboard "Backups" card) -------------
 # Written on EVERY exit, success or failure, so a silently-failing backup is
 # still visible. The dashboard mounts this file read-only — never the repo
@@ -112,63 +103,56 @@ json.dump(data, open(path, "w"), indent=2)
 os.chmod(path, 0o644)
 EOF
 
-# --- 1. consistent SQLite snapshots -----------------------------------------
-# app:relative-db-path — the online-backup API is safe while the apps run.
-DB_SPECS=(
-  "dashboard:data/dashboard.db"
-  "library:instance/library.db"
-  "calendar:instance/events.db"
-  "tapes:instance/music.db"
-  "situation:instance/situation.db"
-)
+# --- 1. where the stack keeps its data ---------------------------------------
+# By convention (docs/APPS.md): each app keeps its data in <repo>/instance/,
+# ignored by git; the dashboard in data/. Every such folder is backed up, so a
+# new app is covered without touching this script. A folder that git tracks
+# (situation's data/, which is code) isn't data and is left out.
+DATA_DIRS=()
+for dir in "$STACK_ROOT"/*/; do
+  dir="${dir%/}"
+  [[ -d "$dir/.git" ]] || continue
+  for sub in instance data; do
+    [[ -d "$dir/$sub" ]] && git -C "$dir" check-ignore -q "$sub/.backup-probe" && DATA_DIRS+=( "$dir/$sub" )
+  done
+done
+(( ${#DATA_DIRS[@]} )) || die "no app data folders found under $STACK_ROOT"
 
+# --- 2. consistent SQLite snapshots -----------------------------------------
+# Every database in those folders, copied with the online-backup API (safe while
+# the apps run) and checked; the live files themselves are excluded below. Named
+# after the app ("calendar.db"), or app-and-path when it has more than one or it
+# sits in a subfolder ("dashboard-mcp-mcp.db").
 STAGE="snapshotting databases"
-for spec in "${DB_SPECS[@]}"; do
-  app="${spec%%:*}"; rel="${spec#*:}"
-  if ! dir="$(resolve_app_dir "$app")"; then
-    log "WARN  $app checkout not found under $STACK_ROOT — skipping"
-    continue
-  fi
-  src="$dir/$rel"
-  if [[ ! -f "$src" ]]; then
-    log "WARN  $app DB not found at $src — skipping"
-    continue
-  fi
-  dst="$DB_STAGE/$app.db"
-  log "snapshot $app -> $dst"
-  # .timeout lets the online backup wait out a writer instead of failing.
-  sqlite3 "$src" -cmd ".timeout 10000" ".backup '$dst'"
-  result="$(sqlite3 "$dst" 'PRAGMA integrity_check;')"
-  if [[ "$result" == "ok" ]]; then
-    DB_RESULTS="${DB_RESULTS:+$DB_RESULTS,}{\"app\":\"$app\",\"ok\":true}"
-  else
-    DB_RESULTS="${DB_RESULTS:+$DB_RESULTS,}{\"app\":\"$app\",\"ok\":false}"
-    die "$app snapshot failed integrity_check: $result"
-  fi
+for data in "${DATA_DIRS[@]}"; do
+  app="$(basename "$(dirname "$data")")"
+  mapfile -t dbs < <(find "$data" -name '*.db' -type f -not -path '*/cache/*' | sort)
+  top=0
+  for db in "${dbs[@]}"; do [[ "$(dirname "$db")" == "$data" ]] && top=$((top + 1)); done
+  for db in "${dbs[@]}"; do
+    rel="${db#"$data"/}"
+    if [[ "$rel" != */* && $top -eq 1 ]]; then name="$app"; else name="$app-${rel%.db}"; name="${name//\//-}"; fi
+    dst="$DB_STAGE/$name.db"
+    log "snapshot $name ($db) -> $dst"
+    # .timeout lets the online backup wait out a writer instead of failing.
+    sqlite3 "$db" -cmd ".timeout 10000" ".backup '$dst'"
+    result="$(sqlite3 "$dst" 'PRAGMA integrity_check;')"
+    if [[ "$result" == "ok" ]]; then
+      DB_RESULTS="${DB_RESULTS:+$DB_RESULTS,}{\"app\":\"$name\",\"ok\":true}"
+    else
+      DB_RESULTS="${DB_RESULTS:+$DB_RESULTS,}{\"app\":\"$name\",\"ok\":false}"
+      die "$name snapshot failed integrity_check: $result"
+    fi
+  done
 done
 
-# --- 2. assemble backup paths -----------------------------------------------
-PATHS=( "$DB_STAGE" )
+# --- 3. assemble backup paths -----------------------------------------------
+PATHS=( "$DB_STAGE" "${DATA_DIRS[@]}" )
 
-# App config (.env holds secrets; restic encrypts the repo at rest).
-for app in dashboard library calendar tapes; do
-  if dir="$(resolve_app_dir "$app")"; then
-    [[ -f "$dir/.env" ]] && PATHS+=( "$dir/.env" )
-  fi
+# Each app's config (.env holds secrets; restic encrypts the repo at rest).
+for data in "${DATA_DIRS[@]}"; do
+  [[ -f "$(dirname "$data")/.env" ]] && PATHS+=( "$(dirname "$data")/.env" )
 done
-
-# Calendar attachments (scanner uploads — small, irreplaceable).
-if dir="$(resolve_app_dir calendar)"; then
-  [[ -d "$dir/instance/attachments" ]] && PATHS+=( "$dir/instance/attachments" )
-fi
-
-# Situation's saved news snapshots: your labels refer to them, so without them
-# the labels can't be checked again.
-if dir="$(resolve_app_dir situation)"; then
-  [[ -d "$dir/instance/snapshots" ]] && PATHS+=( "$dir/instance/snapshots" )
-  # Its ground truth for grouping, one Claude-labelled file per week.
-  [[ -d "$dir/instance/groundtruth" ]] && PATHS+=( "$dir/instance/groundtruth" )
-fi
 
 # The phone apps' signing keys (restic encrypts them): lose one and phones
 # refuse every update to that app, so it can only be reinstalled from scratch.
@@ -179,14 +163,21 @@ KEYS_DIR="${SIGNING_KEYS_DIR:-$STACK_ROOT/../keys}"
 [[ -d "$BOOK_DIR"  ]] && PATHS+=( "$BOOK_DIR" )  || log "WARN  books dir $BOOK_DIR missing — skipping"
 [[ -d "$MUSIC_DIR" ]] && PATHS+=( "$MUSIC_DIR" ) || log "WARN  music dir $MUSIC_DIR missing — skipping"
 
-# --- 3. back up --------------------------------------------------------------
+# --- 4. back up --------------------------------------------------------------
 STAGE="backing up"
 log "backing up ${#PATHS[@]} path(s) to $RESTIC_REPOSITORY"
 restic backup \
   --tag "$TAG" \
   --exclude-caches \
   --exclude='covers' \
+  --exclude='cache' \
+  --exclude='thumbs' \
+  --exclude='phone-apps' \
   --exclude='_downloads' \
+  --exclude="$STACK_ROOT/*/*/**/*.db" \
+  --exclude="$STACK_ROOT/*/*/**/*.db-wal" \
+  --exclude="$STACK_ROOT/*/*/**/*.db-shm" \
+  --exclude="$STACK_ROOT/*/*/**/*.db-journal" \
   --exclude='*.bak' \
   --exclude='*.corrupt-*' \
   --exclude='*.pre-*.bak' \
@@ -196,7 +187,7 @@ restic backup \
   --exclude='node_modules' \
   "${PATHS[@]}"
 
-# --- 4. retention ------------------------------------------------------------
+# --- 5. retention ------------------------------------------------------------
 STAGE="pruning"
 # Pruning needs the repo to itself. A restic run that was killed (say a
 # restore drill stopped with pkill) leaves its lock behind and would block
@@ -211,7 +202,7 @@ restic forget \
   --keep-monthly "$KEEP_MONTHLY" \
   --prune
 
-# --- 4b. repo stats for the status card (best-effort; never fails the run) ---
+# --- 5b. repo stats for the status card (best-effort; never fails the run) ---
 STAGE="collecting stats"
 _stats="$(restic stats --mode raw-data --json 2>/dev/null || true)"
 REPO_BYTES="$(printf '%s' "$_stats" | grep -oE '"total_size":[0-9]+' | grep -oE '[0-9]+' || true)"
@@ -219,7 +210,7 @@ SNAPSHOT_COUNT="$(printf '%s' "$_stats" | grep -oE '"snapshots_count":[0-9]+' | 
 [[ "$REPO_BYTES"     =~ ^[0-9]+$ ]] || REPO_BYTES=null
 [[ "$SNAPSHOT_COUNT" =~ ^[0-9]+$ ]] || SNAPSHOT_COUNT=null
 
-# --- 5. optional structural check (RUN_CHECK=1) ------------------------------
+# --- 6. optional structural check (RUN_CHECK=1) ------------------------------
 if [[ "${RUN_CHECK:-0}" == "1" ]]; then
   STAGE="checking"
   log "running restic check"

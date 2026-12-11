@@ -49,7 +49,7 @@ What every app owes the stack:
 4. **Build every link from the prefix.** Never assume the app is at `/`.
 5. **Notice being signed out.** A 401 with `X-Signed-Out` keeps what was being saved on the page and offers to sign in again (the Flask apps share `signed_out.js` for this, copied byte for byte).
 6. **Send times with their zone** (`2026-11-08T03:59:44+00:00`), for the browser to show in the viewer's zone. A wall-clock time someone typed (a diary entry at 12:30) is sent as written.
-7. **Keep everything worth keeping under `data`,** and nothing that can't be rebuilt anywhere else. Databases are SQLite there; add the app's database to the backup (BACKUPS.md).
+7. **Keep its data in `instance/`**, git-ignored (mounted at `data`), and nothing that can't be rebuilt anywhere else. The nightly backup finds it by this rule alone: the whole folder is backed up, and every `*.db` in it (SQLite) is first copied with the online backup and checked. Put what can be rebuilt in a folder named `cache`, `thumbs` or `covers`, which it skips. (The dashboard, being the stack, keeps its own in `data/`.)
 8. **Look like itself, by the shared rules** in [design.md](design.md): its own theme and tokens, the shared principles and stylesheet rules.
 
 Where the apps stand:

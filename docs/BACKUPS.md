@@ -2,21 +2,24 @@
 
 The home stack is backed up nightly with [restic](https://restic.net) to a
 Google Cloud Storage bucket. restic deduplicates and **encrypts client-side**,
-so the bucket never sees plaintext. A single snapshot contains:
+so the bucket never sees plaintext.
+
+**What's in it is found by convention, not listed** ([APPS.md](APPS.md#the-contract), rule 7): every stack app keeps its data in `<repo>/instance/` (git-ignored; the dashboard in `data/`), so the backup takes each such folder whole, and a new app is covered without editing the script. A snapshot contains:
 
 | What | Source | Notes |
 |------|--------|-------|
-| SQLite DBs | `dashboard.db`, `library.db`, `events.db`, `music.db`, `situation.db` | Snapshotted via SQLite's online-backup API + `integrity_check` before upload — a corrupt DB **aborts** the run. |
+| SQLite DBs | every `*.db` in those folders (today: dashboard, mcp, library, calendar, tapes, situation) | Copied with SQLite's online-backup API + `integrity_check` before upload — a corrupt DB **aborts** the run. The live files are excluded; the copies are stored as `db/<app>.db`. |
+| App data | each app's `instance/` (and the dashboard's `data/`) | Calendar attachments, Situation's saved news and labels, the MCP server's grants, and whatever a new app keeps. |
 | App config | each app's `.env` | Secrets; safe because the repo is encrypted. |
-| Calendar attachments | `calendar/instance/attachments/` | Scanner uploads. |
-| Situation snapshots | `situation/instance/snapshots/` | The saved news your labels refer to. |
 | Phone app signing keys | `~/keys/` on the Pi | Each phone app's release key and its password. Lose one and phones refuse every update to that app. |
 | Books | `/mnt/backup/books` | EPUB library. |
 | Music | `/mnt/backup/tapes` | MP3s. |
 
-**Excluded** (regenerable / transient): tapes `covers/` thumbnails (`flask scan`
-rebuilds them), `_downloads/`, `*.bak` / `*.corrupt-*` sidecars, `.git`,
-`__pycache__`, `node_modules`, `.venv`.
+**Excluded** (regenerable / transient): folders named `cache`, `thumbs` or `covers`
+(rebuilt: library thumbnails, tapes covers via `flask scan`), the dashboard's
+`phone-apps/` (APKs, fetched again from GitHub), `_downloads/`, `*.bak` /
+`*.corrupt-*` sidecars, `.git`, `__pycache__`, `node_modules`, `.venv`. Comics
+(`/mnt/backup/comics`) are not backed up, by choice (December 2026).
 
 The pieces live in `dashboard/scripts/`:
 

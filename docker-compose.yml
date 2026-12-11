@@ -218,15 +218,13 @@ services:
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-}
       TZ: ${TZ:-Europe/London}
     volumes:
-      # Named volume: Docker seeds it from the image's /data, already owned by
-      # the app user (uid 10001). Holds OAuth grants + the activity log only;
-      # losing it just means reconnecting assistants.
-      - mcp-data:/data
+      # OAuth grants and the activity log, in the stack's own data folder like
+      # every app's (owned by uid 10001, the image's app user), so the nightly
+      # backup finds it. Losing it would only mean reconnecting assistants.
+      - ./data/mcp:/data
     expose:
       - "8100"
     depends_on:
       dashboard:
         condition: service_healthy
 
-volumes:
-  mcp-data:
