@@ -1,4 +1,4 @@
-"""API tokens: long-lived credentials for native apps (the scanner), which can't
+"""API tokens: long-lived credentials for native apps (Capture), which can't
 hold a session cookie. Only a token's hash is stored."""
 from fastapi import APIRouter, Depends, Form, HTTPException
 from sqlalchemy.orm import Session as DbSession

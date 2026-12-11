@@ -106,7 +106,7 @@ export async function loginPasskeyFinish(body) {
   });
 }
 
-// ---------- API tokens (for native apps, e.g. the document scanner) ----------
+// ---------- API tokens (for native apps, e.g. Capture) ----------
 
 export async function listApiTokens() {
   return apiJson('/auth/tokens');

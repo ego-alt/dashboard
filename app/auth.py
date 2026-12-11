@@ -311,7 +311,7 @@ def current_user_cookie_or_token(
     """Session cookie *or* ``Authorization: Bearer <api-token>``.
 
     Used only by ``/auth/verify`` so nginx's auth_request can authorize native
-    clients (the scanner app) that hold an API token but no session cookie. All
+    clients (Capture, the phone app) that hold an API token but no session cookie. All
     dashboard-native endpoints keep using ``current_user`` (cookie only), so a
     token grants downstream-app access — not dashboard control."""
     user = current_user_optional(request, db)

@@ -137,3 +137,25 @@ def test_only_signed_in_people_see_phone_apps(client, state):
     (deploy.STATE_DIR / "phone-apps" / "doc-scanner.json").write_text(json.dumps(
         {"name": "doc-scanner", "repo": "ego-alt/doc-scanner", "branch": "main"}))
     assert client.get("/phone-apps/doc-scanner/download").status_code == 401
+
+
+def test_a_new_release_brings_the_apps_new_details(client, make_user, state, monkeypatch):
+    """Renamed, recoloured or with a new icon in homestack.toml: Services shows it once a release ships."""
+    _login(client, make_user)
+    _add(client)
+    _wait_ready(client)
+    renamed = ANDROID.replace('"Scanner"', '"Capture"').replace('"Scan documents"', '"Scan and record"')
+    files = {"homestack.toml": renamed, "icon.svg": '<svg viewBox="0 0 24 24"><circle r="1"/></svg>'}
+    monkeypatch.setattr(github, "raw", lambda repo, branch, path: (200, files[path]) if path in files else (404, ""))
+    monkeypatch.setattr(github, "_cache", {})
+    monkeypatch.setattr(github, "api", lambda path: dict(RELEASE, tag_name="v13", name="1.0.13")
+                        if path.endswith("/releases/latest") else None)
+    for _ in range(50):
+        app = client.get("/phone-apps").json()["apps"][0]
+        if app["title"] == "Capture" and app["ready"]:
+            break
+    else:
+        raise AssertionError("details never refreshed")
+    assert app["description"] == "Scan and record" and app["latest"]["version_name"] == "1.0.13"
+    assert "circle" in (deploy.STATE_DIR / "phone-apps" / "doc-scanner.svg").read_text()
+    assert json.loads((deploy.STATE_DIR / "phone-apps" / "doc-scanner.json").read_text())["added_by"] == "admin"

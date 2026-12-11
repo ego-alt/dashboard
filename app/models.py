@@ -77,7 +77,7 @@ class UserSession(Base):
 
 
 class ApiToken(Base):
-    """A long-lived API token for programmatic auth (e.g. the scanner app).
+    """A long-lived API token for programmatic auth (e.g. Capture, the phone app).
 
     Unlike sessions these don't expire; revoke by deleting the row. The raw
     token is shown once at creation and only its SHA-256 hash is stored, so a

@@ -231,22 +231,48 @@ def add_app(body: AddApp, user: User = Depends(current_admin)):
 def _add_phone_app(result: dict, repo: dict, manifest: dict, user: User) -> dict:
     """A phone app is listed, not deployed: its details and icon go where
     Services reads them, and the deploy script never sees it."""
-    folder = STATE_DIR / "phone-apps"
     try:
-        folder.mkdir(parents=True, exist_ok=True)
+        (STATE_DIR / "phone-apps").mkdir(parents=True, exist_ok=True)
     except PermissionError:
         raise HTTPException(500, "The dashboard can't write to phone-apps/ in the deploy folder; run "
                             "scripts/install-deploy-timer.sh on the Pi again to set its permissions.") from None
-    entry = {"name": result["name"], "repo": repo["repo"], "branch": repo["branch"], "kind": "android",
+    return _write_phone_app(result["name"], repo, manifest, user.username, datetime.now(timezone.utc).isoformat())
+
+
+def _write_phone_app(name: str, repo: dict, manifest: dict, added_by: str, added_at: str) -> dict:
+    folder = STATE_DIR / "phone-apps"
+    entry = {"name": name, "repo": repo["repo"], "branch": repo["branch"], "kind": "android",
              "title": manifest["title"], "description": manifest["description"], "accent": manifest["accent"],
-             "package": manifest["package"], "private": repo["private"],
-             "added_by": user.username, "added_at": datetime.now(timezone.utc).isoformat()}
+             "package": manifest["package"], "private": repo.get("private", False),
+             "added_by": added_by, "added_at": added_at}
     if manifest["icon"]:
         status, text = github.raw(repo["repo"], repo["branch"], manifest["icon"])
         if status == 200 and "<svg" in text and len(text.encode()) <= ICON_MAX_BYTES:
-            (folder / f"{result['name']}.svg").write_text(text)
-    (folder / f"{result['name']}.json").write_text(json.dumps(entry, indent=2))
+            (folder / f"{name}.svg").write_text(text)
+    # Written aside, then moved into place: Services may be reading it.
+    tmp = folder / f".{name}.json.tmp"
+    tmp.write_text(json.dumps(entry, indent=2))
+    tmp.replace(folder / f"{name}.json")
     return entry
+
+
+def refresh_phone_app(app: dict) -> None:
+    """A phone app has a new release: take its title, description, colour and icon
+    from its homestack.toml again, so a rename or a new icon reaches Services. If
+    the manifest can't be read, the details stay as they were."""
+    status, text = github.raw(app["repo"], app["branch"], "homestack.toml")
+    if status != 200:
+        return
+    try:
+        manifest = parse(text)
+    except ManifestError:
+        return
+    if manifest["kind"] != "android":
+        return
+    try:
+        _write_phone_app(app["name"], app, manifest, app.get("added_by", ""), app.get("added_at", ""))
+    except OSError:
+        pass
 
 
 @router.post("/apps/{name}/deploy", status_code=202)

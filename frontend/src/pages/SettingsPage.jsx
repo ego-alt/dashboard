@@ -504,8 +504,8 @@ function SessionsSection() {
 }
 
 /**
- * API tokens for native apps (e.g. the document scanner, which uploads scans to
- * the calendar). The raw token is shown once at creation — only its hash is
+ * API tokens for native apps (e.g. Capture, the phone app, which uploads scans to
+ * the calendar and checks for its own updates). The raw token is shown once at creation — only its hash is
  * stored server-side — so we surface a copy button and a "save it now" warning.
  */
 function ApiTokensSection() {
@@ -567,7 +567,7 @@ function ApiTokensSection() {
   return (
     <Panel
       title="API tokens"
-      description="Let an app authenticate to your home stack without your password — for example, the document scanner uploading a scan to your calendar. Paste the token into the app once; revoke it here to cut access."
+      description="Let an app authenticate to your home stack without your password — for example, Capture on your phone uploading a scan to your calendar. Paste the token into the app once; revoke it here to cut access."
     >
 
       {freshToken && (
@@ -639,7 +639,7 @@ function ApiTokensSection() {
           <input
             value={newName}
             onChange={(e) => setNewName(e.target.value)}
-            placeholder="Document scanner, …"
+            placeholder="Capture on my phone, …"
             className="input text-sm"
           />
         </div>

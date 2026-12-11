@@ -8,7 +8,8 @@ v<versionCode> and named after its versionName, with the APK attached. A
 release exists only once CI has passed, as a deploy waits for CI.
 
   phone-apps/<name>.json   in the deploy state folder: the apps added (written
-                           by app/routes/deploy.py), with their title and colour
+                           by app/routes/deploy.py), with their title and colour,
+                           read again from homestack.toml with each new release
   phone-apps/<name>.svg    their icon
   <PHONE_APPS_DIR>/<name>/ the APKs, fetched from GitHub once and kept here, so
                            phones install over the tailnet, not from GitHub
@@ -144,8 +145,14 @@ def ready(app: dict, release: Optional[dict]) -> bool:
         if app["name"] in _fetching:
             return False
         _fetching.add(app["name"])
-    threading.Thread(target=_download, args=(app, release), daemon=True).start()
+    threading.Thread(target=_new_release, args=(app, release), daemon=True).start()
     return False
+
+
+def _new_release(app: dict, release: dict) -> None:
+    """Seen for the first time: the app's details may have changed with it, then fetch its APK."""
+    deploy.refresh_phone_app(app)
+    _download(app, release)
 
 
 # ---------- endpoints ----------

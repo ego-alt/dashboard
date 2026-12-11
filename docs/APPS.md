@@ -85,13 +85,13 @@ An Android app joins the same way, without a Dockerfile: its `homestack.toml` sa
 title = "Capture"
 kind = "android"
 package = "com.scanner.app"      # its applicationId
-description = "Scan documents and record conversations"
+description = "Scan documents and record conversations, then share or file them"
 icon = "icon.svg"
-accent = "#7dd3fc"
+accent = "#2ba88c"
 ```
 
 - **Its CI publishes the builds.** Each push that builds produces a signed APK, released on GitHub with the tag `v<versionCode>`, named after its `versionName`, and the APK attached. A release exists only when CI passed, so the rule holds: nothing ships that didn't pass. Sign every build with the same key, or phones refuse the update.
-- **Adding it** (Deploy → Add an app) lists it under **Phone apps** on Services. Nothing runs on the Pi: the dashboard fetches each new release's APK once and keeps it (in the dashboard's `data/phone-apps/` on the Pi), so phones install over the tailnet.
+- **Adding it** (Deploy → Add an app) lists it under **Phone apps** on Services. Its title, description, colour and icon are read from `homestack.toml` again with each new release, so a rename or a new icon shows once it ships. Nothing runs on the Pi: the dashboard fetches each new release's APK once and keeps it (in the dashboard's `data/phone-apps/` on the Pi), so phones install over the tailnet.
 - **Services** offers Install, Update to 1.0.12, or Up to date. A web page can't see what a phone has installed, so the app says so itself when it checks for updates.
 - **The app checks for updates** with `GET /phone-apps/<name>/latest?installed=<versionCode>&installed_name=<versionName>` and downloads from `GET /phone-apps/<name>/download`. Both take the dashboard API token the app already holds (`Authorization: Bearer …`); a token reaches nothing else in the dashboard.
 
