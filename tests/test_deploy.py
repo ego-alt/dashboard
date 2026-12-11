@@ -144,7 +144,7 @@ def test_log_tail(client, make_user, state):
 def test_manifest_rules():
     m = parse(GOOD_MANIFEST)
     assert (m["port"], m["health"], m["data"], m["env"]) == (8000, "/healthz", None, {"NTFY_TOPIC": "${NTFY_TOPIC}"})
-    for bad in ('description = "no title"', 'title = "x"\nport = 70000', 'title = "x"\nhealth = "healthz"',
+    for bad in ('description = "no title"', 'title = "x"\nport = 70000', 'title = "x"\nhealth = "healthz"', 'title = "x"\nglance = "glance"',
                 'title = "x"\ndata = "relative"', 'title = "x"\nicon = "globe"', 'title = "x"\naccent = "gold"', 'title = "x"\naccent = "#1a2030"', 'title = "x"\nicon = "../x.svg"', 'title = "x"\n[env]\nlower = "1"', "not toml ["):
         with pytest.raises(ManifestError):
             parse(bad)
@@ -166,7 +166,7 @@ def test_render_compose_and_routes(tmp_path):
     r = _renderer()
     stack, state_dir = tmp_path / "stack", tmp_path / "state"
     (stack / "situation").mkdir(parents=True)
-    (stack / "situation" / "homestack.toml").write_text('title = "Situation"\nport = 5000\ndata = "/app/instance"\nicon = "icon.svg"\naccent = "#ffb020"\n')
+    (stack / "situation" / "homestack.toml").write_text('title = "Situation"\nport = 5000\ndata = "/app/instance"\nicon = "icon.svg"\naccent = "#ffb020"\nglance = "/glance"\n')
     (stack / "situation" / "icon.svg").write_text('<svg viewBox="0 0 24 24"><circle r="9"/></svg>')
     (state_dir / "apps").mkdir(parents=True)
     (state_dir / "apps" / "situation.json").write_text(json.dumps({"name": "situation", "repo": "ego-alt/situation"}))
@@ -177,6 +177,7 @@ def test_render_compose_and_routes(tmp_path):
     assert f'build: "{stack / "situation"}"' in compose and 'APPLICATION_ROOT: "/situation"' in compose
     assert f'"{stack / "situation" / "instance"}:/app/instance"' in compose and '"5000"' in compose
     assert 'homehub.accent: "#ffb020"' in compose
+    assert 'homehub.glance: "http://situation:5000/glance"' in compose            # asked on the compose network
     assert 'INTERNAL_AUTH_SECRET: "${INTERNAL_AUTH_SECRET:-}"' in compose          # read from the Pi's .env
     route = (state_dir / "generated" / "nginx" / "situation.locations").read_text()
     assert "set                $app_situation http://situation:5000;" in route and "auth_request" in route

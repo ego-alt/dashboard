@@ -178,3 +178,41 @@ def test_non_protected_container_allowed_for_admin(client, make_user, monkeypatc
     r = client.post("/containers/some-app/stop")
     assert r.status_code == 200
     assert r.json()["status"] == "success"
+
+
+# ---------- each tile's live line ----------
+
+
+def test_glances_ask_each_app_as_the_user_and_keep_the_answer(client, make_user, monkeypatch):
+    """An app's line is asked for as the signed-in user, with the stack's secret; the
+    address never reaches the browser; a failing app just has no line."""
+    import io
+    import json as _json
+
+    from app import glances
+
+    asked = []
+
+    def fake_open(req, timeout):
+        asked.append((req.full_url, req.headers.get("X-forwarded-user"), req.headers.get("X-internal-auth")))
+        if "broken" in req.full_url:
+            raise OSError("down")
+        return io.BytesIO(_json.dumps({"text": "  Israel:   Eisenkot sworn in  "}).encode())
+
+    monkeypatch.setattr(glances.urllib.request, "urlopen", fake_open)
+    monkeypatch.setattr(glances, "_cache", {})
+    monkeypatch.setenv("INTERNAL_AUTH_SECRET", "s3cret")
+    labels = {"homehub.enable": "true"}
+    monkeypatch.setattr(services, "list_service_candidates", lambda: [
+        _candidate("situation", **labels, **{"homehub.route": "/situation/", "homehub.glance": "http://situation:8000/glance"}),
+        _candidate("broken", **labels, **{"homehub.route": "/broken/", "homehub.glance": "http://broken:8000/glance"}),
+        _candidate("library", **labels, **{"homehub.route": "/library/"}),
+    ])
+    make_user(username="al", password="hunter2-pass")
+    client.post("/login", data={"username": "al", "password": "hunter2-pass"})
+    tiles = client.get("/services").json()
+    assert all("glance" not in t for t in tiles)
+    assert client.get("/services/glances").json() == {"situation": "Israel: Eisenkot sworn in"}
+    assert ("http://situation:8000/glance", "al", "s3cret") in asked and len(asked) == 2
+    client.get("/services/glances")
+    assert len(asked) == 2                                    # kept for a minute

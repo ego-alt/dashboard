@@ -68,7 +68,7 @@ function StatusLine({ services, dockerDown, host, backup }) {
   );
 }
 
-function Tile({ s, uptime30, isAdmin, onStart, busy }) {
+function Tile({ s, glance, uptime30, isAdmin, onStart, busy }) {
   const st = STATE[s.state] || STATE.unknown;
   const down = s.state === 'down';
   const problem = down || s.state === 'degraded';
@@ -94,9 +94,10 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
         </span>
         <div className={`min-w-0 flex-1 ${down ? 'opacity-60' : ''}`}>
           <div className="font-medium text-[var(--color-text-primary)]">{s.display_name}</div>
-          {s.description && (
-            <div className="mt-0.5 truncate text-sm text-[var(--color-text-muted)]" title={s.description}>
-              {s.description}
+          {/* The app's live line when it offers one (its top story, say), else its description. */}
+          {(glance || s.description) && (
+            <div className="mt-0.5 truncate text-sm text-[var(--color-text-muted)]" title={glance || s.description}>
+              {glance || s.description}
             </div>
           )}
         </div>
@@ -288,12 +289,15 @@ export default function HomePage() {
   const [backup, setBackup] = useState(null);
   const [starting, setStarting] = useState(null);
   const [phone, setPhone] = useState(null);
+  const [glances, setGlances] = useState({});
 
   const loadServices = useCallback(async () => {
     // Asked alongside the services, not after them: neither waits on the other.
     phoneApps().then((r) => setPhone(r.apps)).catch(() => {});
     try {
       setServices(await apiJson('/services'));
+      // Each app's live line comes after the tiles, so a slow app never holds them up.
+      apiJson('/services/glances').then(setGlances).catch(() => {});
       setDockerDown(false);
       setError('');
     } catch (e) {
@@ -355,6 +359,7 @@ export default function HomePage() {
             <Tile
               key={s.slug}
               s={s}
+              glance={glances[s.slug]}
               uptime30={uptime30}
               isAdmin={isAdmin}
               onStart={start}

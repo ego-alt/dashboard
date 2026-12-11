@@ -73,9 +73,15 @@ def compose_yaml(apps: list[tuple[dict, dict]], stack_dir: pathlib.Path = STACK_
             f'      homehub.route: "/{n}/"',
             f"      homehub.description: {json.dumps(m['description'])}",
             *([f"      homehub.accent: {json.dumps(m['accent'])}"] if m["accent"] else []),
+            *([f"      homehub.glance: {json.dumps(glance_url(n, m))}"] if m["glance"] else []),
             "",
         ]
     return "\n".join(lines)
+
+
+def glance_url(name: str, m: dict) -> str:
+    """Where the dashboard asks the app for its tile's line, on the compose network."""
+    return f"http://{name}:{m['port']}{m['glance']}"
 
 
 def nginx_locations(name: str, m: dict) -> str:
