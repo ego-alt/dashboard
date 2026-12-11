@@ -75,9 +75,11 @@ def find(name: str) -> dict:
 
 # ---------- releases on GitHub ----------
 
-def latest_release(app: dict) -> Optional[dict]:
-    """The newest release with an APK, or None (none yet, or GitHub not answering)."""
-    release = github.latest_release(app["repo"], RELEASE_TTL)
+def latest_release(app: dict, stale_ok: bool = False) -> Optional[dict]:
+    """The newest release with an APK, or None (none yet, or GitHub not answering).
+    Services takes the last one seen (`stale_ok`) rather than wait on GitHub; the
+    app's own update check and download always ask."""
+    release = github.latest_release(app["repo"], RELEASE_TTL, stale_ok=stale_ok)
     if not release:
         return None
     tag = _TAG.match(release.get("tag_name") or "")
@@ -179,7 +181,7 @@ def list_phone_apps(user: User = Depends(current_user), db: DbSession = Depends(
     installed = _installed(db, user)
     apps = []
     for app in registered():
-        release = latest_release(app)
+        release = latest_release(app, stale_ok=True)
         mine = installed.get(app["name"])
         apps.append({
             "name": app["name"], "title": app.get("title") or app["name"],

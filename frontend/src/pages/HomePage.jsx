@@ -290,6 +290,8 @@ export default function HomePage() {
   const [phone, setPhone] = useState(null);
 
   const loadServices = useCallback(async () => {
+    // Asked alongside the services, not after them: neither waits on the other.
+    phoneApps().then((r) => setPhone(r.apps)).catch(() => {});
     try {
       setServices(await apiJson('/services'));
       setDockerDown(false);
@@ -304,7 +306,6 @@ export default function HomePage() {
         setServices((cur) => cur ?? []);
       }
     }
-    phoneApps().then((r) => setPhone(r.apps)).catch(() => {});
     if (isAdmin) {
       apiJson('/stats/system').then(setHost).catch(() => {});
       backupStatus().then(setBackup).catch(() => {});

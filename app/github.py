@@ -122,6 +122,36 @@ def owner_repos() -> list[dict] | None:
     return cached(f"repos:{OWNER}", 300, fetch)
 
 
-def latest_release(repo: str, ttl: float = 120) -> dict | None:
-    """A repo's newest release, as GitHub gives it, or None."""
-    return cached(f"release:{repo}", ttl, lambda: api(f"/repos/{repo}/releases/latest"))
+def latest_release(repo: str, ttl: float = 120, stale_ok: bool = False) -> dict | None:
+    """A repo's newest release, as GitHub gives it, or None. With `stale_ok`, an
+    answer past its time comes back at once and GitHub is asked again behind it
+    (for pages that shouldn't wait on GitHub)."""
+    key, fetch = f"release:{repo}", lambda: api(f"/repos/{repo}/releases/latest")
+    return cached_or_stale(key, ttl, fetch) if stale_ok else cached(key, ttl, fetch)
+
+
+_refreshing: set[str] = set()
+
+
+def cached_or_stale(key: str, ttl: float, fetch):
+    """Like `cached`, but an expired answer is returned straight away while a
+    thread fetches a fresh one. Only a key never answered waits for GitHub."""
+    with _lock:
+        hit = _cache.get(key)
+        if hit is not None and hit[1] is not None:
+            if time.monotonic() - hit[0] >= ttl and key not in _refreshing:
+                _refreshing.add(key)
+                threading.Thread(target=_refresh, args=(key, ttl, fetch, hit[1]), daemon=True).start()
+            return hit[1]
+    return cached(key, ttl, fetch)
+
+
+def _refresh(key: str, ttl: float, fetch, old) -> None:
+    try:
+        value = fetch()
+        with _lock:
+            # A failure keeps the old answer, to be tried again in 30 s.
+            _cache[key] = (time.monotonic(), value) if value is not None else (time.monotonic() - ttl + 30, old)
+    finally:
+        with _lock:
+            _refreshing.discard(key)

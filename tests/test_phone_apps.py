@@ -161,3 +161,20 @@ def test_a_new_release_brings_the_apps_new_details(client, make_user, state, mon
     assert app["description"] == "Scan and record" and app["latest"]["version_name"] == "1.0.13"
     assert "circle" in (deploy.STATE_DIR / "phone-apps" / "doc-scanner.svg").read_text()
     assert json.loads((deploy.STATE_DIR / "phone-apps" / "doc-scanner.json").read_text())["added_by"] == "admin"
+
+
+def test_services_doesnt_wait_on_github_for_a_release_it_has_seen(client, make_user, state, monkeypatch):
+    """Past its time, the last release seen is listed at once; GitHub is asked again behind it."""
+    import threading
+    import time
+    _login(client, make_user)
+    _add(client)
+    _wait_ready(client)
+    for key, (_, value) in list(github._cache.items()):              # every answer now out of date
+        github._cache[key] = (time.monotonic() - 10_000, value)
+    slow = threading.Event()
+    monkeypatch.setattr(github, "api", lambda path: slow.wait(5) and None)
+    started = time.monotonic()
+    app = client.get("/phone-apps").json()["apps"][0]
+    assert time.monotonic() - started < 2 and app["latest"]["version_name"] == "1.0.12"
+    slow.set()
