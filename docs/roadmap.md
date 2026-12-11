@@ -22,6 +22,11 @@ A trusted Tailscale certificate was tried and reverted in October 2026: the stac
 - **A "no notes" read mode** per connection, if diary text shouldn't reach a model vendor.
 - Not rechecked since the October audit: removing a tag from its last book may leave the tag offered in autocomplete.
 
+**Capture** ([capture.md](capture.md))
+- **A recordings app** on the stack: upload from Capture, list, play, trash, backups (recordings can't be fetched again).
+- **Transcription on the Mac mini**, once it's set up: the final transcript with speakers, then rename, merge and reassign speakers, and search.
+- **Apps declare what they accept** in `homestack.toml`, and Capture's outbox uploads to them until each confirms.
+
 **Feel**
 - **Loading skeletons**: each card drawn straight away with placeholder lines, instead of "Loading…".
 - **Keyboard shortcuts** like the other apps: `g s` / `g m` / `g u` to switch pages, `r` refresh, `l` live, `?` for the list.

@@ -82,10 +82,10 @@ From then on, every push that passes CI deploys within 5 minutes, and a commit t
 An Android app joins the same way, without a Dockerfile: its `homestack.toml` says what it is.
 
 ```toml
-title = "Scanner"
+title = "Capture"
 kind = "android"
 package = "com.scanner.app"      # its applicationId
-description = "Scan documents"
+description = "Scan documents and record conversations"
 icon = "icon.svg"
 accent = "#7dd3fc"
 ```
@@ -95,7 +95,7 @@ accent = "#7dd3fc"
 - **Services** offers Install, Update to 1.0.12, or Up to date. A web page can't see what a phone has installed, so the app says so itself when it checks for updates.
 - **The app checks for updates** with `GET /phone-apps/<name>/latest?installed=<versionCode>&installed_name=<versionName>` and downloads from `GET /phone-apps/<name>/download`. Both take the dashboard API token the app already holds (`Authorization: Bearer …`); a token reaches nothing else in the dashboard.
 
-The code is `app/routes/phone_apps.py`.
+The code is `app/routes/phone_apps.py`. How Capture hands what it captures to the apps that own it is in [capture.md](capture.md).
 
 ## How deploys work
 
