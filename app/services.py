@@ -13,8 +13,6 @@ Recognized labels (all under the ``homehub.`` prefix):
                Apps added in the Deploy tab bring their own SVG instead (icon_url).
   description  one-line blurb (optional)
   accent       the icon's colour as #rrggbb (optional; otherwise picked from the name)
-  glance       where to ask the app for one live line for its tile, e.g.
-               "http://situation:8000/glance" (optional; see app/glances.py)
 """
 
 import os
@@ -60,8 +58,6 @@ class DockerUnavailable(Exception):
 
 
 _last_known: List[Dict[str, Any]] = []
-# Each tile's glance address, from the last listing; kept here, never sent to the browser.
-glance_urls: Dict[str, str] = {}
 
 
 def _label(labels: Dict[str, str], key: str) -> str | None:
@@ -76,7 +72,7 @@ def list_services() -> List[Dict[str, Any]]:
     Raises ``DockerUnavailable`` (carrying the last good listing) when the
     daemon can't be reached, so the hub can say so instead of "no services".
     """
-    global _last_known, glance_urls
+    global _last_known
     try:
         candidates = list_service_candidates()
     except Exception:
@@ -85,7 +81,6 @@ def list_services() -> List[Dict[str, Any]]:
         )
 
     out: List[Dict[str, Any]] = []
-    glances: Dict[str, str] = {}
     for c in candidates:
         labels = c.get("labels") or {}
         enabled = (labels.get(f"{LABEL_PREFIX}enable") or "").strip().lower()
@@ -94,8 +89,6 @@ def list_services() -> List[Dict[str, Any]]:
         route = _label(labels, "route")
         if not route:
             continue  # nothing to link the tile to
-        if glance := _label(labels, "glance"):
-            glances[c["name"]] = glance
         out.append(
             {
                 "slug": c["name"],
@@ -114,5 +107,4 @@ def list_services() -> List[Dict[str, Any]]:
         )
     out.sort(key=lambda s: s["display_name"].lower())
     _last_known = out
-    glance_urls = glances
     return out

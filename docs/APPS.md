@@ -22,7 +22,6 @@ icon = "icon.svg"                # an SVG in the repo, drawn in one colour (use 
 accent = "#ffb020"               # that colour; it must stand out on the dark tile (3:1 contrast)
 port = 8000                      # the port the container listens on (default 8000)
 health = "/healthz"              # answers 2xx when the app is up (default /healthz)
-glance = "/glance"               # optional: one live line for its tile (below)
 data = "/app/instance"           # a folder kept across deploys, at <stack>/<name>/instance on the Pi
 
 [env]                            # more environment; "${VAR}" reads the dashboard's .env on the Pi
@@ -41,7 +40,6 @@ What the stack gives every app:
 - **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, `INTERNAL_AUTH_SECRET` (empty until the Pi's `.env` sets it), and anything under `[env]`.
 - **A secret with the user header.** nginx and `mcp` send `X-Internal-Auth: <INTERNAL_AUTH_SECRET>` alongside `X-Forwarded-User` (nginx renders it from `nginx/templates/` into a tmpfs at start).
 - **Deploys, rollbacks and backups** (below), and websockets passed through.
-- **A live line on its tile,** if it declares `glance`: the dashboard asks that path as the signed-in user (with the secret, as nginx does), at most once a minute, and shows the answer's `text` in place of the description. Answer `{"text": "..."}` quickly (it has 2 seconds), signed in like any other request; Situation answers with its top story.
 
 What every app owes the stack:
 

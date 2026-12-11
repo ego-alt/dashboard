@@ -22,7 +22,6 @@ homestack.toml (everything but `title` is optional):
     accent = "#ffb020"               # the icon's colour on its tile; must read on the dark tile
     port = 8000                      # the port the container listens on
     health = "/healthz"              # a path that answers 2xx when the app is up
-    glance = "/glance"               # optional: {"text": "..."}, one live line for its tile
     data = "/app/instance"           # a folder kept across deploys
                                      # (on the Pi: <stack>/<name>/instance)
 
@@ -107,9 +106,6 @@ def parse(text: str) -> dict:
     health = str(raw.get("health", "/healthz"))
     if not health.startswith("/"):
         raise ManifestError("health must be a path starting with /.")
-    glance = str(raw.get("glance", ""))
-    if glance and not glance.startswith("/"):
-        raise ManifestError("glance must be a path starting with /.")
     data = raw.get("data")
     if data is not None and not (isinstance(data, str) and data.startswith("/")):
         raise ManifestError("data must be an absolute path inside the container, like /app/instance.")
@@ -133,7 +129,6 @@ def parse(text: str) -> dict:
         "accent": accent,
         "port": port,
         "health": health,
-        "glance": glance,
         "data": data,
         "env": {k: str(v) for k, v in env.items()},
     }

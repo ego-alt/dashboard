@@ -64,8 +64,6 @@ services:
       ALLOWED_ORIGINS: ${ALLOWED_ORIGINS:-}
       # Phone apps' APKs, fetched from their GitHub releases (app/routes/phone_apps.py).
       PHONE_APPS_DIR: /data/phone-apps
-      # Sent with X-Forwarded-User when asking apps for their tile's line (app/glances.py).
-      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-}
     # Match the host's docker.sock GID so the non-root app user can read it.
     # Find with: stat -c '%g' /var/run/docker.sock   (Pi/Debian usually 999.)
     group_add:

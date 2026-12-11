@@ -8,8 +8,6 @@ from sqlalchemy.orm import Session as DbSession
 from app.auth import current_user
 from app.db import get_db
 from app.models import User
-from app import services
-from app.glances import glances
 from app.services import DockerUnavailable, app_icon_path, list_services, svg_response
 from app.uptime import uptime_summary
 
@@ -25,17 +23,6 @@ def list_services_endpoint(_: User = Depends(current_user)):
             status_code=503,
             content={"detail": "can't reach Docker", "services": e.last_known},
         )
-
-
-@router.get("/services/glances")
-def service_glances(user: User = Depends(current_user)):
-    """Each tile's live line, from the apps that offer one (app/glances.py)."""
-    if not services.glance_urls:   # just started: no listing yet to learn them from
-        try:
-            list_services()
-        except DockerUnavailable:
-            return {}
-    return glances(services.glance_urls, user.username)
 
 
 @router.get("/services/{slug}/icon.svg")
