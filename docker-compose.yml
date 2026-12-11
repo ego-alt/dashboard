@@ -92,6 +92,9 @@ services:
       AUTH_PROXY_HEADER: X-Forwarded-User
       BOOK_DIR: /data/books
       COMIC_DIR: /data/comics
+      # A file kept on the USB disk: missing means the disk dropped off, and
+      # /healthz says so instead of serving empty shelves.
+      MEDIA_MARKER: .home-stack-media
       SECRET_KEY: ${LIBRARY_SECRET_KEY:-}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-}
     volumes:
@@ -164,6 +167,7 @@ services:
       APPLICATION_ROOT: /music
       AUTH_PROXY_HEADER: X-Forwarded-User
       MUSIC_DIR: /data/music
+      MEDIA_MARKER: .home-stack-media   # on the USB disk; see library above
       USE_X_ACCEL: "1"
       SECRET_KEY: ${MUSIC_SECRET_KEY:-}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-}
