@@ -23,10 +23,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from .config import Config
 
-APPS = ("calendar", "tapes", "library")
+APPS = ("calendar", "tapes", "library", "situation")
 
 # Where nginx mounts each app on the public host.
-PUBLIC_PREFIX = {"calendar": "/calendar", "tapes": "/music", "library": "/library"}
+PUBLIC_PREFIX = {"calendar": "/calendar", "tapes": "/music", "library": "/library", "situation": "/situation"}
 
 TIMEOUT = httpx.Timeout(30.0, connect=5.0)
 

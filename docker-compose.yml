@@ -218,6 +218,7 @@ services:
       CALENDAR_URL: http://calendar:5002
       TAPES_URL: http://music:5003
       LIBRARY_URL: http://library:5001
+      SITUATION_URL: http://situation:8000
       # sent with X-Forwarded-User, as nginx sends it
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-}
       TZ: ${TZ:-Europe/London}

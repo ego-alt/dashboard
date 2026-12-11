@@ -27,7 +27,7 @@ from .common import READ, Deps, current_user
 from .config import Config
 from .oauth import SCOPE, HomeOAuthProvider, register_pages
 from .store import Store
-from .tools import calendar, library, tapes
+from .tools import calendar, library, situation, tapes
 
 log = logging.getLogger("homehub_mcp")
 
@@ -155,6 +155,7 @@ def build_server(
     calendar.register(server, deps)
     tapes.register(server, deps)
     library.register(server, deps)
+    situation.register(server, deps)
 
     if provider is not None:
         register_pages(server, provider)
