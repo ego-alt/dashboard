@@ -144,6 +144,8 @@ def test_a_new_release_brings_the_apps_new_details(client, make_user, state, mon
     _login(client, make_user)
     _add(client)
     _wait_ready(client)
+    for f in ("doc-scanner.json", "doc-scanner.svg"):           # as on the Pi: written by another user
+        (deploy.STATE_DIR / "phone-apps" / f).chmod(0o444)
     renamed = ANDROID.replace('"Scanner"', '"Capture"').replace('"Scan documents"', '"Scan and record"')
     files = {"homestack.toml": renamed, "icon.svg": '<svg viewBox="0 0 24 24"><circle r="1"/></svg>'}
     monkeypatch.setattr(github, "raw", lambda repo, branch, path: (200, files[path]) if path in files else (404, ""))

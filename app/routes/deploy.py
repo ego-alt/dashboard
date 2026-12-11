@@ -15,6 +15,7 @@ so every deploy still goes through the same checks: CI must pass, the app
 must come up healthy, and a bad commit is rolled back.
 """
 import json
+import logging
 import os
 import pathlib
 from concurrent.futures import ThreadPoolExecutor
@@ -29,6 +30,7 @@ from app.models import User
 from app.stack_manifest import ICON_MAX_BYTES, ManifestError, app_name, name_problem, parse, required_files
 
 router = APIRouter(prefix="/deploy", tags=["deploy"])
+log = logging.getLogger("dashboard.deploy")
 
 STATE_DIR = pathlib.Path(os.environ.get("DEPLOY_STATE_DIR", "/deploy"))
 OWNER = github.OWNER
@@ -248,12 +250,17 @@ def _write_phone_app(name: str, repo: dict, manifest: dict, added_by: str, added
     if manifest["icon"]:
         status, text = github.raw(repo["repo"], repo["branch"], manifest["icon"])
         if status == 200 and "<svg" in text and len(text.encode()) <= ICON_MAX_BYTES:
-            (folder / f"{name}.svg").write_text(text)
-    # Written aside, then moved into place: Services may be reading it.
-    tmp = folder / f".{name}.json.tmp"
-    tmp.write_text(json.dumps(entry, indent=2))
-    tmp.replace(folder / f"{name}.json")
+            _replace(folder / f"{name}.svg", text)
+    _replace(folder / f"{name}.json", json.dumps(entry, indent=2))
     return entry
+
+
+def _replace(path: pathlib.Path, text: str) -> None:
+    """Written aside, then moved into place: Services may be reading it, and the
+    old file may belong to another user (moving needs only the folder's permission)."""
+    tmp = path.with_name(f".{path.name}.tmp")
+    tmp.write_text(text)
+    tmp.replace(path)
 
 
 def refresh_phone_app(app: dict) -> None:
@@ -271,8 +278,8 @@ def refresh_phone_app(app: dict) -> None:
         return
     try:
         _write_phone_app(app["name"], app, manifest, app.get("added_by", ""), app.get("added_at", ""))
-    except OSError:
-        pass
+    except OSError as e:
+        log.warning("couldn't refresh phone app %s: %s", app["name"], e)
 
 
 @router.post("/apps/{name}/deploy", status_code=202)
