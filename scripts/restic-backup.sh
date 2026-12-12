@@ -107,13 +107,15 @@ EOF
 # By convention (docs/APPS.md): each app keeps its data in <repo>/instance/,
 # ignored by git; the dashboard in data/. Every such folder is backed up, so a
 # new app is covered without touching this script. A folder that git tracks
-# (situation's data/, which is code) isn't data and is left out.
+# (situation's data/, which is code) isn't data and is left out. The backup runs
+# as root and the repos are the user's, which git refuses to read unless told
+# the repo is safe: told here, for this one command, not in root's git config.
 DATA_DIRS=()
 for dir in "$STACK_ROOT"/*/; do
   dir="${dir%/}"
   [[ -d "$dir/.git" ]] || continue
   for sub in instance data; do
-    [[ -d "$dir/$sub" ]] && git -C "$dir" check-ignore -q "$sub/.backup-probe" && DATA_DIRS+=( "$dir/$sub" )
+    [[ -d "$dir/$sub" ]] && git -c safe.directory="$dir" -C "$dir" check-ignore -q "$sub/.backup-probe" && DATA_DIRS+=( "$dir/$sub" )
   done
 done
 (( ${#DATA_DIRS[@]} )) || die "no app data folders found under $STACK_ROOT"
