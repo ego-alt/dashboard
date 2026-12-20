@@ -167,9 +167,9 @@ services:
     image: music:dev
     container_name: music
     restart: unless-stopped
-    # App-specific settings live in the repo's .env on each host: LLM_API_KEY,
-    # LLM_MODEL, LLM_BASE_URL and LLM_CLEANING for the LLM tag pass, which
-    # falls back to deterministic cleanup without them.
+    # App-specific settings live in the repo's .env on each host: the LLM tag
+    # pass (LLM_API_KEY, LLM_MODEL, LLM_BASE_URL, LLM_CLEANING) and the rip
+    # extras (ART_LOOKUP, MUSICBRAINZ_CONTACT, FINGERPRINT_DEDUP).
     env_file:
       - path: ../tapes/.env
         required: false   # per-host file; absent in a fresh checkout
@@ -181,11 +181,6 @@ services:
       USE_X_ACCEL: "1"
       SECRET_KEY: ${MUSIC_SECRET_KEY:-}
       INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-}
-      # Cover art from MusicBrainz on rip. Set a contact (email/URL) for their UA policy.
-      ART_LOOKUP: ${ART_LOOKUP:-1}
-      MUSICBRAINZ_CONTACT: ${MUSICBRAINZ_CONTACT:-}
-      # Acoustic-fingerprint dedup (same recording, different URL).
-      FINGERPRINT_DEDUP: ${FINGERPRINT_DEDUP:-1}
     volumes:
       - ../tapes/instance:/app/instance
       # Writable: yt-dlp writes _downloads/ here. Pi: set MUSIC_HOST_DIR=/mnt/backup/tapes in .env
