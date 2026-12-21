@@ -167,9 +167,9 @@ services:
     image: music:dev
     container_name: music
     restart: unless-stopped
-    # App-specific settings live in the repo's .env on each host: the LLM tag
-    # pass (LLM_API_KEY, LLM_MODEL, LLM_BASE_URL, LLM_CLEANING) and the rip
-    # extras (ART_LOOKUP, MUSICBRAINZ_CONTACT, FINGERPRINT_DEDUP).
+    # App-specific settings live in the repo's .env on each host: the model's
+    # tag pass (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL) and the rip extras
+    # (ART_LOOKUP, MUSICBRAINZ_CONTACT, FINGERPRINT_DEDUP).
     env_file:
       - path: ../tapes/.env
         required: false   # per-host file; absent in a fresh checkout
