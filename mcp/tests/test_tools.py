@@ -166,17 +166,17 @@ async def test_add_books_from_downloads_by_name_or_pattern(config, backend, fake
     (tmp_path / "dune.epub").write_bytes(b"PK-dune")
     (tmp_path / "other.epub").write_bytes(b"PK-other")
     staged = _uploads(fake)
-    err, text = await run(config, backend, "library_add_books", files=["dune.epub"], tags=["SF"])
+    err, text = await run(config, backend, "library_import_books", files=["dune.epub"], tags=["SF"])
     assert not err and text == "dune.epub: added Dune by Frank Herbert (filename=Dune__Frank_Herbert.epub)."
     assert b"PK-dune" in staged[0] and body(fake.last())["tags"] == ["SF"]
-    err, text = await run(config, backend, "library_add_books", files=["*.epub"])
+    err, text = await run(config, backend, "library_import_books", files=["*.epub"])
     assert text.count("added") == 2
 
 
 async def test_add_books_says_whats_in_downloads_when_a_file_is_missing(config, backend, fake, tmp_path):
     config = replace(config, downloads_dir=str(tmp_path))
     (tmp_path / "piranesi.epub").write_bytes(b"PK")
-    err, text = await run(config, backend, "library_add_books", files=["dune.epub"])
+    err, text = await run(config, backend, "library_import_books", files=["dune.epub"])
     assert not err and "There's no file at" in text and "piranesi.epub" in text
     assert fake.requests == []
 
@@ -185,14 +185,14 @@ async def test_add_books_skips_one_you_have_unless_asked(config, backend, fake, 
     config = replace(config, downloads_dir=str(tmp_path))
     (tmp_path / "dune.epub").write_bytes(b"PK")
     _uploads(fake, already=True)
-    err, text = await run(config, backend, "library_add_books", files=["dune.epub"])
+    err, text = await run(config, backend, "library_import_books", files=["dune.epub"])
     assert "skipped, Dune by Frank Herbert is already in the library" in text and fake.last().method == "DELETE"
-    err, text = await run(config, backend, "library_add_books", files=["dune.epub"], even_if_owned=True)
+    err, text = await run(config, backend, "library_import_books", files=["dune.epub"], even_if_owned=True)
     assert "added Dune" in text
 
 
 async def test_add_books_refuses_private_links(config, backend, fake):
-    err, text = await run(config, backend, "library_add_books", files=["https://127.0.0.1/book.epub", "http://example.com/b.epub"])
+    err, text = await run(config, backend, "library_import_books", files=["https://127.0.0.1/book.epub", "http://example.com/b.epub"])
     assert "private network" in text and "must start with https://" in text and fake.requests == []
 
 
@@ -488,7 +488,7 @@ async def test_add_books_reports_an_unreadable_file_and_carries_on(config, backe
     (tmp_path / "locked.epub").mkdir()          # a folder named like a book can't be read
     (tmp_path / "dune.epub").write_bytes(b"PK")
     _uploads(fake)
-    err, text = await run(config, backend, "library_add_books", files=["*.epub"])
+    err, text = await run(config, backend, "library_import_books", files=["*.epub"])
     assert not err and "locked.epub: couldn't read it" in text and "dune.epub: added Dune" in text
 
 

@@ -96,7 +96,7 @@ The day marker is intentionally absent: it is never read, shown or set.
 | Playlists | `tapes_list_playlists` · `tapes_get_playlist` · `tapes_create_playlist` · `tapes_update_playlist` |
 | Getting music | `tapes_download` · `tapes_list_downloads` · `tapes_search_youtube` |
 | Podcasts | `tapes_list_podcasts` · `tapes_get_podcast` · `tapes_add_podcast` |
-| Books | `library_search_books` · `library_list_books` · `library_get_book` · `library_update_books` · `library_add_books` · `library_list_tags` · `library_download_book` · `library_list_downloads` |
+| Books | `library_search_books` · `library_list_books` · `library_get_book` · `library_update_books` · `library_import_books` · `library_list_tags` · `library_download_book` · `library_list_downloads` |
 | Comics | `library_list_comics` · `library_get_series` · `library_update_comics` |
 | Situation | `situation_news` · `situation_dispatch` · `situation_country` |
 | The web | `web_search` · `web_read_page` · `web_open` · `web_fetch_file` |
@@ -125,9 +125,10 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
 - **Books:** `library_search_books` finds particular books by title or author;
   `library_list_books` browses by status, an exact tag, words, and when you last
   read them ("what did I read in 2026"). `library_update_books` tags, untags or
-  sets the status of many books at once. `library_add_books` adds EPUBs: in local
-  mode a path, a pattern like `*.epub`, or a bare name looked up in Downloads; in
-  either mode a public `https://` link (private addresses are refused).
+  sets the status of many books at once. `library_import_books` shelves EPUBs you
+  already have: in local mode a path, a pattern like `*.epub`, or a bare name
+  looked up in Downloads; in either mode a public `https://` link (private
+  addresses are refused).
   `library_download_book` asks the home server to get a book it doesn't have: it
   goes on the wanted list, the indexers are searched, and the best EPUB is
   downloaded and imported onto the shelves. `library_list_downloads` shows what's
@@ -220,7 +221,7 @@ shows what ran.
 | Variable | Mode | Default |
 |---|---|---|
 | `HOMEHUB_URL`, `HOMEHUB_TOKEN`, `HOMEHUB_CA` | stdio | (none) |
-| `HOMEHUB_DOWNLOADS` | stdio | `~/Downloads`: where `library_add_books` looks for a bare file name |
+| `HOMEHUB_DOWNLOADS` | stdio | `~/Downloads`: where `library_import_books` looks for a bare file name |
 | `MCP_PUBLIC_URL` | http | (required) How clients reach nginx; sets the OAuth issuer. |
 | `DASHBOARD_URL` | http | `http://dashboard:8000` |
 | `CALENDAR_URL`, `TAPES_URL`, `LIBRARY_URL` | http | the compose service names |

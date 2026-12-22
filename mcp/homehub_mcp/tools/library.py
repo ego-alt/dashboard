@@ -283,16 +283,17 @@ def register(server: MCPServer, deps: Deps) -> None:
         return f"Saved {new['title']} by {new['author']}: status {STATUS_NAME.get(new['status'], new['status'])}, tags {', '.join(new['tags']) or 'none'}.{note}"
 
     @server.tool(
-        name="library_add_books",
+        name="library_import_books",
         annotations=FETCH,
         description=(
-            f"Add EPUB books to the library. Each item in `files` is {where}. A book the library "
-            "already has is skipped unless even_if_owned. Title, author and tags apply to every book "
-            "added in this call; leave title and author '' to keep what each book's file says "
-            "(give them only when adding one book). Reports what happened to each file."
+            f"Shelve EPUBs you already have. Each item in `files` is {where}. Only know the title? "
+            "library_download_book asks the home server to find the book and shelve it itself. A book "
+            "the library already has is skipped unless even_if_owned. Title, author and tags apply to "
+            "every book added in this call; leave title and author '' to keep what each book's file "
+            "says (give them only when adding one book). Reports what happened to each file."
         ),
     )
-    async def library_add_books(
+    async def library_import_books(
         files: Annotated[list[str], Field(min_length=1, max_length=50)],
         title: str = "",
         author: str = "",
@@ -328,8 +329,9 @@ def register(server: MCPServer, deps: Deps) -> None:
             "Ask the home server for a book the library doesn't have. It looks the book up on "
             "Open Library, puts it on the wanted list and searches your indexers for an EPUB, "
             "grabbing the best match; the file is downloaded and imported on the home server, "
-            "straight onto the shelves. Progress shows in library_list_downloads. If the library "
-            "already has it or is already downloading it, it says so instead."
+            "straight onto the shelves. If you already have the EPUB file or a link to it, use "
+            "library_import_books instead. Progress shows in library_list_downloads. If the "
+            "library already has it or is already downloading it, it says so instead."
         ),
     )
     async def library_download_book(
