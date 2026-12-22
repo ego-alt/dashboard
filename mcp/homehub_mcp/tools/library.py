@@ -373,7 +373,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         annotations=READ,
         description=(
             "What the home server is downloading for the library right now — books and comics, "
-            "with progress — what is still wanted, and recent downloads that failed or need "
+            "with progress — which books are still wanted, and recent downloads that failed or need "
             "attention. A finished download is already on the shelves; library_search_books finds it."
         ),
     )
@@ -381,7 +381,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         data = await call("GET", "/api/downloads")
         lines = []
         if data.get("paused"):
-            lines.append("The download worker isn't running — nothing is moving.")
+            lines.append("The download worker is stopped or its last run failed, so things may not be moving.")
         for d in data.get("active") or []:
             line = f"downloading: {d['title']}"
             if d.get("progress") is not None:
