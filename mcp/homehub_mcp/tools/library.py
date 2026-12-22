@@ -36,10 +36,11 @@ def _f(filename: str) -> str:
 
 
 def _state(book: dict) -> str:
+    when = f", last read {book['last_read'][:10]}" if book.get("last_read") else ""
     if book.get("finished"):
-        return " · finished"
+        return " · finished" + when
     if book.get("progress") is not None:
-        return f" · reading, {round(book['progress'] * 100)}%"
+        return f" · reading, {round(book['progress'] * 100)}%" + when
     return ""
 
 
@@ -90,6 +91,31 @@ async def _fetch(url: str) -> tuple[str, bytes]:
                 name = os.path.basename(parts.path) or "book.epub"
                 return (name if name.lower().endswith(".epub") else "book.epub"), bytes(data)
     raise AppError("That link redirects too many times.")
+
+
+def _pick_issues(issues: list[dict], spec: str) -> list[dict]:
+    """Issues (in reading order) named by '1-12', '3, 5, 7' or 'all'. A range runs
+    in reading order from one number to the other, so '1-3' takes in a '2.5'."""
+    if spec.strip().lower() == "all":
+        return issues
+    index = {i["number"].lstrip("#").lower(): n for n, i in enumerate(issues)}
+
+    def find(number: str) -> int:
+        key = number.strip().lstrip("#").lower()
+        if key not in index:
+            have = ", ".join(i["number"] for i in issues) or "none"
+            raise AppError(f"There's no issue #{key} in the library for this series (it has: {have}).")
+        return index[key]
+
+    picked: list[int] = []
+    for part in (p.strip() for p in spec.split(",") if p.strip()):
+        cut = part.find("-", 1)  # past the first character, so "-1" stays a number
+        if cut > 0:
+            lo, hi = sorted((find(part[:cut]), find(part[cut + 1:])))
+            picked += range(lo, hi + 1)
+        else:
+            picked.append(find(part))
+    return [issues[n] for n in sorted(set(picked))]
 
 
 def register(server: MCPServer, deps: Deps) -> None:
@@ -152,27 +178,33 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="library_list_books",
         annotations=READ,
         description=(
-            f"Browse the library {PAGE} books at a time, newest first, with each book's reading "
-            "status, optionally filtered by status and a search (every word must appear in the "
-            "title, author or one of the user's tags, so 'noir' finds books tagged Noir)."
+            f"Browse the library {PAGE} books at a time, with each book's reading status and when "
+            "the user last read it. Newest first, except 'reading' and 'finished', which go by last "
+            "read. Filter by status, by a search (every word must appear in the title, author or "
+            "one of the user's tags, so 'noir' finds books tagged Noir), and by when they last read "
+            "it: 'what did I read in 2026' is status 'finished' with read_from 2026-01-01 and "
+            "read_to 2026-12-31."
         ),
     )
     async def library_list_books(
         query: Annotated[str, Field(description="Title, author or tag words, or ''.")] = "",
         status: Literal["all", "unread", "reading", "finished"] = "all",
+        read_from: Annotated[str, Field(description="YYYY-MM-DD, or ''.")] = "",
+        read_to: Annotated[str, Field(description="YYYY-MM-DD, inclusive, or ''.")] = "",
         page: Annotated[int, Field(ge=1)] = 1,
     ) -> str:
         offset = (page - 1) * PAGE
         books, headers = await deps.backend.request(
             "library", "GET", f"/load_more/{offset}", user=current_user(),
-            params={"q": query or None, "view": status}, with_headers=True,
+            params={"q": query or None, "view": status, "read_from": read_from or None, "read_to": read_to or None},
+            with_headers=True,
         )
         total = int(headers.get("X-Total-Count", len(books)))
         if not books:
             return "No books." if page == 1 else f"No books on page {page} (there are {total})."
         lines = [f"{b['title']} · {b['author']} · filename={b['filename']}{_state(b)}" for b in books]
         pages = -(-total // PAGE)
-        return f"Page {page} of {pages} ({total} books)\n" + "\n".join(lines)
+        return f"Page {page} of {pages} ({total} book{'' if total == 1 else 's'})\n" + "\n".join(lines)
 
     @server.tool(
         name="library_get_book",
@@ -321,7 +353,30 @@ def register(server: MCPServer, deps: Deps) -> None:
             )
         data = await call("GET", f"/comics/api/series/{series_id}/issues")
         head = f"series #{data['series']['id']} {data['series']['name']}"
-        up_next = next((i for i in data["issues"] if i["id"] == data["up_next"]), None)
+        up_next = next((i for i in data["issues"] if i["id"] == data["up_next"] and not i["finished"]), None)
         if up_next:
             head += f" · up next: issue #{up_next['number']}"
         return head + "\n" + ("\n".join(_issue(i) for i in data["issues"]) or "No issues yet.")
+
+    @server.tool(
+        name="library_mark_comics",
+        annotations=IDEMPOTENT,
+        description=(
+            "Mark comic issues read or unread for the user. `issues` names issue numbers in a "
+            "series (from library_list_comics): '1-12' for a run, '3, 5, 7' for some, or 'all'."
+        ),
+    )
+    async def library_mark_comics(
+        series_id: Annotated[int, Field(ge=1)],
+        issues: Annotated[str, Field(min_length=1, description="'1-12', '3, 5, 7' or 'all'.")],
+        state: Literal["read", "unread"] = "read",
+    ) -> str:
+        data = await call("GET", f"/comics/api/series/{series_id}/issues")
+        have = [i for i in data["issues"] if i["has_file"]]
+        chosen = _pick_issues(have, issues)
+        for i in chosen:
+            done = state == "read"
+            page = max((i.get("pages") or 1) - 1, 0) if done else 0
+            await call("PUT", f"/comics/api/issues/{i['id']}/progress", json={"page": page, "finished": done})
+        numbers = ", ".join(f"#{i['number']}" for i in chosen)
+        return f"Marked {len(chosen)} issue(s) of {data['series']['name']} {state}: {numbers}."

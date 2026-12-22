@@ -141,6 +141,32 @@ def dispatch(issue: dict[str, Any]) -> str:
     return "\n".join(out)
 
 
+def country(card: dict[str, Any], page: dict[str, Any]) -> str:
+    code = card["iso"]
+    facts = [f"{card['name']} ({code})" + (f", {card['region']}" if card.get("region") else "")]
+    if card.get("capital"):
+        facts.append(f"capital {card['capital']}")
+    if card.get("leader"):
+        facts.append(f"leader {card['leader']}")
+    if card.get("population"):
+        facts.append(f"population {card['population'] / 1e6:.1f} million")
+    if card.get("zone"):
+        facts.append(f"time zone {card['zone']}")
+    out = [", ".join(facts) + "."]
+    stories = [s for s in page.get("stories", []) if s.get("iso") == code]
+    ongoing = [o for o in page.get("ongoing", []) if code in (o.get("isos") or [])]
+    if stories:
+        out += ["", "On the page now:"] + [_story(s) for s in stories]
+    if ongoing:
+        out += ["", "Ongoing: " + "; ".join(f"{o['topic']} (latest: {o.get('latest') or '?'})" for o in ongoing)]
+    out.append("")
+    out.append(f"{card.get('stories_30d', 0)} stories in the last 30 days.")
+    last = card.get("last")
+    if last and not stories:
+        out.append(f"Latest: {last['headline']} ({_when(last.get('at'))}).")
+    return "\n".join(out)
+
+
 def register(server: MCPServer, deps: Deps) -> None:
     async def call(path: str, **kw):
         return await deps.backend.request("situation", "GET", path, user=current_user(), **kw)
@@ -174,3 +200,23 @@ def register(server: MCPServer, deps: Deps) -> None:
         if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
             raise AppError("date must look like 2026-12-11.")
         return dispatch(await call("/api/dispatch", params={"edition": date} if date else None))
+
+    @server.tool(
+        name="situation_country",
+        annotations=READ,
+        description=(
+            "One country as Situation sees it: its capital, leader, population and time zone, "
+            "today's stories and ongoing situations there, how many stories it had in the last "
+            "30 days, and its latest headline."
+        ),
+    )
+    async def situation_country(
+        iso: Annotated[str, Field(min_length=2, max_length=2, description="ISO 3166 code, e.g. SD for Sudan, GB for the UK.")],
+    ) -> str:
+        code = iso.upper()
+        try:
+            card = await call(f"/api/country/{code}")
+        except AppError:
+            raise AppError(f"{code} isn't a country code Situation knows. Use the two-letter ISO code.") from None
+        page = await call("/api/situation")
+        return country(card, page)

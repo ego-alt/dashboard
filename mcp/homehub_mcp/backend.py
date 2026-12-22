@@ -23,10 +23,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from .config import Config
 
-APPS = ("calendar", "tapes", "library", "situation")
+APPS = ("calendar", "tapes", "library", "situation", "dashboard")
 
 # Where nginx mounts each app on the public host.
-PUBLIC_PREFIX = {"calendar": "/calendar", "tapes": "/music", "library": "/library", "situation": "/situation"}
+PUBLIC_PREFIX = {"calendar": "/calendar", "tapes": "/music", "library": "/library", "situation": "/situation", "dashboard": ""}
 
 TIMEOUT = httpx.Timeout(30.0, connect=5.0)
 
@@ -120,7 +120,7 @@ class Backend:
 class InternalBackend(Backend):
     def __init__(self, config: Config, **kwargs: Any):
         super().__init__(**kwargs)
-        self._urls = config.app_urls
+        self._urls = {**config.app_urls, "dashboard": config.dashboard_url}
         self._secret = config.internal_secret
 
     def _base(self, app: str) -> str:

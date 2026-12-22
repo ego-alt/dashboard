@@ -13,7 +13,8 @@ import pytest
 from homehub_mcp.backend import InternalBackend
 from homehub_mcp.config import Config
 
-APP_HOSTS = {"calendar": "calendar.test", "tapes": "tapes.test", "library": "library.test", "situation": "situation.test"}
+APP_HOSTS = {"calendar": "calendar.test", "tapes": "tapes.test", "library": "library.test", "situation": "situation.test",
+             "dashboard": "dash.test"}
 
 
 class FakeApps:

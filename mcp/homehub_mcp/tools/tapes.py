@@ -4,7 +4,8 @@ tapes), and podcasts."""
 
 from __future__ import annotations
 
-from typing import Annotated
+from datetime import UTC, datetime
+from typing import Annotated, Literal
 
 from pydantic import Field
 
@@ -24,6 +25,20 @@ def _track(t: dict) -> str:
         parts.append(t["album"])
     parts.append(duration(t.get("duration")))
     return " · ".join(parts)
+
+
+def _ago(stamp: str) -> str:
+    try:
+        seconds = (datetime.now(UTC) - datetime.fromisoformat(stamp)).total_seconds()
+    except ValueError:
+        return f"at {stamp}"
+    if seconds < 90:
+        return "just now"
+    if seconds < 5400:
+        return f"{seconds / 60:.0f} minutes ago"
+    if seconds < 172800:
+        return f"{seconds / 3600:.0f} hours ago"
+    return f"{seconds / 86400:.0f} days ago"
 
 
 def _job(j: dict) -> str:
@@ -123,18 +138,79 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="tapes_search_tracks",
         annotations=READ,
         description=(
-            "Find songs in the library. Every word must appear in the title, artist or "
-            "album (case-insensitive). Returns track ids, for the playlist and song tools."
+            "Find songs in the library. Every word of `query` must appear in the title, artist or "
+            "album (case-insensitive). Sort by artist and album (the default), or by most played, "
+            "recently played or recently added; with a sort, `query` may be '' to list the whole "
+            "library that way. Returns track ids, for the playlist and song tools. For plays in a "
+            "period (this year, last month), use tapes_listening_stats."
         ),
     )
     async def tapes_search_tracks(
-        query: Annotated[str, Field(min_length=1)],
+        query: str = "",
+        sort: Literal["artist", "most_played", "recently_played", "recently_added"] = "artist",
         limit: Annotated[int, Field(ge=1, le=100)] = 25,
     ) -> str:
-        tracks = await call("GET", "/api/tracks", params={"q": query, "limit": limit})
+        if not query.strip() and sort == "artist":
+            raise AppError("Give words to search for, or a sort to list songs by.")
+        api_sort = {"artist": None, "most_played": "most", "recently_played": "played", "recently_added": "added"}[sort]
+        tracks = await call("GET", "/api/tracks", params={"q": query.strip() or None, "sort": api_sort, "limit": limit})
         if not tracks:
-            return f"No songs match '{query}'."
+            return f"No songs match '{query}'." if query.strip() else "The library is empty."
         return "\n".join(_track(t) for t in tracks)
+
+    @server.tool(
+        name="tapes_listening_stats",
+        annotations=READ,
+        description=(
+            "What the user listened to between two dates (inclusive): how many plays and hours, "
+            "and their top songs, artists and albums with play counts. For 'my top songs this "
+            "year', 'what have I been listening to this week', a year in review."
+        ),
+    )
+    async def tapes_listening_stats(
+        from_date: Annotated[str, Field(description="YYYY-MM-DD")],
+        to_date: Annotated[str, Field(description="YYYY-MM-DD, inclusive")],
+        limit: Annotated[int, Field(ge=1, le=50, description="How many songs, artists and albums to list.")] = 15,
+    ) -> str:
+        s = await call("GET", "/api/plays/summary", params={"from": from_date, "to": to_date, "limit": limit})
+        if not s["plays"]:
+            return f"No plays between {from_date} and {to_date}."
+        hours = s["minutes"] / 60
+        out = [f"{from_date} to {to_date}: {s['plays']} plays of {s['songs']} songs, about "
+               + (f"{hours:.0f} hours." if hours >= 2 else f"{s['minutes']} minutes.")]
+        out.append("Top songs:")
+        out += [f"  {t['plays']}× {_track(t)}" for t in s["tracks"]]
+        if s["artists"]:
+            out.append("Top artists: " + ", ".join(f"{a['name']} ({a['plays']})" for a in s["artists"]))
+        if s["albums"]:
+            out.append("Top albums: " + ", ".join(f"{a['album']} by {a['artist'] or '?'} ({a['plays']})" for a in s["albums"]))
+        return "\n".join(out)
+
+    @server.tool(
+        name="tapes_now_playing",
+        annotations=READ,
+        description=(
+            "What the user's player holds: the song or podcast episode it's on, how far in, "
+            "what's queued next, and when the player last saved its place (it may be paused)."
+        ),
+    )
+    async def tapes_now_playing() -> str:
+        state = await call("GET", "/api/playstate")
+        queue, i = state.get("queue") or [], state.get("index") or 0
+        if not queue or not 0 <= i < len(queue):
+            return "Nothing is playing or queued."
+        cur = queue[i]
+        if cur.get("kind") == "episode":
+            line = f"Episode #{cur['id']} {cur['title']}"
+        else:
+            line = _track(cur)
+        out = [f"Now: {line}, at {duration(state.get('position'))}"]
+        if state.get("updated_at"):
+            out.append(f"The player last saved its place {_ago(state['updated_at'])} (it may be paused since).")
+        nxt = queue[i + 1:i + 6]
+        if nxt:
+            out.append("Next: " + "; ".join(e["title"] for e in nxt) + (f" (+{len(queue) - i - 6} more)" if len(queue) > i + 6 else ""))
+        return "\n".join(out)
 
     @server.tool(
         name="tapes_list_playlists",
@@ -266,6 +342,33 @@ def register(server: MCPServer, deps: Deps) -> None:
         what = ", ".join(f"{k} {'cleared' if v == '' else repr(v)}" for k, v in changes.items())
         msg = f"Updated {len(track_ids) - len(failed)} song(s): {what}."
         return msg + (" Not updated: " + "; ".join(failed) if failed else "")
+
+    @server.tool(
+        name="tapes_rename_artist",
+        annotations=IDEMPOTENT,
+        description=(
+            "Rename an artist on every one of their songs, in the library and the files' tags "
+            "(admins only), e.g. 'Fike' to 'Dominic Fike'. If the new name is an artist the library "
+            "already has (spelled a little differently), the songs join that spelling. `artist` "
+            "must match the current name exactly; if it doesn't, close names are suggested."
+        ),
+    )
+    async def tapes_rename_artist(
+        artist: Annotated[str, Field(min_length=1)],
+        new_name: Annotated[str, Field(min_length=1)],
+    ) -> str:
+        preview = await call("GET", "/api/artists/rename-preview", params={"old": artist, "new": new_name})
+        if not preview["tracks"]:
+            words = artist.lower().split()
+            close = [a["name"] for a in await call("GET", "/api/artists") if any(w in a["name"].lower() for w in words)]
+            raise AppError(f"No songs are by '{artist}'." + (f" Did you mean: {', '.join(close[:10])}?" if close else ""))
+        res = await call("PATCH", "/api/artists", json={"old": artist, "new": new_name})
+        msg = f"Renamed {res['updated']} song(s) from '{artist}' to '{res['name']}'"
+        if preview["merges_into"]:
+            msg += f", joining the {preview['merges_into']} already under '{res['name']}'"
+        if res.get("tag_failures"):
+            msg += f" ({res['tag_failures']} file tag(s) couldn't be written; the library has the new name)"
+        return msg + "."
 
     @server.tool(
         name="tapes_edit_album",

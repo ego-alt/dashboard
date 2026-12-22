@@ -2,6 +2,7 @@
 partial updates, keeping lengths, tag maths, looping single-item endpoints."""
 
 from dataclasses import replace
+from datetime import UTC, datetime, timedelta
 
 import httpx
 import pytest
@@ -299,3 +300,99 @@ async def test_list_books_shows_each_books_status(config, backend, fake):
     assert text.splitlines() == ["Page 1 of 1 (3 books)", "A · X · filename=a.epub · finished",
                                  "B · Y · filename=b.epub · reading, 42%", "C · Z · filename=c.epub"]
     assert dict(fake.last().url.params) == {"q": "noir", "view": "all"}
+
+
+async def test_search_tracks_by_a_sort_alone(config, backend, fake):
+    fake.on("GET", "tapes", r"/api/tracks")(lambda r, m: httpx.Response(200, json=[{"id": 1, "title": "Ocean", "artist": "Fike", "album": "", "duration": 125}]))
+    err, text = await run(config, backend, "tapes_search_tracks", sort="most_played", limit=5)
+    assert text == "track #1 Ocean · Fike · 2:05" and dict(fake.last().url.params) == {"sort": "most", "limit": "5"}
+    err, text = await run(config, backend, "tapes_search_tracks")
+    assert err and "a sort" in text
+
+
+async def test_listening_stats_reads_like_a_year_in_review(config, backend, fake):
+    fake.on("GET", "tapes", r"/api/plays/summary")(lambda r, m: httpx.Response(200, json={
+        "plays": 412, "songs": 80, "minutes": 1500,
+        "tracks": [{"id": 1, "title": "Ocean", "artist": "Fike", "album": "Sunburn", "duration": 125, "plays": 40}],
+        "artists": [{"name": "Fike", "plays": 120, "songs": 9}], "albums": [{"album": "Sunburn", "artist": "Fike", "plays": 90}]}))
+    err, text = await run(config, backend, "tapes_listening_stats", from_date="2026-01-01", to_date="2026-12-31")
+    assert text.splitlines() == ["2026-01-01 to 2026-12-31: 412 plays of 80 songs, about 25 hours.", "Top songs:",
+                                 "  40× track #1 Ocean · Fike · Sunburn · 2:05", "Top artists: Fike (120)", "Top albums: Sunburn by Fike (90)"]
+    assert dict(fake.last().url.params) == {"from": "2026-01-01", "to": "2026-12-31", "limit": "15"}
+
+
+async def test_now_playing(config, backend, fake):
+    queue = [{"id": i, "title": f"Song {i}", "artist": "A", "album": "", "duration": 200} for i in range(1, 10)]
+    fake.on("GET", "tapes", r"/api/playstate")(lambda r, m: httpx.Response(200, json={
+        "queue": queue, "index": 1, "position": 61, "context": "music",
+        "updated_at": (datetime.now(UTC) - timedelta(minutes=12)).isoformat(timespec="seconds")}))
+    err, text = await run(config, backend, "tapes_now_playing")
+    assert text.splitlines() == ["Now: track #2 Song 2 · A · 3:20, at 1:01", "The player last saved its place 12 minutes ago (it may be paused since).",
+                                 "Next: Song 3; Song 4; Song 5; Song 6; Song 7 (+2 more)"]
+
+
+async def test_rename_artist_suggests_close_names_then_reports_the_merge(config, backend, fake):
+    @fake.on("GET", "tapes", r"/api/artists/rename-preview")
+    def preview(request, m):
+        found = request.url.params["old"] == "Fike"
+        return httpx.Response(200, json={"name": "Dominic Fike", "tracks": 3 if found else 0, "merges_into": 7 if found else 0})
+
+    fake.on("GET", "tapes", r"/api/artists")(lambda r, m: httpx.Response(200, json=[{"name": "Fike", "count": 3}, {"name": "Dominic Fike", "count": 7}]))
+    fake.on("PATCH", "tapes", r"/api/artists")(lambda r, m: httpx.Response(200, json={"name": "Dominic Fike", "updated": 3, "track_ids": [1, 2, 3], "tag_failures": 0}))
+    err, text = await run(config, backend, "tapes_rename_artist", artist="fike", new_name="Dominic Fike")
+    assert err and "Did you mean: Fike, Dominic Fike?" in text and fake.last().method == "GET"
+    err, text = await run(config, backend, "tapes_rename_artist", artist="Fike", new_name="dominic fike")
+    assert text == "Renamed 3 song(s) from 'Fike' to 'Dominic Fike', joining the 7 already under 'Dominic Fike'."
+
+
+async def test_list_books_read_in_a_year(config, backend, fake):
+    fake.on("GET", "library", r"/load_more/0")(lambda r, m: httpx.Response(200, headers={"X-Total-Count": "1"}, json=[
+        {"title": "A", "author": "X", "filename": "a.epub", "finished": True, "progress": None, "last_read": "2026-03-01T12:00:00+00:00"}]))
+    err, text = await run(config, backend, "library_list_books", status="finished", read_from="2026-01-01", read_to="2026-12-31")
+    assert text.splitlines()[1] == "A · X · filename=a.epub · finished, last read 2026-03-01"
+    assert dict(fake.last().url.params) == {"view": "finished", "read_from": "2026-01-01", "read_to": "2026-12-31"}
+
+
+def _saga(fake):
+    numbers = ["1", "2", "2.5", "3", "4", "5"]
+    fake.on("GET", "library", r"/comics/api/series/3/issues")(lambda r, m: httpx.Response(200, json={
+        "series": {"id": 3, "name": "Saga"}, "up_next": 10, "issues": [
+            {"id": 10 + n, "number": num, "has_file": num != "5", "finished": False, "page": 0, "pages": 24} for n, num in enumerate(numbers)]}))
+    saved = []
+
+    @fake.on("PUT", "library", r"/comics/api/issues/(\d+)/progress")
+    def save(request, m):
+        saved.append((int(m.group(1)), body(request)))
+        return httpx.Response(200, json={})
+    return saved
+
+
+async def test_mark_comics_takes_ranges_and_lists(config, backend, fake):
+    saved = _saga(fake)
+    err, text = await run(config, backend, "library_mark_comics", series_id=3, issues="1-3")
+    assert text == "Marked 4 issue(s) of Saga read: #1, #2, #2.5, #3."
+    assert saved[0] == (10, {"page": 23, "finished": True})
+    saved.clear()
+    err, text = await run(config, backend, "library_mark_comics", series_id=3, issues="#4, 1", state="unread")
+    assert [s[0] for s in saved] == [10, 14] and saved[0][1] == {"page": 0, "finished": False}
+    err, text = await run(config, backend, "library_mark_comics", series_id=3, issues="5")
+    assert err and "no issue #5 in the library" in text and "1, 2, 2.5, 3, 4" in text
+
+
+async def test_homehub_status(config, backend, fake):
+    fake.on("GET", "dashboard", r"/stack/status")(lambda r, m: httpx.Response(200, json={
+        "apps": [
+            {"name": "tapes", "title": "Tapes", "kind": "core", "container_name": "music", "container": {"state": "healthy"},
+             "pi": {"state": "live", "sha": "1dad86bc", "at": "2026-12-22T08:00:00Z"}, "latest": {"sha": "f78d6780"}, "queued": False},
+            {"name": "capture", "title": "Capture", "kind": "phone", "release": {"version_name": "1.4", "published_at": None}},
+        ],
+        "uptime_24h": {"music": 97.5}, "github_problem": None,
+        "backup": {"available": True, "state": "failed", "finished_at": None, "error": "DNS lookup failed"},
+        "system": {"cpu_percent": 4.2, "memory_percent": 61, "disk_percent": 31, "data_disk_percent": 40, "cpu_temp_c": 48.6}}))
+    err, text = await run(config, backend, "homehub_status")
+    lines = text.splitlines()
+    assert lines[1].startswith("  Tapes: healthy, deployed 1dad86b ") and lines[1].endswith(", GitHub has newer f78d678, up 97.5% of the last 24h")
+    assert lines[2] == "  Capture (phone app): release 1.4, published ?"
+    assert lines[3] == "Backup: FAILED, last finished ?. Error: DNS lookup failed"
+    assert lines[4] == "Pi: CPU 4%, memory 61%, SD card 31% full, media disk 40% full, 49°C"
+    assert fake.last().headers["x-forwarded-user"] == "grey" and fake.last().url.host == "dash.test"

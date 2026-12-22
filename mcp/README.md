@@ -85,7 +85,7 @@ Two caveats:
   through a tunnel would make cloud clients work; keep the dashboard and apps
   off it.
 
-## Tools (30)
+## Tools (36)
 
 The day marker is intentionally absent: it is never read, shown or set.
 
@@ -93,13 +93,16 @@ The day marker is intentionally absent: it is never read, shown or set.
 |---|---|---|---|
 | `calendar_list` | `tapes_download` | `library_find_book` | `situation_news` |
 | `calendar_get_entry` | `tapes_search_youtube` | `library_list_books` | `situation_dispatch` |
-| `calendar_search` | `tapes_list_downloads` | `library_get_book` | |
+| `calendar_search` | `tapes_list_downloads` | `library_get_book` | `situation_country` |
 | `calendar_create_entry` | `tapes_search_tracks` | `library_update_books` | |
-| `calendar_update_entry` | `tapes_list_playlists` | `library_list_tags` | |
-| `calendar_update_day` | `tapes_get_playlist` | `library_add_books` | |
-| `calendar_stats` | `tapes_create_playlist` | `library_list_comics` | |
+| `calendar_update_entry` | `tapes_listening_stats` | `library_list_tags` | |
+| `calendar_update_day` | `tapes_now_playing` | `library_add_books` | |
+| `calendar_stats` | `tapes_list_playlists` | `library_list_comics` | |
+| | `tapes_get_playlist` | `library_mark_comics` | |
+| | `tapes_create_playlist` | | |
 | | `tapes_edit_playlist` | | |
 | | `tapes_update_tracks` | | |
+| | `tapes_rename_artist` | | |
 | | `tapes_edit_album` | | |
 | | `tapes_list_podcasts` | | |
 | | `tapes_add_podcast` | | |
@@ -109,15 +112,25 @@ The day marker is intentionally absent: it is never read, shown or set.
   and the entries. `calendar_update_day` sets a day's mood and/or adds to or
   replaces its note.
 - **Tapes:** `tapes_download` can put what it rips on one of your playlists.
+  `tapes_search_tracks` also lists by most played, recently played or recently
+  added; `tapes_listening_stats` gives a period's plays and top songs, artists and
+  albums (a year in review); `tapes_now_playing` says what the player holds.
   `tapes_edit_playlist` renames, adds, removes and reorders in one call.
-  `tapes_update_tracks` fixes artist or album on many songs at once, and
-  `tapes_edit_album` renames an album or gives it one artist.
-- **Library:** `library_update_books` tags, untags or sets the status of many
-  books at once. `library_add_books` adds EPUBs: in local mode a path, a
-  pattern like `*.epub`, or a bare name looked up in Downloads; in either mode a
-  public `https://` link (private addresses are refused). `library_list_comics`
-  shows your series and their issues with how far you've read.
-- **Situation:** read-only: the news as it stands, and a day's Dispatch.
+  `tapes_update_tracks` fixes artist or album on many songs at once,
+  `tapes_rename_artist` renames an artist everywhere, and `tapes_edit_album`
+  renames an album or gives it one artist.
+- **Library:** `library_list_books` shows when you last read each book and filters
+  by it ("what did I read in 2026"). `library_update_books` tags, untags or sets
+  the status of many books at once. `library_add_books` adds EPUBs: in local mode
+  a path, a pattern like `*.epub`, or a bare name looked up in Downloads; in either
+  mode a public `https://` link (private addresses are refused).
+  `library_list_comics` shows your series and their issues with how far you've
+  read, and `library_mark_comics` marks runs of issues read or unread ('1-12').
+- **Situation:** read-only: the news as it stands, a day's Dispatch, and one
+  country's card with its stories.
+- **The stack:** `homehub_status` (admins) says whether each app is up and
+  deployed, the last backup and the Pi's load, from the dashboard's read-only
+  `/stack/status`.
 
 There is also `homehub_now`, which gives today's date and time at home, for
 models that don't know it.

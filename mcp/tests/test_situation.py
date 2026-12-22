@@ -56,3 +56,17 @@ async def test_dispatch_asks_for_a_given_day_and_trims_long_text(config, backend
 async def test_dispatch_refuses_a_malformed_date_without_calling(config, backend, fake):
     err, text = await run(config, backend, "situation_dispatch", date="yesterday")
     assert err and "2026-12-11" in text and not fake.requests
+
+
+async def test_country_gives_the_card_and_whats_on_the_page_there(config, backend, fake):
+    fake.on("GET", "situation", r"/api/country/IL")(lambda r, m: httpx.Response(200, json={
+        "iso": "IL", "name": "Israel", "region": "Western Asia", "capital": "Jerusalem", "leader": "Gadi Eisenkot",
+        "population": 9800000, "zone": "Asia/Jerusalem", "stories_30d": 12, "last": {"headline": "x", "at": None, "id": 1}}))
+    fake.on("GET", "situation", r"/api/country/XX")(lambda r, m: httpx.Response(404, json={"error": "no such country"}))
+    page = {**PAGE, "stories": [{**PAGE["stories"][0], "iso": "IL"}], "ongoing": [{"topic": "Gaza", "isos": ["IL", "PS"], "latest": "Talks"}]}
+    fake.on("GET", "situation", r"/api/situation")(lambda r, m: httpx.Response(200, json=page))
+    err, text = await run(config, backend, "situation_country", iso="il")
+    assert text.startswith("Israel (IL), Western Asia, capital Jerusalem, leader Gadi Eisenkot, population 9.8 million, time zone Asia/Jerusalem.")
+    assert "Eisenkot sworn in" in text and "Ongoing: Gaza (latest: Talks)" in text and "12 stories in the last 30 days." in text
+    err, text = await run(config, backend, "situation_country", iso="xx")
+    assert err and "two-letter ISO code" in text
