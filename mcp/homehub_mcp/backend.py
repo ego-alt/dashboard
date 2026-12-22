@@ -23,10 +23,10 @@ from mcp.server.mcpserver.exceptions import ToolError
 
 from .config import Config
 
-APPS = ("calendar", "tapes", "library", "situation", "dashboard")
+APPS = ("calendar", "tapes", "library", "situation", "dashboard", "web")
 
 # Where nginx mounts each app on the public host.
-PUBLIC_PREFIX = {"calendar": "/calendar", "tapes": "/music", "library": "/library", "situation": "/situation", "dashboard": ""}
+PUBLIC_PREFIX = {"calendar": "/calendar", "tapes": "/music", "library": "/library", "situation": "/situation", "dashboard": "", "web": "/searxng"}
 
 TIMEOUT = httpx.Timeout(30.0, connect=5.0)
 
@@ -64,7 +64,7 @@ class Backend:
     def _base(self, app: str) -> str:
         raise NotImplementedError
 
-    def _headers(self, user: str | None) -> dict[str, str]:
+    def _headers(self, app: str, user: str | None) -> dict[str, str]:
         raise NotImplementedError
 
     async def request(
@@ -93,7 +93,7 @@ class Backend:
                 json=json,
                 params=params,
                 files=files,
-                headers=self._headers(user),
+                headers=self._headers(app, user),
             )
         except httpx.HTTPError as e:
             raise AppError(f"Couldn't reach {app} ({type(e).__name__}). Is it running?") from e
@@ -126,11 +126,13 @@ class InternalBackend(Backend):
     def _base(self, app: str) -> str:
         return self._urls[app]
 
-    def _headers(self, user: str | None) -> dict[str, str]:
+    def _headers(self, app: str, user: str | None) -> dict[str, str]:
         if not user:
             # Never call an app anonymously: in proxy mode that would be refused
             # anyway, and in standalone mode it could act as the local user.
             raise AppError("Not signed in.")
+        if app == "web":
+            return {"Accept": "application/json"}  # SearXNG needn't know who's asking
         headers = {"X-Forwarded-User": user, "Accept": "application/json"}
         if self._secret:
             headers["X-Internal-Auth"] = self._secret
@@ -157,6 +159,6 @@ class ExternalBackend(Backend):
     def _base(self, app: str) -> str:
         return self._url + PUBLIC_PREFIX[app]
 
-    def _headers(self, user: str | None) -> dict[str, str]:
+    def _headers(self, app: str, user: str | None) -> dict[str, str]:
         # The token *is* the identity; ``user`` is ignored.
         return {"Authorization": f"Bearer {self._token}", "Accept": "application/json"}

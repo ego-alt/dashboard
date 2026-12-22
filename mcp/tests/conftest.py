@@ -14,7 +14,7 @@ from homehub_mcp.backend import InternalBackend
 from homehub_mcp.config import Config
 
 APP_HOSTS = {"calendar": "calendar.test", "tapes": "tapes.test", "library": "library.test", "situation": "situation.test",
-             "dashboard": "dash.test"}
+             "dashboard": "dash.test", "web": "searxng.test"}
 
 
 class FakeApps:
@@ -77,8 +77,8 @@ class UserBackend(InternalBackend):
         super().__init__(config, **kw)
         self.user = user
 
-    def _headers(self, user):
-        return super()._headers(user or self.user)
+    def _headers(self, app, user):
+        return super()._headers(app, user or self.user)
 
 
 @pytest.fixture

@@ -62,6 +62,7 @@ class Config:
                 "tapes": _env("TAPES_URL", "http://music:5003").rstrip("/"),
                 "library": _env("LIBRARY_URL", "http://library:5001").rstrip("/"),
                 "situation": _env("SITUATION_URL", "http://situation:8000").rstrip("/"),
+                "web": _env("SEARXNG_URL", "http://searxng:8080").rstrip("/"),
             },
             internal_secret=_env("INTERNAL_AUTH_SECRET"),
             db_path=_env("MCP_DB", "/data/mcp.db"),

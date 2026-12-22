@@ -6,20 +6,18 @@ from __future__ import annotations
 
 import asyncio
 import glob
-import ipaddress
 import os
 import pathlib
-import socket
 from typing import Annotated, Literal
-from urllib.parse import quote, urljoin, urlparse
+from urllib.parse import quote, urlparse
 
-import httpx
 from pydantic import Field
 
 from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
 from ..common import FETCH, IDEMPOTENT, READ, Deps, current_user, parse_date
+from ..fetch import get
 
 PAGE = 30  # books per library_list_books page (the app's own batch is 30 too)
 STATUS = {"unread": "Unread", "reading": "In Progress", "finished": "Finished"}
@@ -57,42 +55,11 @@ def _issue(i: dict) -> str:
     return line + " · unread"
 
 
-async def _public_host(host: str) -> None:
-    """Refuse a link into the home network or the machine itself: a book link
-    the model was handed must not reach anything private."""
-    try:
-        infos = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
-    except OSError:
-        raise AppError(f"Couldn't find {host}.") from None
-    for *_, sockaddr in infos:
-        ip = ipaddress.ip_address(sockaddr[0])
-        if not ip.is_global:
-            raise AppError("That link points into a private network; only public links can be fetched.")
-
-
 async def _fetch(url: str) -> tuple[str, bytes]:
-    """A book from a public https link: its file name and bytes. Redirects are
-    followed by hand so each hop is checked the same way."""
-    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
-        for _ in range(5):
-            parts = urlparse(url)
-            if parts.scheme != "https" or not parts.hostname:
-                raise AppError("Book links must start with https://.")
-            await _public_host(parts.hostname)
-            async with client.stream("GET", url) as response:
-                if response.is_redirect:
-                    url = urljoin(url, response.headers.get("location", ""))
-                    continue
-                if response.is_error:
-                    raise AppError(f"The link answered {response.status_code}.")
-                data = bytearray()
-                async for chunk in response.aiter_bytes():
-                    data += chunk
-                    if len(data) > MAX_BOOK_BYTES:
-                        raise AppError("That file is over 200 MB, too big for a book.")
-                name = os.path.basename(parts.path) or "book.epub"
-                return (name if name.lower().endswith(".epub") else "book.epub"), bytes(data)
-    raise AppError("That link redirects too many times.")
+    """A book from a public https link: its file name and bytes."""
+    book = await get(url, max_bytes=MAX_BOOK_BYTES, too_big="That file is over 200 MB, too big for a book.")
+    name = os.path.basename(urlparse(book.url).path) or "book.epub"
+    return (name if name.lower().endswith(".epub") else "book.epub"), book.data
 
 
 def _pick_issues(issues: list[dict], spec: str) -> list[dict]:
