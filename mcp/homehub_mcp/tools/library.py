@@ -17,7 +17,7 @@ from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
 from ..common import FETCH, IDEMPOTENT, READ, WRITE, Deps, page_count, parse_date
-from ..constants import BOOKS_PER_PAGE, BOOKS_PER_UPDATE, BOOKS_SUGGESTED, MAX_FILE_BYTES
+from ..constants import BOOKS_PER_PAGE, BOOKS_PER_UPDATE, BOOKS_SUGGESTED, MAX_COVER_BYTES, MAX_FILE_BYTES
 from ..fetch import get
 
 STATUS = {"unread": "Unread", "reading": "In Progress", "finished": "Finished"}
@@ -279,6 +279,37 @@ def register(server: MCPServer, deps: Deps) -> None:
         if (title and new["title"] != title) or (author and new["author"] != author):
             note = " (Title/author unchanged: only admins can edit them.)"
         return f"Saved {new['title']} by {new['author']}: status {STATUS_NAME.get(new['status'], new['status'])}, tags {', '.join(new['tags']) or 'none'}.{note}"
+
+    picture = (
+        "a public https:// link to the picture itself (not the page it's on), a path, or a bare file name in the "
+        "user's Downloads folder" if deps.local_files else "a public https:// link to the picture itself, not the page it's on"
+    )
+
+    @server.tool(
+        name="library_set_cover",
+        annotations=FETCH,
+        description=(
+            f"Give a book a new cover, replacing the one it has. `image` is {picture}; JPG, PNG, WebP or GIF, "
+            "ideally upright. It's saved inside the book's EPUB. Only admins can do this, and whoever added the book."
+        ),
+    )
+    async def library_set_cover(filename: FilenameArg, image: Annotated[str, Field(min_length=1)]) -> str:
+        too_big = f"That picture is over {MAX_COVER_BYTES // 1_000_000} MB, too big for a cover."
+        image = image.strip()
+        if image.startswith(("http://", "https://")):
+            data = (await get(image, max_bytes=MAX_COVER_BYTES, too_big=too_big)).data
+        elif not deps.local_files:
+            raise AppError("Give a link to the picture: this server can't see the user's files.")
+        else:
+            path = pathlib.Path(downloads, os.path.expanduser(image))
+            try:
+                if path.stat().st_size > MAX_COVER_BYTES:
+                    raise AppError(too_big)
+                data = await asyncio.to_thread(path.read_bytes)
+            except OSError as e:
+                raise AppError(f"Couldn't read {path} ({e.strerror or e}).") from None
+        await call("POST", "/update_cover", files={"cover": ("cover", data), "filename": (None, filename.strip())})
+        return f"Changed the cover of {filename.strip()}."
 
     @server.tool(
         name="library_import_books",

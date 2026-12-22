@@ -545,3 +545,24 @@ async def test_list_downloads_shows_progress_wanted_and_trouble(config, backend,
         "needs attention: Emma (epub) · Too slow",
         "download client: qBittorrent isn't answering.",
     ]
+
+
+async def test_set_cover_sends_a_picture_from_downloads(config, backend, fake, tmp_path):
+    config = replace(config, downloads_dir=str(tmp_path))
+    (tmp_path / "dune.png").write_bytes(b"PNG-dune")
+    fake.on("POST", "library", r"/update_cover")(lambda r, m: httpx.Response(200, json={"cover": "/c", "thumb": "/t"}))
+    err, text = await run(config, backend, "library_set_cover", filename="Dune.epub", image="dune.png")
+    assert not err and text == "Changed the cover of Dune.epub."
+    sent = fake.last().content
+    assert b"PNG-dune" in sent and b'name="filename"\r\n\r\nDune.epub' in sent
+    err, text = await run(config, backend, "library_set_cover", filename="Dune.epub", image="gone.png")
+    assert err and "Couldn't read" in text and len(fake.requests) == 1
+
+
+async def test_set_cover_refuses_private_links_and_passes_on_the_apps_answer(config, backend, fake, tmp_path):
+    err, text = await run(config, backend, "library_set_cover", filename="Dune.epub", image="https://127.0.0.1/c.png")
+    assert err and "private network" in text and fake.requests == []
+    (tmp_path / "page.png").write_bytes(b"<html>")
+    fake.on("POST", "library", r"/update_cover")(lambda r, m: httpx.Response(400, json={"error": "That isn't a picture."}))
+    err, text = await run(config, backend, "library_set_cover", filename="Dune.epub", image=str(tmp_path / "page.png"))
+    assert err and "That isn't a picture." in text
