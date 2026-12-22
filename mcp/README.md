@@ -136,6 +136,7 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   that offers it, into the library (EPUB) or Downloads (local mode). For links that
   scripts add, it opens the page in a headless Chromium if there's one at
   `HOMEHUB_BROWSER` (default `~/.local/share/homehub/chrome-headless-shell/chrome-headless-shell`).
+  If no link is a file, it also looks for file addresses in the page's script data.
   Private addresses are refused, in the browser too.
 - **The stack:** `homehub_status` (admins) says whether each app is up and
   deployed, the last backup and the Pi's load, from the dashboard's read-only

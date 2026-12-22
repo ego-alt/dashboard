@@ -88,6 +88,15 @@ async def test_links_that_only_say_they_are_files_are_a_last_resort():
     assert [x.url for x in files.links(html + '<a href="b.pdf">B</a>', "https://a.test/", "pdf")[0]] == ["https://a.test/b.pdf"]
 
 
+async def test_file_addresses_in_script_data_are_found():
+    html = r'''<script type="application/json">{"a":"https:\/\/cdn.test\/file\/My\u002520notes.pdf?token=x\u0026id=2","b":"https:\/\/cdn.test\/face.jpg",
+    "nested":"{\"u\":\"https:\\/\\/cdn.test\\/tea.epub?k=1\\u0026v=2\"}"}</script><a href="/about">About</a>'''
+    pdf, epub = "https://cdn.test/file/My%20notes.pdf?token=x&id=2", "https://cdn.test/tea.epub?k=1&v=2"
+    assert [(x.url, x.text) for x in files.links(html, "https://a.test/", "pdf")[0]] == [(pdf, "My notes.pdf")]
+    assert [x.url for x in files.links(html, "https://a.test/")[0]] == [pdf, epub]
+    assert [x.url for x in files.links(html + '<a href="b.pdf">B</a>', "https://a.test/")[0]] == ["https://a.test/b.pdf"]
+
+
 async def test_names_are_safe():
     assert files.file_name("https://a.test/a%2F..%2Fb.pdf", {}, "pdf") == "b.pdf"
     assert files.file_name("https://a.test/", {}, "pdf") == "download.pdf"

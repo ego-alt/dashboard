@@ -1,6 +1,7 @@
 """Find the files a web page links to, by web standards alone: a link's `download`
 attribute, its declared type, its file extension, or where the page refreshes to.
-Failing those, links that say they are one ("View PDF", /pdf/123)."""
+Failing those, links that say they are one ("View PDF", /pdf/123) and file addresses
+in the data the page's scripts carry."""
 
 from __future__ import annotations
 
@@ -50,9 +51,12 @@ class _Links(HTMLParser):
         super().__init__(convert_charrefs=True)
         self.base, self.found, self.refresh = base, [], ""
         self._open: dict | None = None
+        self._script = False
+        self.scripts: list[str] = []
 
     def handle_starttag(self, tag, attrs):
         a = {k: v or "" for k, v in attrs}
+        self._script = tag == "script"
         if tag == "base" and a.get("href"):
             self.base = urljoin(self.base, a["href"])
         elif tag == "meta" and a.get("http-equiv", "").lower() == "refresh":
@@ -65,9 +69,13 @@ class _Links(HTMLParser):
     def handle_endtag(self, tag):
         if tag == "a":
             self._open = None
+        elif tag == "script":
+            self._script = False
 
     def handle_data(self, data):
-        if self._open is not None:
+        if self._script:
+            self.scripts.append(data)
+        elif self._open is not None:
             self._open["said"] += data
 
     def _full(self, href: str) -> str:
@@ -76,6 +84,22 @@ class _Links(HTMLParser):
         except ValueError:
             return ""
         return url if re.match(r"https?://[^/]", url) else ""
+
+
+def _in_scripts(script: str, want: str) -> dict[str, Link]:
+    """File addresses written out in a script's data, JSON escapes undone."""
+    text = re.sub(r"\\+u00([0-7][0-9a-f])", lambda m: chr(int(m[1], 16)), script, flags=re.IGNORECASE)
+    text = re.sub(r"\\+/", "/", text)
+    out: dict[str, Link] = {}
+    for url in re.findall(r"https?://[^\s\"'`<>\\]+", text):
+        try:
+            url = url.split("#")[0]
+            kind, name = kind_of_name(url), unquote(os.path.basename(urlsplit(url).path))
+        except ValueError:
+            continue
+        if kind and (kind == want if want else kind not in QUIET):
+            out.setdefault(url, Link(url, kind, name[:100]))
+    return out
 
 
 def links(html: str, base: str, want: str = "") -> tuple[list[Link], str]:
@@ -97,6 +121,8 @@ def links(html: str, base: str, want: str = "") -> tuple[list[Link], str]:
         if kind in QUIET and not want and a["download"] is None:
             continue
         out.setdefault(url, Link(url, kind, said))
+    if not out:
+        maybe = _in_scripts("\n".join(parser.scripts), want) | maybe
     return list((out or maybe).values()), parser.refresh
 
 
