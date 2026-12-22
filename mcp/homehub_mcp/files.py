@@ -42,6 +42,17 @@ def kind_of_name(name: str) -> str:
     return ext if ext in TYPES else ""
 
 
+def _base_name(url: str) -> str:
+    return unquote(os.path.basename(urlsplit(url).path))
+
+
+def _sent_name(headers) -> str:
+    """The file name the server gave, or ''."""
+    message = Message()
+    message["content-disposition"] = headers.get("content-disposition", "")
+    return message.get_filename() or ""
+
+
 def kind_of_type(content_type: str) -> str:
     return BY_TYPE.get(content_type.split(";")[0].strip().lower(), "")
 
@@ -94,7 +105,7 @@ def _in_scripts(script: str, want: str) -> dict[str, Link]:
     for url in re.findall(r"https?://[^\s\"'`<>\\]+", text):
         try:
             url = url.split("#")[0]
-            kind, name = kind_of_name(url), unquote(os.path.basename(urlsplit(url).path))
+            kind, name = kind_of_name(url), _base_name(url)
         except ValueError:
             continue
         if kind and (kind == want if want else kind not in QUIET):
@@ -128,9 +139,7 @@ def links(html: str, base: str, want: str = "") -> tuple[list[Link], str]:
 
 def file_name(url: str, headers, kind: str) -> str:
     """A safe name for a download: the server's, else the link's."""
-    message = Message()
-    message["content-disposition"] = headers.get("content-disposition", "")
-    name = message.get_filename() or unquote(os.path.basename(urlsplit(url).path)) or "download"
+    name = _sent_name(headers) or _base_name(url) or "download"
     name = re.sub(r"[\x00-\x1f/\\:]+", "_", os.path.basename(name.replace("\\", "/"))).lstrip(".")[:150] or "download"
     return name if not kind or kind_of_name(name) == kind else f"{name}.{kind}"
 
@@ -145,9 +154,7 @@ def sniff(url: str, headers, data: bytes) -> str:
         return "epub"
     if data[:5] == b"%PDF-":
         return "pdf"
-    message = Message()
-    message["content-disposition"] = headers.get("content-disposition", "")
-    kind = kind_of_name(message.get_filename() or "") or kind_of_type(declared) or kind_of_name(url)
+    kind = kind_of_name(_sent_name(headers)) or kind_of_type(declared) or kind_of_name(url)
     if kind in ("epub", "pdf"):
         return ""
     if not kind and re.match(r"(text/html|application/xhtml)", declared):

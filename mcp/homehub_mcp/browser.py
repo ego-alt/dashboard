@@ -80,8 +80,8 @@ async def render(url: str) -> str:
                 stdin=asyncio.subprocess.DEVNULL, stdout=asyncio.subprocess.PIPE, stderr=asyncio.subprocess.DEVNULL,
             )
             try:
-                out = await process.stdout.read(MAX_DOM) if process.stdout else b""
-                while process.stdout and (more := await process.stdout.read(65536)):
+                out = bytearray()
+                while more := await process.stdout.read(65536):
                     out += more
                     if len(out) > MAX_DOM:
                         raise AppError("That page is too big to open.")

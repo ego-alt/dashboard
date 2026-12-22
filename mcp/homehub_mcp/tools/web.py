@@ -1,4 +1,4 @@
-"""The web: search it (through the stack's SearXNG) and read a page as text."""
+"""The web: search it (through the stack's SearXNG), read a page as text and download files."""
 
 from __future__ import annotations
 
@@ -6,6 +6,7 @@ import asyncio
 import os
 import pathlib
 import re
+from functools import partial
 from html.parser import HTMLParser
 from typing import Annotated, Literal
 
@@ -106,7 +107,7 @@ def _decode(data: bytes, content_type: str) -> str:
 def _same_file(found: list[Link]) -> bool:
     """Whether the links are one file's variants (a.epub, a_large.epub) rather than different files."""
     stems = sorted((os.path.basename(link.url.split("?")[0]).split(".")[0].lower() for link in found), key=len)
-    return bool(stems[0]) and all(re.match(re.escape(stems[0]) + r"(?![a-z0-9])|" + re.escape(stems[0]) + "_", s) for s in stems)
+    return bool(stems[0]) and all(re.match(re.escape(stems[0]) + r"(?![a-z0-9])", s) for s in stems)
 
 
 def _save(folder: pathlib.Path, name: str, data: bytes) -> pathlib.Path:
@@ -120,7 +121,7 @@ def _save(folder: pathlib.Path, name: str, data: bytes) -> pathlib.Path:
                 f.write(data)
             return path
         except FileExistsError:
-            continue
+            pass
     raise AppError(f"There are too many files called {name} already.")
 
 
@@ -250,10 +251,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         file, kind = found
         name = file_name(file.url, file.headers, kind)
         if save_to == "library":
-            async def call(method: str, path: str, **kw):
-                return await deps.backend.request("library", method, path, user=current_user(), **kw)
-
-            return await add_book(call, name, file.data)
+            return await add_book(partial(deps.backend.request, "library", user=current_user()), name, file.data)
         folder = pathlib.Path(deps.config.downloads_dir).expanduser()
         path = await asyncio.to_thread(_save, folder, name, file.data)
         return f"Saved {path} ({len(file.data) / 1_000_000:.1f} MB)."
