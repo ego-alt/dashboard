@@ -113,3 +113,33 @@ async def test_a_vpns_stand_in_address_is_looked_up_for_real(monkeypatch):
         await fetch.public_address("sneaky.test")
     with pytest.raises(AppError, match="Couldn't find"):
         await fetch.public_address("gone.test")
+
+
+async def test_open_lists_the_links_and_controls(config, backend, pages, monkeypatch):
+    monkeypatch.setattr(web, "browser_path", lambda: None)
+    pages["https://a.test/book"] = httpx.Response(200, headers={"content-type": "text/html"}, text=(
+        "<title>Tea</title><main><a href='/get/tea.epub' download>Download EPUB</a>"
+        "<a href='/about'>About</a><input placeholder='search'></main>"))
+    err, text = await run(config, backend, "web_open", url="https://a.test/book")
+    assert not err, text
+    assert "Tea" in text
+    assert 'a "Download EPUB" → https://a.test/get/tea.epub' in text
+    assert 'input "search"' in text
+
+
+async def test_open_with_a_selector_looks_at_one_part(config, backend, pages, monkeypatch):
+    monkeypatch.setattr(web, "browser_path", lambda: None)
+    pages["https://a.test/book"] = httpx.Response(200, headers={"content-type": "text/html"}, text=(
+        "<main><a href='/a.epub'>A</a></main><footer><a href='/b.pdf'>B</a></footer>"))
+    err, text = await run(config, backend, "web_open", url="https://a.test/book", selector="main a[href]")
+    assert not err and "a.epub" in text and "b.pdf" not in text, text
+
+
+async def test_open_uses_the_browser_when_there_is_one(config, backend, monkeypatch):
+    async def render(url):
+        return "<title>App</title><a href='/blob/7' download>Get</a>"
+
+    monkeypatch.setattr(web, "browser_path", lambda: "/browser")
+    monkeypatch.setattr(web, "render", render)
+    err, text = await run(config, backend, "web_open", url="https://a.test/app")
+    assert not err and "App" in text and "https://a.test/blob/7" in text, text
