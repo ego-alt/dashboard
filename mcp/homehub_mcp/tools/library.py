@@ -16,7 +16,7 @@ from pydantic import Field
 from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
-from ..common import FETCH, IDEMPOTENT, READ, Deps, page_count, parse_date
+from ..common import FETCH, IDEMPOTENT, READ, WRITE, Deps, page_count, parse_date
 from ..constants import BOOKS_PER_PAGE, BOOKS_PER_UPDATE, BOOKS_SUGGESTED, MAX_FILE_BYTES
 from ..fetch import get
 
@@ -40,6 +40,22 @@ def _state(book: dict) -> str:
     if book.get("progress") is not None:
         return f" · reading, {round(book['progress'] * 100)}%" + when
     return ""
+
+
+def _words(text: str) -> set[str]:
+    return set("".join(c if c.isalnum() else " " for c in (text or "").lower()).split())
+
+
+def _pick(results: list[dict], title: str, author: str) -> dict:
+    """The Open Library result that best matches what was asked for."""
+    wanted = _words(title)
+    surname = (author.split() or [""])[-1].lower()
+
+    def key(r: dict) -> tuple:
+        has = _words(r.get("title"))
+        return (wanted <= has, bool(surname) and surname in (r.get("author") or "").lower(), -len(has - wanted))
+
+    return max(results, key=key)
 
 
 def _issue(i: dict) -> str:
@@ -304,6 +320,83 @@ def register(server: MCPServer, deps: Deps) -> None:
             except AppError as e:
                 lines.append(f"{source}: {e}")
         return "\n".join(lines)
+
+    @server.tool(
+        name="library_download_book",
+        annotations=WRITE,
+        description=(
+            "Ask the home server for a book the library doesn't have. It looks the book up on "
+            "Open Library, puts it on the wanted list and searches your indexers for an EPUB, "
+            "grabbing the best match; the file is downloaded and imported on the home server, "
+            "straight onto the shelves. Progress shows in library_downloads. If the library "
+            "already has it or is already downloading it, it says so instead."
+        ),
+    )
+    async def library_download_book(
+        title: Annotated[str, Field(description="The book's title.")],
+        author: Annotated[str, Field(description="The author's name, or ''.")] = "",
+    ) -> str:
+        title = title.strip()
+        if not title:
+            raise AppError("Which book?")
+        found = await call("GET", "/api/get/search/books", params={"q": f"{title} {author}".strip()})
+        if found.get("error"):
+            raise AppError(f"Open Library: {found['error']}")
+        results = found.get("results") or []
+        if not results:
+            raise AppError(f"Open Library doesn't know a book called “{title}”.")
+        pick = _pick(results, title, author)
+        label = (pick.get("title") or title) + (f" by {pick['author']}" if pick.get("author") else "")
+        if pick.get("status") == "have":
+            return f"Already on the shelves: {label}."
+        if pick.get("status") == "snatched":
+            return f"Already downloading: {label}. library_downloads shows its progress."
+        res = await call("POST", "/api/get/books", json={k: pick.get(k) for k in ("ol_key", "title", "author", "year", "cover_url")})
+        try:
+            grabbed = await call("POST", f"/api/wanted/book/{res['id']}/search")
+        except AppError as e:
+            return f"Asked for {label}, but the search didn't work yet: {e}. It stays on the wanted list."
+        if grabbed.get("found") is False:
+            return (
+                f"Asked for {label}, but nothing fits yet ({grabbed.get('releases', 0)} release(s) "
+                "found, none a match). It stays on the wanted list and is looked for again every few hours."
+            )
+        d = grabbed.get("download") or {}
+        size = f" · {round(d['size'] / 1_000_000)} MB" if d.get("size") else ""
+        return f"Grabbed “{d.get('title')}”{size}, downloading now. It lands on the shelves by itself; library_downloads shows progress."
+
+    @server.tool(
+        name="library_downloads",
+        annotations=READ,
+        description=(
+            "What the home server is downloading for the library right now — books and comics, "
+            "with progress — what is still wanted, and recent downloads that failed or need "
+            "attention. A finished download is already on the shelves; library_search_books finds it."
+        ),
+    )
+    async def library_downloads() -> str:
+        data = await call("GET", "/api/downloads")
+        lines = []
+        if data.get("paused"):
+            lines.append("The download worker isn't running — nothing is moving.")
+        for d in data.get("active") or []:
+            line = f"downloading: {d['title']}"
+            if d.get("progress") is not None:
+                line += f" · {round(d['progress'] * 100)}%"
+            if d.get("size"):
+                line += f" · {round(d['size'] / 1_000_000)} MB"
+            line += f" · {d['status']}"
+            if d.get("error"):
+                line += f" · {d['error']}"
+            lines.append(line)
+        for w in data.get("wanted") or []:
+            when = f" · last searched {w['searched_at'][:10]}" if w.get("searched_at") else ""
+            lines.append(f"wanted: {w['title']}" + (f" by {w['author']}" if w.get("author") else "") + when)
+        for d in data.get("attention") or []:
+            lines.append(f"needs attention: {d['title']} · {d.get('error') or d['status']}")
+        for problem in data.get("clients") or []:
+            lines.append(f"download client: {problem}")
+        return "\n".join(lines) or "Nothing downloading, nothing wanted."
 
     @server.tool(name="library_list_tags", annotations=READ,
                  description="All tags the user has put on books.")
