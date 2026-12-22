@@ -34,6 +34,7 @@ Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show
 | `/stats/system` | GET | admin | Host CPU, memory, disk, temperature |
 | `/stats/containers/{id}` | GET | admin | One container's CPU, memory, network |
 | `/backups/status` | GET | admin | Last backup run (reads the status file the backup script writes), with its `state`: running, interrupted, failed, stale or healthy |
+| `/stack/status` | GET | admin (session, API token or the mcp container) | Read-only summary for assistants: each app's deploy state and container, uptime over 24 hours, the last backup, the Pi's load. No logs |
 | `/deploy/apps` | GET / POST | admin | The stack's apps with the commit the Pi has checked out (`running`) and the deploy script's recorded state (`pi`: state, sha, at) / add an app from GitHub (`name`); a phone app is listed, not deployed |
 | `/deploy/apps/latest` | GET | admin | Each app's latest commit on GitHub with its CI result |
 | `/deploy/apps/{name}/deploy` | POST | admin | Deploy the latest commit now (it still has to pass CI); for `mcp`, start it again on the dashboard's commit |
@@ -52,4 +53,4 @@ Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show
 
 Native clients (e.g. Capture, the phone app, uploading a scan to the calendar) can't hold a session cookie, so they use a long-lived API token, made in **Settings → API tokens** (shown once; only its SHA-256 hash is stored). The client sends `Authorization: Bearer <token>`; nginx passes it on the `auth_request` to `/auth/verify`, which resolves it to its owner and returns `X-User`, so the token works for the proxied apps exactly like a browser session.
 
-A token reaches the apps, plus the two endpoints a phone app needs to update itself (`/phone-apps/{name}/latest` and `/download`). Everything else in the dashboard (`/containers`, `/me`, token management) stays cookie-only. Revoke it from the same screen.
+A token reaches the apps, plus the two endpoints a phone app needs to update itself (`/phone-apps/{name}/latest` and `/download`), and an admin's token can read `/stack/status` (for the MCP server's `homehub_status`). Everything else in the dashboard (`/containers`, `/me`, token management) stays cookie-only. Revoke it from the same screen.

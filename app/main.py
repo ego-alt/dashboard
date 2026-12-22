@@ -21,6 +21,7 @@ from app.routes import (
     phone_apps,
     power,
     services,
+    status,
     tokens,
     totp,
     users,
@@ -110,7 +111,7 @@ def ping():
 
 for _router in (account.router, totp.router, passkeys.router, tokens.router, users.router,
                 services.router, containers.router, backups.router, deploy.router, phone_apps.router,
-                power.router):
+                power.router, status.router):
     app.include_router(_router)
 
 # The React SPA (built into app/static by Docker or `npm run build`) answers the rest.
