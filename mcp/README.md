@@ -117,8 +117,9 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   `tapes_listening_stats`.
 - **Playlists:** `tapes_update_playlist` renames, adds, removes and reorders in
   one call, and reports anything it couldn't do instead of stopping halfway.
-- **Getting music:** `tapes_download` can put what it rips on one of your
-  playlists.
+- **Getting music:** `tapes_search_youtube` and `tapes_download` take a list, for
+  one song or many (20 searches or 50 links a call), and report on each item.
+  `tapes_download` can put what it rips on one of your playlists.
 - **Podcasts:** `tapes_get_podcast` with `show_id` 0 lists loose episodes.
 - **Books:** `library_search_books` finds particular books by title or author;
   `library_list_books` browses by status, an exact tag, words, and when you last

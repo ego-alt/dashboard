@@ -259,34 +259,61 @@ async def test_tapes_update_tracks_in_a_batch(config, backend, fake):
 async def test_tapes_download_onto_a_playlist(config, backend, fake):
     fake.on("POST", "tapes", r"/api/downloads")(lambda r, m: httpx.Response(201, json={
         "queued": 3, "playlist": "Road trip", "playlist_id": 4, "job_ids": [7, 8, 9]}))
-    err, text = await run(config, backend, "tapes_download", url="https://www.youtube.com/playlist?list=x", playlist_id=4)
-    assert body(fake.last()) == {"url": "https://www.youtube.com/playlist?list=x", "playlist_id": 4}
-    assert text == "Queued 3 download(s) (#7, #8, #9). They'll go on playlist #4 'Road trip'."
-    await run(config, backend, "tapes_download", url="https://youtu.be/x")
+    url = "https://www.youtube.com/playlist?list=x"
+    err, text = await run(config, backend, "tapes_download", urls=[url], playlist_id=4)
+    assert body(fake.last()) == {"url": url, "playlist_id": 4}
+    assert text == f"{url}: queued 3 download(s) (#7, #8, #9) for playlist #4 'Road trip'"
+    await run(config, backend, "tapes_download", urls=["https://youtu.be/x"])
     assert body(fake.last())["playlist_id"] is None
+
+
+async def test_tapes_download_many_links_reports_each_one(config, backend, fake):
+    @fake.on("POST", "tapes", r"/api/downloads")
+    def rip(request, m):
+        if "bad" in body(request)["url"]:
+            return httpx.Response(400, json={"error": "That isn't a link."})
+        return httpx.Response(201, json={"queued": 1, "job_ids": [len(fake.requests)]})
+
+    a, bad, b = "https://youtu.be/a", "bad", "https://youtu.be/b"
+    err, text = await run(config, backend, "tapes_download", urls=[a, bad, b, a])
+    assert not err, text
+    assert text.splitlines() == [f"{a}: queued 1 download(s) (#1)", "bad: not queued, That isn't a link.",
+                                 f"{b}: queued 1 download(s) (#3)"]
+    err, _ = await run(config, backend, "tapes_download", urls=[])
+    assert err
 
 
 async def test_tapes_search_youtube_gives_links_to_rip_and_channels_to_follow(config, backend, fake):
     @fake.on("GET", "tapes", r"/api/youtube/search")
     def search(request, m):
-        assert request.url.params["q"] == "dwarkesh" and request.url.params["limit"] == "8"
+        assert request.url.params["q"] == "dwarkesh" and request.url.params["limit"] == "5"
         return httpx.Response(200, json=[
             {"title": "Episode 1", "url": "https://www.youtube.com/watch?v=a", "channel": "Dwarkesh",
              "channel_url": "https://www.youtube.com/@dwarkesh", "duration": 3600},
             {"title": "Clip", "url": "https://www.youtube.com/watch?v=b", "channel": "", "channel_url": "", "duration": None},
         ])
 
-    err, text = await run(config, backend, "tapes_search_youtube", query="dwarkesh")
+    err, text = await run(config, backend, "tapes_search_youtube", queries=["dwarkesh"])
     assert not err, text
-    first, second = text.splitlines()
+    head, first, second = text.splitlines()
+    assert head == "'dwarkesh':"
     assert "https://www.youtube.com/watch?v=a" in first and "channel Dwarkesh https://www.youtube.com/@dwarkesh" in first
     assert "channel" not in second
 
 
-async def test_tapes_search_youtube_with_no_results(config, backend, fake):
-    fake.on("GET", "tapes", r"/api/youtube/search")(lambda r, m: httpx.Response(200, json=[]))
-    err, text = await run(config, backend, "tapes_search_youtube", query="zzzz")
-    assert not err and text == "Nothing on YouTube for 'zzzz'."
+async def test_tapes_search_youtube_for_many_songs_keeps_their_order(config, backend, fake):
+    @fake.on("GET", "tapes", r"/api/youtube/search")
+    def search(request, m):
+        q = request.url.params["q"]
+        if q == "down":
+            return httpx.Response(502, json={"error": "Couldn't search YouTube."})
+        return httpx.Response(200, json=[] if q == "zzzz" else [
+            {"title": q.upper(), "url": f"https://www.youtube.com/watch?v={q}", "channel": "", "duration": 60}])
+
+    err, text = await run(config, backend, "tapes_search_youtube", queries=["a", "zzzz", "down", "b", "a"])
+    assert not err, text
+    assert text.split("\n\n") == ["'a':\nA · 1:00 · https://www.youtube.com/watch?v=a", "'zzzz': nothing found.",
+                                  "'down': Couldn't search YouTube.", "'b':\nB · 1:00 · https://www.youtube.com/watch?v=b"]
 
 
 async def test_list_books_shows_each_books_status(config, backend, fake):

@@ -4,6 +4,7 @@ music from links, and podcasts."""
 
 from __future__ import annotations
 
+import asyncio
 from datetime import UTC, datetime
 from typing import Annotated, Literal
 from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
@@ -16,6 +17,7 @@ from ..backend import AppError
 from ..common import FETCH, IDEMPOTENT, READ, SEARCH, WRITE, Deps, capped, ago, current_user, duration, parse_date
 
 LIST_LIMIT = 80
+SEARCHES_AT_ONCE = 3
 
 
 def _track(t: dict) -> str:
@@ -47,6 +49,15 @@ def _job(j: dict) -> str:
         line += f" · {j['outcome']}"
     if j.get("message"):
         line += f" · {j['message']}"
+    return line
+
+
+def _video(r: dict) -> str:
+    line = f"{r['title']} · {duration(r.get('duration'))} · {r['url']}"
+    if r.get("channel"):
+        line += f" · channel {r['channel']}"
+        if r.get("channel_url"):
+            line += f" {r['channel_url']}"
     return line
 
 
@@ -352,24 +363,32 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="tapes_download",
         annotations=FETCH,
         description=(
-            "Rip audio from a link (YouTube, SoundCloud, Bandcamp and other sites yt-dlp "
-            "supports) into the music library. A playlist or album link queues every song and "
-            "collects them on a new playlist named after it, or on one of the user's playlists "
-            "when playlist_id is given. Find YouTube links with tapes_search_youtube. Rips run "
-            "in the background; check them with tapes_list_downloads. Songs already in the "
-            "library are detected and skipped."
+            "Rip audio from links (YouTube, SoundCloud, Bandcamp and other sites yt-dlp "
+            "supports) into the music library. Give every link in one call. A playlist or album "
+            "link queues every song and collects them on a new playlist named after it; with "
+            "playlist_id, everything goes on that playlist of the user's instead. Find YouTube "
+            "links with tapes_search_youtube. Rips run in the background; check them with "
+            "tapes_list_downloads. Songs already in the library are detected and skipped. "
+            "Reports what happened to each link."
         ),
     )
     async def tapes_download(
-        url: Annotated[str, Field(description="Full https:// link to a song, album or playlist.")],
+        urls: Annotated[list[str], Field(min_length=1, max_length=50, description="Full https:// links to songs, albums or playlists.")],
         playlist_id: Annotated[int, Field(ge=0, description="One of the user's playlists to put the songs on, or 0.")] = 0,
     ) -> str:
-        res = await call("POST", "/api/downloads", json={"url": url, "playlist_id": playlist_id or None})
-        ids = ", ".join(f"#{i}" for i in res.get("job_ids", []))
-        msg = f"Queued {res['queued']} download(s) ({ids})."
-        if res.get("playlist"):
-            msg += f" They'll go on playlist #{res['playlist_id']} '{res['playlist']}'."
-        return msg
+        lines = []
+        for url in dict.fromkeys(u.strip() for u in urls):
+            try:
+                res = await call("POST", "/api/downloads", json={"url": url, "playlist_id": playlist_id or None})
+            except AppError as e:
+                lines.append(f"{url}: not queued, {e}")
+                continue
+            ids = ", ".join(f"#{i}" for i in res.get("job_ids", []))
+            line = f"{url}: queued {res['queued']} download(s) ({ids})"
+            if res.get("playlist"):
+                line += f" for playlist #{res['playlist_id']} '{res['playlist']}'"
+            lines.append(line)
+        return "\n".join(lines)
 
     @server.tool(
         name="tapes_list_downloads",
@@ -386,27 +405,29 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="tapes_search_youtube",
         annotations=SEARCH,
         description=(
-            "Search YouTube for videos. Nothing is downloaded: each result has the video's "
-            "link (for tapes_download) and its channel's link (for tapes_add_podcast, to "
-            "follow the channel as a show)."
+            "Search YouTube for videos, one search per item in `queries`: to find many songs, "
+            "give them all in one call as 'artist title'. Nothing is downloaded: each result has "
+            "the video's link (for tapes_download) and its channel's link (for tapes_add_podcast, "
+            "to follow the channel as a show). Compare title, channel and length to pick the right one."
         ),
     )
     async def tapes_search_youtube(
-        query: Annotated[str, Field(min_length=1)],
-        limit: Annotated[int, Field(ge=1, le=20)] = 8,
+        queries: Annotated[list[Annotated[str, Field(min_length=1)]], Field(min_length=1, max_length=20)],
+        limit: Annotated[int, Field(ge=1, le=20, description="Results per search.")] = 5,
     ) -> str:
-        results = await call("GET", "/api/youtube/search", params={"q": query, "limit": limit})
-        if not results:
-            return f"Nothing on YouTube for '{query}'."
-        lines = []
-        for r in results:
-            line = f"{r['title']} · {duration(r.get('duration'))} · {r['url']}"
-            if r.get("channel"):
-                line += f" · channel {r['channel']}"
-                if r.get("channel_url"):
-                    line += f" {r['channel_url']}"
-            lines.append(line)
-        return "\n".join(lines)
+        turns = asyncio.Semaphore(SEARCHES_AT_ONCE)
+
+        async def search(query: str) -> str:
+            async with turns:
+                try:
+                    results = await call("GET", "/api/youtube/search", params={"q": query, "limit": limit})
+                except AppError as e:
+                    return f"'{query}': {e}"
+            if not results:
+                return f"'{query}': nothing found."
+            return "\n".join([f"'{query}':", *map(_video, results)])
+
+        return "\n\n".join(await asyncio.gather(*map(search, dict.fromkeys(queries))))
 
     @server.tool(
         name="tapes_list_podcasts",
