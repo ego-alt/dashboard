@@ -96,7 +96,7 @@ The day marker is intentionally absent: it is never read, shown or set.
 | Playlists | `tapes_list_playlists` · `tapes_get_playlist` · `tapes_create_playlist` · `tapes_update_playlist` |
 | Getting music | `tapes_download` · `tapes_list_downloads` · `tapes_search_youtube` |
 | Podcasts | `tapes_list_podcasts` · `tapes_get_podcast` · `tapes_add_podcast` |
-| Books | `library_search_books` · `library_list_books` · `library_get_book` · `library_update_books` · `library_add_books` · `library_list_tags` · `library_download_book` · `library_downloads` |
+| Books | `library_search_books` · `library_list_books` · `library_get_book` · `library_update_books` · `library_add_books` · `library_list_tags` · `library_download_book` · `library_list_downloads` |
 | Comics | `library_list_comics` · `library_get_series` · `library_update_comics` |
 | Situation | `situation_news` · `situation_dispatch` · `situation_country` |
 | The web | `web_search` · `web_read_page` · `web_open` · `web_fetch_file` |
@@ -130,7 +130,7 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   either mode a public `https://` link (private addresses are refused).
   `library_download_book` asks the home server to get a book it doesn't have: it
   goes on the wanted list, the indexers are searched, and the best EPUB is
-  downloaded and imported onto the shelves. `library_downloads` shows what's
+  downloaded and imported onto the shelves. `library_list_downloads` shows what's
   downloading, still wanted, or needing attention.
 - **Comics:** `library_update_comics` marks runs of issues read or unread ('1-12').
 - **Situation:** read-only: the news as it stands, a day's Dispatch, and one

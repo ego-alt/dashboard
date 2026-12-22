@@ -328,7 +328,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "Ask the home server for a book the library doesn't have. It looks the book up on "
             "Open Library, puts it on the wanted list and searches your indexers for an EPUB, "
             "grabbing the best match; the file is downloaded and imported on the home server, "
-            "straight onto the shelves. Progress shows in library_downloads. If the library "
+            "straight onto the shelves. Progress shows in library_list_downloads. If the library "
             "already has it or is already downloading it, it says so instead."
         ),
     )
@@ -350,7 +350,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         if pick.get("status") == "have":
             return f"Already on the shelves: {label}."
         if pick.get("status") == "snatched":
-            return f"Already downloading: {label}. library_downloads shows its progress."
+            return f"Already downloading: {label}. library_list_downloads shows its progress."
         res = await call("POST", "/api/get/books", json={k: pick.get(k) for k in ("ol_key", "title", "author", "year", "cover_url")})
         try:
             grabbed = await call("POST", f"/api/wanted/book/{res['id']}/search")
@@ -363,10 +363,10 @@ def register(server: MCPServer, deps: Deps) -> None:
             )
         d = grabbed.get("download") or {}
         size = f" · {round(d['size'] / 1_000_000)} MB" if d.get("size") else ""
-        return f"Grabbed “{d.get('title')}”{size}, downloading now. It lands on the shelves by itself; library_downloads shows progress."
+        return f"Grabbed “{d.get('title')}”{size}, downloading now. It lands on the shelves by itself; library_list_downloads shows progress."
 
     @server.tool(
-        name="library_downloads",
+        name="library_list_downloads",
         annotations=READ,
         description=(
             "What the home server is downloading for the library right now — books and comics, "
@@ -374,7 +374,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "attention. A finished download is already on the shelves; library_search_books finds it."
         ),
     )
-    async def library_downloads() -> str:
+    async def library_list_downloads() -> str:
         data = await call("GET", "/api/downloads")
         lines = []
         if data.get("paused"):
