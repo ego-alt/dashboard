@@ -87,6 +87,22 @@ def _pick_issues(issues: list[dict], spec: str) -> list[dict]:
     return [issues[n] for n in sorted(set(picked))]
 
 
+async def add_book(call, name: str, data: bytes, title: str = "", author: str = "", tags: list[str] | None = None,
+                   even_if_owned: bool = False) -> str:
+    """Upload an EPUB through `call` (the library's), and say what became of it."""
+    staged = await call("POST", "/upload_book", files={"file": (name, data, "application/epub+zip")})
+    found = f"{staged['title'] or '?'} by {staged['author'] or '?'}"
+    if staged.get("already_have") and not even_if_owned:
+        await call("DELETE", f"/upload_book/{staged['upload_id']}")
+        return f"{name}: skipped, {found} is already in the library."
+    res = await call("POST", "/upload_book_metadata", json={
+        "upload_id": staged["upload_id"], "title": title or staged["title"], "author": author or staged["author"],
+        "tags": tags or [], "cover_path": staged.get("cover_path"),
+    })
+    book = res["book"]
+    return f"{name}: added {book['title']} by {book['author']} (filename={book['filename']})."
+
+
 def register(server: MCPServer, deps: Deps) -> None:
     downloads = os.path.expanduser(deps.config.downloads_dir)
 
@@ -112,19 +128,6 @@ def register(server: MCPServer, deps: Deps) -> None:
             hint = ("EPUBs in Downloads, newest first: " + ", ".join(names)) if names else "There are no EPUBs in Downloads."
             raise AppError(f"There's no file at {path}. {hint}")
         return [path]
-
-    async def add_one(name: str, data: bytes, title: str, author: str, tags: list[str], even_if_owned: bool) -> str:
-        staged = await call("POST", "/upload_book", files={"file": (name, data, "application/epub+zip")})
-        found = f"{staged['title'] or '?'} by {staged['author'] or '?'}"
-        if staged.get("already_have") and not even_if_owned:
-            await call("DELETE", f"/upload_book/{staged['upload_id']}")
-            return f"{name}: skipped, {found} is already in the library."
-        res = await call("POST", "/upload_book_metadata", json={
-            "upload_id": staged["upload_id"], "title": title or staged["title"], "author": author or staged["author"],
-            "tags": tags, "cover_path": staged.get("cover_path"),
-        })
-        book = res["book"]
-        return f"{name}: added {book['title']} by {book['author']} (filename={book['filename']})."
 
     where = (
         "a path, a pattern like '*.epub', or a bare file name, looked up in the user's Downloads folder; "
@@ -290,7 +293,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             try:
                 if source.startswith(("http://", "https://")):
                     name, data = await _fetch(source)
-                    lines.append(await add_one(name, data, title, author, tags, even_if_owned))
+                    lines.append(await add_book(call, name, data, title, author, tags, even_if_owned))
                     continue
                 if not deps.local_files:
                     raise AppError("Only links can be added from here: this server can't see the user's files.")
@@ -300,7 +303,7 @@ def register(server: MCPServer, deps: Deps) -> None:
                     except OSError as e:
                         lines.append(f"{os.path.basename(path)}: couldn't read it ({e.strerror or e}).")
                         continue
-                    lines.append(await add_one(os.path.basename(path), data, title, author, tags, even_if_owned))
+                    lines.append(await add_book(call, os.path.basename(path), data, title, author, tags, even_if_owned))
             except AppError as e:
                 lines.append(f"{source}: {e}")
         return "\n".join(lines)
