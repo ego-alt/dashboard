@@ -211,7 +211,7 @@ async def test_comics_shelf_and_series(config, backend, fake):
                                  "issue #4 Chapter Four · at page 15 of 28", "issue #5 · not in the library"]
 
 
-async def test_tapes_edit_playlist_does_it_all_in_one_call(config, backend, fake):
+async def test_tapes_update_playlist_does_it_all_in_one_call(config, backend, fake):
     @fake.on("POST", "tapes", r"/api/playlists/3/tracks")
     def add(request, m):
         tid = body(request)["track_id"]
@@ -223,7 +223,7 @@ async def test_tapes_edit_playlist_does_it_all_in_one_call(config, backend, fake
     fake.on("DELETE", "tapes", r"/api/playlists/3/tracks/5")(lambda r, m: httpx.Response(204))
     fake.on("GET", "tapes", r"/api/playlists/3/tracks")(lambda r, m: httpx.Response(200, json=[{"id": i} for i in (1, 2, 6, 7)]))
     fake.on("PUT", "tapes", r"/api/playlists/3/order")(lambda r, m: httpx.Response(204))
-    err, text = await run(config, backend, "tapes_edit_playlist", playlist_id=3, name="Road trip",
+    err, text = await run(config, backend, "tapes_update_playlist", playlist_id=3, name="Road trip",
                           add_track_ids=[1, 2, 9], remove_track_ids=[5], order_track_ids=[7, 1])
     assert not err, text
     assert text.startswith("Playlist 3: renamed it 'Road trip', added 1 song(s) (not added: #9:")
@@ -234,7 +234,7 @@ async def test_tapes_edit_playlist_does_it_all_in_one_call(config, backend, fake
 async def test_tapes_edit_missing_playlist_is_an_error(config, backend, fake):
     fake.on("POST", "tapes", r"/api/playlists/3/tracks")(
         lambda r, m: httpx.Response(404, json={"error": "The requested URL was not found on the server."}))
-    err, text = await run(config, backend, "tapes_edit_playlist", playlist_id=3, add_track_ids=[1])
+    err, text = await run(config, backend, "tapes_update_playlist", playlist_id=3, add_track_ids=[1])
     assert err and "Not found." in text
 
 
@@ -242,7 +242,7 @@ async def test_tapes_create_playlist_with_songs(config, backend, fake):
     fake.on("POST", "tapes", r"/api/playlists")(lambda r, m: httpx.Response(201, json={"key": "8", "name": "Calm"}))
     fake.on("POST", "tapes", r"/api/playlists/8/tracks")(lambda r, m: httpx.Response(200, json={"added": True}))
     err, text = await run(config, backend, "tapes_create_playlist", name="Calm", track_ids=[4, 5])
-    assert text == "Created playlist key=8 'Calm' with 2 song(s)."
+    assert text == "Created playlist #8 'Calm' with 2 song(s)."
 
 
 async def test_tapes_update_tracks_in_a_batch(config, backend, fake):
@@ -263,7 +263,7 @@ async def test_tapes_download_onto_a_playlist(config, backend, fake):
         "queued": 3, "playlist": "Road trip", "playlist_id": 4, "job_ids": [7, 8, 9]}))
     err, text = await run(config, backend, "tapes_download", url="https://www.youtube.com/playlist?list=x", playlist_id=4)
     assert body(fake.last()) == {"url": "https://www.youtube.com/playlist?list=x", "playlist_id": 4}
-    assert text == "Queued 3 download(s) (#7, #8, #9). They'll go on the playlist 'Road trip' (key=4)."
+    assert text == "Queued 3 download(s) (#7, #8, #9). They'll go on playlist #4 'Road trip'."
     await run(config, backend, "tapes_download", url="https://youtu.be/x")
     assert body(fake.last())["playlist_id"] is None
 
@@ -396,3 +396,22 @@ async def test_homehub_status(config, backend, fake):
     assert lines[3] == "Backup: FAILED, last finished ?. Error: DNS lookup failed"
     assert lines[4] == "Pi: CPU 4%, memory 61%, SD card 31% full, media disk 40% full, 49°C"
     assert fake.last().headers["x-forwarded-user"] == "grey" and fake.last().url.host == "dash.test"
+
+
+async def test_playlists_are_numbers_everywhere(config, backend, fake):
+    fake.on("GET", "tapes", r"/api/playlists")(lambda r, m: httpx.Response(200, json=[
+        {"key": "all", "kind": "builtin", "name": "All Tracks", "count": 120}, {"key": "singles", "kind": "builtin", "name": "Singles", "count": 4},
+        {"key": "albums", "kind": "browse", "name": "Albums", "count": 9}, {"key": "12", "kind": "user", "name": "Road trip", "count": 1}]))
+    fake.on("GET", "tapes", r"/api/playlists/12/tracks")(lambda r, m: httpx.Response(200, json=[{"id": 5, "title": "Ocean", "artist": "", "album": "", "duration": 60}]))
+    err, text = await run(config, backend, "tapes_list_playlists")
+    assert text.splitlines() == ["The library has 120 songs.", "playlist #12 · Road trip · 1 song"]
+    err, text = await run(config, backend, "tapes_get_playlist", playlist_id=12)
+    assert text == "track #5 Ocean · 1:00"
+
+
+async def test_book_status_comes_back_in_the_words_the_tools_take(config, backend, fake):
+    fake.on("GET", "library", r"/book_metadata/a\.epub")(lambda r, m: httpx.Response(200, json={
+        "title": "A", "author": "X", "filename": "a.epub", "created_at": "2026-01-01T00:00:00", "tags": [], "status": "In Progress"}))
+    fake.on("GET", "library", r"/bookmark/a\.epub")(lambda r, m: httpx.Response(200, json={"chapter_index": 2}))
+    err, text = await run(config, backend, "library_get_book", filename="a.epub")
+    assert "status: reading (chapter 3)" in text

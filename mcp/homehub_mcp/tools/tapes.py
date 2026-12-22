@@ -94,7 +94,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         ids = ", ".join(f"#{i}" for i in res.get("job_ids", []))
         msg = f"Queued {res['queued']} download(s) ({ids})."
         if res.get("playlist"):
-            msg += f" They'll go on the playlist '{res['playlist']}' (key={res['playlist_id']})."
+            msg += f" They'll go on playlist #{res['playlist_id']} '{res['playlist']}'."
         return msg
 
     @server.tool(
@@ -215,31 +215,24 @@ def register(server: MCPServer, deps: Deps) -> None:
     @server.tool(
         name="tapes_list_playlists",
         annotations=READ,
-        description=(
-            "The shelf: built-in lists (key 'all' for every song, 'singles' for songs not on "
-            "an album) and the user's own playlists (numeric keys), with song counts."
-        ),
+        description="The user's playlists with their ids and song counts, and how many songs the library has.",
     )
     async def tapes_list_playlists() -> str:
         shelf = await call("GET", "/api/playlists")
-        lines = []
-        for s in shelf:
-            if s["kind"] == "browse":
-                continue  # albums/artists: search instead
-            label = "playlist" if s["kind"] == "user" else "built-in"
-            lines.append(f"{label} key={s['key']} · {s['name']} · {s['count']} song{'' if s['count'] == 1 else 's'}")
-        return "\n".join(lines)
+        total = next((s["count"] for s in shelf if s["key"] == "all"), None)
+        lines = [f"The library has {total} songs." if total is not None else "Playlists:"]
+        mine = [s for s in shelf if s["kind"] == "user"]
+        lines += [f"playlist #{s['key']} · {s['name']} · {s['count']} song{'' if s['count'] == 1 else 's'}" for s in mine]
+        return "\n".join(lines) if mine else lines[0] + " No playlists yet."
 
     @server.tool(
         name="tapes_get_playlist",
         annotations=READ,
-        description="Songs on a playlist, in order. `key` is from tapes_list_playlists.",
+        description="Songs on one of the user's playlists, in order, with their track ids.",
     )
-    async def tapes_get_playlist(
-        key: Annotated[str, Field(description="A playlist id like '12', or 'all' / 'singles'.")],
-    ) -> str:
+    async def tapes_get_playlist(playlist_id: int) -> str:
         # One past the cap tells us whether there's more, without fetching it all.
-        tracks = await call("GET", f"/api/playlists/{key.strip()}/tracks",
+        tracks = await call("GET", f"/api/playlists/{playlist_id}/tracks",
                             params={"limit": LIST_LIMIT + 1})
         if not tracks:
             return "That playlist is empty."
@@ -258,14 +251,14 @@ def register(server: MCPServer, deps: Deps) -> None:
         track_ids: Annotated[list[int], Field(max_length=500)] = [],
     ) -> str:
         p = await call("POST", "/api/playlists", json={"name": name})
-        msg = f"Created playlist key={p['key']} '{p['name']}'"
+        msg = f"Created playlist #{p['key']} '{p['name']}'"
         if not track_ids:
             return msg + "."
         added, problems = await add_tracks(int(p["key"]), track_ids)
         return msg + f" with {added} song(s)." + (" Not added: " + "; ".join(problems) if problems else "")
 
     @server.tool(
-        name="tapes_edit_playlist",
+        name="tapes_update_playlist",
         annotations=IDEMPOTENT,
         description=(
             "Change one of the user's playlists in one go: rename it, add songs to the end "
@@ -274,7 +267,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "place after them). Leave a field empty to keep it as is."
         ),
     )
-    async def tapes_edit_playlist(
+    async def tapes_update_playlist(
         playlist_id: int,
         name: Annotated[str, Field(max_length=120)] = "",
         add_track_ids: Annotated[list[int], Field(max_length=500)] = [],
@@ -309,7 +302,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "Fix song details for everyone (the library is shared): artist or album on one song or "
             "many at once (up to 500; track ids from tapes_search_tracks), or title and track "
             "number on one song. Only the fields you pass change; pass '-' to clear artist or album. "
-            "To rename a whole album, or give all its songs one artist, use tapes_edit_album."
+            "To rename a whole album, or give all its songs one artist, use tapes_update_album (or tapes_rename_artist for an artist everywhere)."
         ),
     )
     async def tapes_update_tracks(
@@ -371,14 +364,14 @@ def register(server: MCPServer, deps: Deps) -> None:
         return msg + "."
 
     @server.tool(
-        name="tapes_edit_album",
+        name="tapes_update_album",
         annotations=IDEMPOTENT,
         description=(
             "Rename an album and/or give every song on it one artist, in the library and in the "
             "files' tags (admins only). `album` is its name as tapes_search_tracks shows it."
         ),
     )
-    async def tapes_edit_album(
+    async def tapes_update_album(
         album: Annotated[str, Field(min_length=1)],
         new_name: str = "",
         artist: str = "",

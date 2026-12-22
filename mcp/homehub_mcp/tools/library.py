@@ -23,6 +23,8 @@ from ..common import FETCH, IDEMPOTENT, READ, Deps, current_user
 
 PAGE = 30  # books per library_list_books page (the app's own batch is 30 too)
 STATUS = {"unread": "Unread", "reading": "In Progress", "finished": "Finished"}
+# The app's words back into the ones the tools take.
+STATUS_NAME = {v: k for k, v in STATUS.items()}
 MAX_BOOK_BYTES = 200 * 1024 * 1024
 BATCH = 200
 
@@ -183,7 +185,8 @@ def register(server: MCPServer, deps: Deps) -> None:
             "read. Filter by status, by a search (every word must appear in the title, author or "
             "one of the user's tags, so 'noir' finds books tagged Noir), and by when they last read "
             "it: 'what did I read in 2026' is status 'finished' with read_from 2026-01-01 and "
-            "read_to 2026-12-31."
+            "read_to 2026-12-31. To check whether the user owns one particular book, "
+            "library_find_book matches titles more loosely."
         ),
     )
     async def library_list_books(
@@ -218,7 +221,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         lines = [
             f"{m['title']} · {m.get('author_display') or m['author']}",
             f"filename={m['filename']} · added {m['created_at'][:10]}",
-            f"status: {m['status']}" + (
+            f"status: {STATUS_NAME.get(m['status'], m['status'])}" + (
                 f" (chapter {b['chapter_index'] + 1})" if b.get("chapter_index") else ""
             ),
         ]
@@ -283,7 +286,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         note = ""
         if (title and new["title"] != title) or (author and new["author"] != author):
             note = " (Title/author unchanged: only admins can edit them.)"
-        return f"Saved {new['title']} by {new['author']}: status {new['status']}, tags {', '.join(new['tags']) or 'none'}.{note}"
+        return f"Saved {new['title']} by {new['author']}: status {STATUS_NAME.get(new['status'], new['status'])}, tags {', '.join(new['tags']) or 'none'}.{note}"
 
     @server.tool(name="library_list_tags", annotations=READ,
                  description="All tags the user has put on books.")

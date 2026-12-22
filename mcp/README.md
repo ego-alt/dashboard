@@ -100,10 +100,10 @@ The day marker is intentionally absent: it is never read, shown or set.
 | `calendar_stats` | `tapes_list_playlists` | `library_list_comics` | |
 | | `tapes_get_playlist` | `library_mark_comics` | |
 | | `tapes_create_playlist` | | |
-| | `tapes_edit_playlist` | | |
+| | `tapes_update_playlist` | | |
 | | `tapes_update_tracks` | | |
 | | `tapes_rename_artist` | | |
-| | `tapes_edit_album` | | |
+| | `tapes_update_album` | | |
 | | `tapes_list_podcasts` | | |
 | | `tapes_add_podcast` | | |
 | | `tapes_list_episodes` | | |
@@ -115,9 +115,9 @@ The day marker is intentionally absent: it is never read, shown or set.
   `tapes_search_tracks` also lists by most played, recently played or recently
   added; `tapes_listening_stats` gives a period's plays and top songs, artists and
   albums (a year in review); `tapes_now_playing` says what the player holds.
-  `tapes_edit_playlist` renames, adds, removes and reorders in one call.
+  `tapes_update_playlist` renames, adds, removes and reorders in one call.
   `tapes_update_tracks` fixes artist or album on many songs at once,
-  `tapes_rename_artist` renames an artist everywhere, and `tapes_edit_album`
+  `tapes_rename_artist` renames an artist everywhere, and `tapes_update_album`
   renames an album or gives it one artist.
 - **Library:** `library_list_books` shows when you last read each book and filters
   by it ("what did I read in 2026"). `library_update_books` tags, untags or sets
