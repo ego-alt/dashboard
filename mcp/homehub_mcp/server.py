@@ -32,12 +32,14 @@ from .tools import calendar, library, situation, tapes
 log = logging.getLogger("homehub_mcp")
 
 INSTRUCTIONS = """\
-Tools for one person's self-hosted home apps: a diary calendar (entries, moments, daily
-mood), a music library called Tapes (downloads from links, playlists, podcasts) and an
-EPUB library. Everything acts as the signed-in user, on their data only.
+Tools for one person's self-hosted home apps: a diary calendar (entries, moments, each
+day's mood and note), a music library called Tapes (rips from links, playlists, podcasts),
+a Library of EPUB books and comics, and Situation (a news map and a daily Dispatch).
+Everything acts as the signed-in user, on their data only.
 Conventions: dates are YYYY-MM-DD, times 24-hour HH:MM in the home's local time zone.
-Call homehub_now when you need today's date. There are no delete tools: the user
-deletes things in the apps themselves. Things they deleted can be restored for 30 days.
+Call homehub_now when you need today's date. Tools that change things take lists where
+that's useful (tag many books, fix many songs, add many songs to a playlist): prefer one
+call over many. There are no delete tools: the user deletes things in the apps themselves.
 """
 
 
@@ -137,7 +139,7 @@ def build_server(
         version="0.1.0",
         **kwargs,
     )
-    deps = Deps(backend=backend, config=config)
+    deps = Deps(backend=backend, config=config, local_files=store is None)
 
     @server.tool(
         name="homehub_now",

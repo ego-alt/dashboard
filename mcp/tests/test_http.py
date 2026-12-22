@@ -189,10 +189,10 @@ def test_codes_are_single_use(client):
 
 def test_tool_calls_are_audited(client, store):
     rpc(client, "pat-sam", "tools/call", {"name": "tapes_search_tracks", "arguments": {"query": "moon"}})
-    rpc(client, "pat-sam", "tools/call", {"name": "calendar_get_day", "arguments": {"date": "nope"}})
+    rpc(client, "pat-sam", "tools/call", {"name": "calendar_list", "arguments": {"from_date": "nope"}})
     rows = store.recent_audit("sam")
     assert [(r["tool"], r["ok"], r["client"]) for r in rows] == [
-        ("calendar_get_day", 0, "API token"), ("tapes_search_tracks", 1, "API token"),
+        ("calendar_list", 0, "API token"), ("tapes_search_tracks", 1, "API token"),
     ]
     assert "YYYY-MM-DD" in rows[0]["error"]
 

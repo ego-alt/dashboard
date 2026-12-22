@@ -85,30 +85,39 @@ Two caveats:
   through a tunnel would make cloud clients work; keep the dashboard and apps
   off it.
 
-## Tools (35)
+## Tools (30)
 
 The day marker is intentionally absent: it is never read, shown or set.
 
 | Calendar | Tapes | Library | Situation |
 |---|---|---|---|
-| `calendar_get_day` | `tapes_download` | `library_find_book` | `situation_news` |
-| `calendar_list_entries` | `tapes_search_youtube` | `library_list_books` | `situation_dispatch` |
-| `calendar_get_entry` | `tapes_list_downloads` | `library_get_book` | |
-| `calendar_search` | `tapes_dismiss_download` | `library_update_book` | |
-| `calendar_create_entry` | `tapes_search_tracks` | `library_list_tags` | |
-| `calendar_update_entry` | `tapes_list_playlists` | `library_restore_book` | |
-| `calendar_restore_entry` | `tapes_get_playlist` | | |
-| `calendar_set_mood` | `tapes_create_playlist` | | |
-| `calendar_add_to_day_note` | `tapes_rename_playlist` | | |
-| `calendar_stats` | `tapes_add_to_playlist` | | |
-| | `tapes_remove_from_playlist` | | |
-| | `tapes_update_track` | | |
-| | `tapes_restore_track` | | |
+| `calendar_list` | `tapes_download` | `library_find_book` | `situation_news` |
+| `calendar_get_entry` | `tapes_search_youtube` | `library_list_books` | `situation_dispatch` |
+| `calendar_search` | `tapes_list_downloads` | `library_get_book` | |
+| `calendar_create_entry` | `tapes_search_tracks` | `library_update_books` | |
+| `calendar_update_entry` | `tapes_list_playlists` | `library_list_tags` | |
+| `calendar_update_day` | `tapes_get_playlist` | `library_add_books` | |
+| `calendar_stats` | `tapes_create_playlist` | `library_list_comics` | |
+| | `tapes_edit_playlist` | | |
+| | `tapes_update_tracks` | | |
+| | `tapes_edit_album` | | |
 | | `tapes_list_podcasts` | | |
 | | `tapes_add_podcast` | | |
 | | `tapes_list_episodes` | | |
 
-Situation's two are read-only: the news as it stands, and a day's Dispatch.
+- **Calendar:** `calendar_list` reads one day or a range: each day's mood and note,
+  and the entries. `calendar_update_day` sets a day's mood and/or adds to or
+  replaces its note.
+- **Tapes:** `tapes_download` can put what it rips on one of your playlists.
+  `tapes_edit_playlist` renames, adds, removes and reorders in one call.
+  `tapes_update_tracks` fixes artist or album on many songs at once, and
+  `tapes_edit_album` renames an album or gives it one artist.
+- **Library:** `library_update_books` tags, untags or sets the status of many
+  books at once. `library_add_books` adds EPUBs: in local mode a path, a
+  pattern like `*.epub`, or a bare name looked up in Downloads; in either mode a
+  public `https://` link (private addresses are refused). `library_list_comics`
+  shows your series and their issues with how far you've read.
+- **Situation:** read-only: the news as it stands, and a day's Dispatch.
 
 There is also `homehub_now`, which gives today's date and time at home, for
 models that don't know it.
@@ -116,8 +125,7 @@ models that don't know it.
 **There are no delete tools.** Deleting stays with you, in the apps. Text the
 model reads, such as podcast titles from RSS feeds or YouTube metadata, comes
 from strangers, so an instruction planted there must not be able to remove
-anything. The restore tools stay: they can bring back what you deleted in an
-app within its 30-day trash, and restoring can't destroy anything.
+anything.
 
 ### Why the tools look the way they do
 
@@ -129,6 +137,8 @@ The aim is to work across models, including weak local tool-callers:
 - **Plain formats.** Dates are `YYYY-MM-DD` and times are 24-hour `HH:MM`.
   Moods are an enum.
 - **Short text results** with ids inline.
+- **Lists over loops.** Tools that change things take lists where it helps
+  (filenames, track ids), so a small model makes one call, not fifty.
 - **App errors pass through verbatim** ("The end is before the start."), so the
   model can fix its call.
 
@@ -163,8 +173,11 @@ nginx with your own API token, which `/auth/verify` accepts.
 - A dashboard API token is also accepted as the bearer, checked with
   `/auth/verify` and cached for 60 seconds.
 
-**Activity.** Every tool call is logged in the container's SQLite (user,
-client, tool, trimmed arguments, success or error) and kept 90 days.
+**Activity.** Every tool call through the HTTP server is logged in the
+container's SQLite (user, client, tool, trimmed arguments, success or error)
+and kept 90 days. Calls in local (stdio) mode go straight to the apps and
+aren't logged there; the dashboard's API tokens page shows when each token was
+last used.
 `/oauth/connections` shows your connected apps, when each was last used, and
 recent activity, with **Disconnect** to end a grant.
 
@@ -179,10 +192,11 @@ shows what ran.
 | Variable | Mode | Default |
 |---|---|---|
 | `HOMEHUB_URL`, `HOMEHUB_TOKEN`, `HOMEHUB_CA` | stdio | (none) |
+| `HOMEHUB_DOWNLOADS` | stdio | `~/Downloads`: where `library_add_books` looks for a bare file name |
 | `MCP_PUBLIC_URL` | http | (required) How clients reach nginx; sets the OAuth issuer. |
 | `DASHBOARD_URL` | http | `http://dashboard:8000` |
 | `CALENDAR_URL`, `TAPES_URL`, `LIBRARY_URL` | http | the compose service names |
-| `INTERNAL_AUTH_SECRET` | http | (none) Sent as `X-Internal-Auth`; the apps don't check it yet (see the roadmap). |
+| `INTERNAL_AUTH_SECRET` | http | (none) Sent as `X-Internal-Auth`, without which the apps ignore `X-Forwarded-User`. |
 | `MCP_DB` | http | `/data/mcp.db` (OAuth grants + activity log) |
 | `TZ` | both | `Europe/London`. Calendar times are local. |
 

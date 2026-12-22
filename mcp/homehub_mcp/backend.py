@@ -76,6 +76,7 @@ class Backend:
         user: str | None,
         json: Any = None,
         params: dict[str, Any] | None = None,
+        files: dict[str, Any] | None = None,
         with_headers: bool = False,
     ) -> Any:
         """Call ``app`` and return its decoded JSON (or None for an empty body),
@@ -91,6 +92,7 @@ class Backend:
                 self._base(app) + path,
                 json=json,
                 params=params,
+                files=files,
                 headers=self._headers(user),
             )
         except httpx.HTTPError as e:

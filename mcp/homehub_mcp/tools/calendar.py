@@ -120,41 +120,51 @@ def register(server: MCPServer, deps: Deps) -> None:
         return (await call("GET", f"/events/{entry_id}"))["event"]
 
     @server.tool(
-        name="calendar_get_day",
+        name="calendar_list",
         annotations=READ,
         description=(
-            "Everything logged on one day: the day's mood and note, and its diary entries "
-            f"(with their moments). Times are local ({tz})."
-        ),
-    )
-    async def calendar_get_day(date: DateArg) -> str:
-        d = parse_date(date, "date")
-        data = await call("GET", "/events/", params={"year": d.year, "month": d.month, "day": d.day})
-        head = f"{d:%A %-d %B %Y} · mood: {data.get('mood') or 'not set'}"
-        if data.get("note"):
-            head += f"\nDay note: {data['note']}"
-        if not data["events"]:
-            return head + "\nNo entries."
-        return head + "\n" + "\n".join(_entry_block(e) for e in data["events"])
-
-    @server.tool(
-        name="calendar_list_entries",
-        annotations=READ,
-        description=(
-            "Diary entries overlapping a date range (both ends inclusive, at most 366 days), "
-            "oldest first, with their moments. Use calendar_search to find entries by "
+            "What's logged on a day, or on every day of a range (to_date inclusive, at most "
+            "366 days): each day's mood and note, and the diary entries with their moments, "
+            f"oldest first. Times are local ({tz}). Use calendar_search to find entries by "
             "content, person or place instead."
         ),
     )
-    async def calendar_list_entries(from_date: DateArg, to_date: DateArg) -> str:
-        start, end = parse_date(from_date, "from_date"), parse_date(to_date, "to_date")
+    async def calendar_list(
+        from_date: DateArg,
+        to_date: Annotated[str, Field(description="YYYY-MM-DD for a range, or '' for just from_date.")] = "",
+    ) -> str:
+        start = parse_date(from_date, "from_date")
+        end = parse_date(to_date, "to_date") if to_date else start
+        if end < start:
+            raise AppError("to_date is before from_date.")
         if (end - start).days >= MAX_LIST_DAYS:
             raise AppError(f"Ask for at most {MAX_LIST_DAYS} days at a time.")
-        data = await call("GET", "/events/range", params={"from": from_date, "to": to_date})
-        if not data["events"]:
-            return f"No entries between {start} and {end}."
-        blocks = [_entry_block(e) for e in data["events"]]
-        return capped(blocks, LIST_LIMIT, "Narrow the date range to see the rest.")
+        data = await call("GET", "/events/range", params={"from": f"{start}", "to": f"{end}"})
+        days = data.get("days") or []
+        if start == end:
+            day = days[0] if days else {}
+            head = f"{start:%A %-d %B %Y} · mood: {day.get('mood') or 'not set'}"
+            if day.get("note"):
+                head += f"\nDay note: {day['note']}"
+            if not data["events"]:
+                return head + "\nNo entries."
+            return head + "\n" + "\n".join(_entry_block(e) for e in data["events"])
+        out = [f"{start:%a %-d %b %Y} to {end:%a %-d %b %Y}"]
+        if days:
+            out.append("Moods and notes:")
+            for d in days:
+                when = datetime.strptime(d["date"], "%Y-%m-%d")
+                line = f"  {when:%a %-d %b}: " + (d["mood"] or "no mood")
+                if d.get("note"):
+                    note = " ".join(d["note"].split())
+                    line += f" · note: {note[:300]}{'…' if len(note) > 300 else ''}"
+                out.append(line)
+        if data["events"]:
+            out.append("Entries:")
+            out.append(capped([_entry_block(e) for e in data["events"]], LIST_LIMIT, "Narrow the date range to see the rest."))
+        if len(out) == 1:
+            out.append("Nothing logged.")
+        return "\n".join(out)
 
     @server.tool(
         name="calendar_get_entry",
@@ -223,7 +233,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             f"(a moment dated outside its entry stretches the entry to fit). Times are local ({tz}), "
             "24-hour HH:MM. Leave start_time empty to start at the beginning of the day and "
             "end_time empty to run to the end of the end day; leave end_date empty for "
-            "the same day. Check calendar_get_day first if the user may mean an existing "
+            "the same day. Check calendar_list first if the user may mean an existing "
             "entry, to avoid duplicates."
         ),
     )
@@ -318,61 +328,43 @@ def register(server: MCPServer, deps: Deps) -> None:
         return "Updated " + (_entry_line(e, prefix="moment #") if kind == "moment" else _entry_line(e)) + stretched
 
     @server.tool(
-        name="calendar_restore_entry",
-        annotations=IDEMPOTENT,
-        description=(
-            "Bring back an entry or moment deleted in the calendar app (within 30 days). "
-            "Assistants can't delete; the user does that in the app."
-        ),
-    )
-    async def calendar_restore_entry(id: int, kind: KindArg = "entry") -> str:
-        path = f"/events/subevents/{id}/restore" if kind == "moment" else f"/events/{id}/restore"
-        await call("POST", path)
-        e = await fetch(id, kind)
-        return "Restored " + (_entry_line(e, prefix="moment #") if kind == "moment" else _entry_line(e))
-
-    @server.tool(
-        name="calendar_set_mood",
-        annotations=IDEMPOTENT,
-        description=(
-            "Set the mood for a day: great, good, okay, low or rough (best to worst), or "
-            "'clear' to remove it. Only set a mood the user stated; don't infer one."
-        ),
-    )
-    async def calendar_set_mood(
-        date: DateArg, mood: Literal["great", "good", "okay", "low", "rough", "clear"]
-    ) -> str:
-        d = parse_date(date, "date")
-        res = await call(
-            "POST",
-            "/mood/update",
-            json={"year": d.year, "month": d.month, "day": d.day,
-                  "mood": None if mood == "clear" else mood},
-        )
-        was = res.get("previous") or "not set"
-        now = "cleared" if mood == "clear" else f"set to {mood}"
-        return f"Mood for {d:%a %-d %b %Y} {now} (was {was})."
-
-    @server.tool(
-        name="calendar_add_to_day_note",
+        name="calendar_update_day",
         annotations=WRITE,
         description=(
-            "Add text to a day's own note: free writing about the day itself, for when "
-            "there's no particular event to file it under (an event goes in "
-            "calendar_create_entry). Appends a new paragraph; never replaces or removes "
-            "what's already there."
+            "Set a day's mood and/or its note. Mood: great, good, okay, low or rough (best to "
+            "worst), or 'clear' to remove it; only set a mood the user stated, don't infer one. "
+            "The note is free writing about the day itself, for when there's no particular event "
+            "to file it under (an event goes in calendar_create_entry): note_mode 'add' puts the "
+            "text after what's there as a new paragraph, 'replace' swaps the whole note, and "
+            "note '-' with 'replace' clears it."
         ),
     )
-    async def calendar_add_to_day_note(
+    async def calendar_update_day(
         date: DateArg,
-        text: Annotated[str, Field(min_length=1, max_length=5000, description="What to add.")],
+        mood: Literal["", "great", "good", "okay", "low", "rough", "clear"] = "",
+        note: Annotated[str, Field(max_length=5000, description="Text for the day's note, or '' to leave it.")] = "",
+        note_mode: Literal["add", "replace"] = "add",
     ) -> str:
+        if not (mood or note):
+            raise AppError("Say what to change: mood and/or note.")
         d = parse_date(date, "date")
         day = {"year": d.year, "month": d.month, "day": d.day}
-        current = (await call("GET", "/events/", params=day)).get("note") or ""
-        note = f"{current.rstrip()}\n\n{text.strip()}" if current.strip() else text.strip()
-        await call("POST", "/mood/note", json={**day, "note": note})
-        return f"Added to the note for {d:%a %-d %b %Y}."
+        done = []
+        if mood:
+            res = await call("POST", "/mood/update", json={**day, "mood": None if mood == "clear" else mood})
+            was = res.get("previous") or "not set"
+            done.append(("mood cleared" if mood == "clear" else f"mood set to {mood}") + f" (was {was})")
+        if note:
+            # The calendar saves a note only on top of the one it read (`base`), so an
+            # edit made meanwhile on another device isn't lost.
+            current = (await call("GET", "/events/", params=day)).get("note") or ""
+            if note_mode == "replace":
+                text = "" if note.strip() == "-" else note.strip()
+            else:
+                text = f"{current.rstrip()}\n\n{note.strip()}" if current.strip() else note.strip()
+            await call("POST", "/mood/note", json={**day, "note": text, "base": current})
+            done.append("note cleared" if not text else ("note replaced" if note_mode == "replace" else "added to the note"))
+        return f"{d:%a %-d %b %Y}: " + ", ".join(done) + "."
 
     @server.tool(
         name="calendar_stats",

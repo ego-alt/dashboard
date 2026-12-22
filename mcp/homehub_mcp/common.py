@@ -16,6 +16,9 @@ from .config import Config
 class Deps:
     backend: Backend
     config: Config
+    # Running on the user's own machine (stdio), so tools may read files there,
+    # such as a book in Downloads. Not in the mcp container, whose disk isn't theirs.
+    local_files: bool = False
 
 
 def current_user() -> str | None:
@@ -32,6 +35,8 @@ WRITE = ToolAnnotations(
 IDEMPOTENT = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=True, open_world_hint=False
 )
+# Looks something up on the wider internet without changing anything.
+SEARCH = ToolAnnotations(read_only_hint=True, destructive_hint=False, open_world_hint=True)
 # Reaches the wider internet (fetches a link the caller gave).
 FETCH = ToolAnnotations(
     read_only_hint=False, destructive_hint=False, idempotent_hint=False, open_world_hint=True

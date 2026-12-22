@@ -1,5 +1,6 @@
-"""Tapes (the music app): rip songs from links, search the library, manage
-playlists (the app calls them tapes), and podcasts."""
+"""Tapes (the music app): rip songs from links, search the library, fix song
+and album details (many songs at once), manage playlists (the app calls them
+tapes), and podcasts."""
 
 from __future__ import annotations
 
@@ -10,7 +11,7 @@ from pydantic import Field
 from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
-from ..common import FETCH, IDEMPOTENT, READ, WRITE, Deps, capped, current_user, duration
+from ..common import FETCH, IDEMPOTENT, READ, SEARCH, WRITE, Deps, capped, current_user, duration
 
 LIST_LIMIT = 80
 
@@ -44,30 +45,46 @@ def register(server: MCPServer, deps: Deps) -> None:
     async def call(method: str, path: str, **kw):
         return await deps.backend.request("tapes", method, path, user=current_user(), **kw)
 
+    async def add_tracks(playlist_id: int, track_ids: list[int]) -> tuple[int, list[str]]:
+        """Add songs in order; returns how many went on and what didn't."""
+        added, problems = 0, []
+        for tid in track_ids:
+            try:
+                res = await call("POST", f"/api/playlists/{playlist_id}/tracks", json={"track_id": tid})
+            except AppError as e:
+                if not added and not problems and "isn't in the library" not in str(e):
+                    raise  # e.g. no such playlist: nothing to report per song
+                problems.append(f"#{tid}: {e}")
+                continue
+            added += bool(res.get("added"))
+        return added, problems
+
     @server.tool(
         name="tapes_download",
         annotations=FETCH,
         description=(
             "Rip audio from a link (YouTube, SoundCloud, Bandcamp and other sites yt-dlp "
-            "supports) into the music library. A playlist link queues every track and "
-            "creates a matching playlist. Find YouTube links with tapes_search_youtube. Rips run "
-            "in the background; check them with tapes_list_downloads. Duplicates of songs "
-            "already in the library are detected and skipped."
+            "supports) into the music library. A playlist or album link queues every song and "
+            "collects them on a new playlist named after it, or on one of the user's playlists "
+            "when playlist_id is given. Find YouTube links with tapes_search_youtube. Rips run "
+            "in the background; check them with tapes_list_downloads. Songs already in the "
+            "library are detected and skipped."
         ),
     )
     async def tapes_download(
         url: Annotated[str, Field(description="Full https:// link to a song, album or playlist.")],
+        playlist_id: Annotated[int, Field(ge=0, description="One of the user's playlists to put the songs on, or 0.")] = 0,
     ) -> str:
-        res = await call("POST", "/api/downloads", json={"url": url})
+        res = await call("POST", "/api/downloads", json={"url": url, "playlist_id": playlist_id or None})
         ids = ", ".join(f"#{i}" for i in res.get("job_ids", []))
         msg = f"Queued {res['queued']} download(s) ({ids})."
         if res.get("playlist"):
-            msg += f" They'll be collected in a new playlist '{res['playlist']}'."
+            msg += f" They'll go on the playlist '{res['playlist']}' (key={res['playlist_id']})."
         return msg
 
     @server.tool(
         name="tapes_search_youtube",
-        annotations=FETCH,
+        annotations=SEARCH,
         description=(
             "Search YouTube for videos. Nothing is downloaded: each result has the video's "
             "link (for tapes_download) and its channel's link (for tapes_add_podcast, to "
@@ -100,23 +117,14 @@ def register(server: MCPServer, deps: Deps) -> None:
         jobs = await call("GET", "/api/downloads")
         if not jobs:
             return "No downloads queued or recently finished."
-        return capped([_job(j) for j in jobs], LIST_LIMIT, "Dismiss finished ones to see more.")
-
-    @server.tool(
-        name="tapes_dismiss_download",
-        annotations=IDEMPOTENT,
-        description="Hide a finished or failed download from the list. Doesn't touch any song.",
-    )
-    async def tapes_dismiss_download(job_id: int) -> str:
-        await call("DELETE", f"/api/downloads/{job_id}")
-        return f"Dismissed job #{job_id}."
+        return capped([_job(j) for j in jobs], LIST_LIMIT, "Older ones omitted.")
 
     @server.tool(
         name="tapes_search_tracks",
         annotations=READ,
         description=(
             "Find songs in the library. Every word must appear in the title, artist or "
-            "album (case-insensitive). Returns track ids for use with playlist tools."
+            "album (case-insensitive). Returns track ids, for the playlist and song tools."
         ),
     )
     async def tapes_search_tracks(
@@ -132,8 +140,8 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="tapes_list_playlists",
         annotations=READ,
         description=(
-            "The shelf: built-in lists (key 'all', 'singles', 'tidy') and the user's own "
-            "playlists (numeric keys), with song counts."
+            "The shelf: built-in lists (key 'all' for every song, 'singles' for songs not on "
+            "an album) and the user's own playlists (numeric keys), with song counts."
         ),
     )
     async def tapes_list_playlists() -> str:
@@ -143,7 +151,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             if s["kind"] == "browse":
                 continue  # albums/artists: search instead
             label = "playlist" if s["kind"] == "user" else "built-in"
-            lines.append(f"{label} key={s['key']} · {s['name']} · {s['count']} songs")
+            lines.append(f"{label} key={s['key']} · {s['name']} · {s['count']} song{'' if s['count'] == 1 else 's'}")
         return "\n".join(lines)
 
     @server.tool(
@@ -152,87 +160,93 @@ def register(server: MCPServer, deps: Deps) -> None:
         description="Songs on a playlist, in order. `key` is from tapes_list_playlists.",
     )
     async def tapes_get_playlist(
-        key: Annotated[str, Field(description="A playlist id like '12', or 'all' / 'singles' / 'tidy'.")],
+        key: Annotated[str, Field(description="A playlist id like '12', or 'all' / 'singles'.")],
     ) -> str:
         # One past the cap tells us whether there's more, without fetching it all.
         tracks = await call("GET", f"/api/playlists/{key.strip()}/tracks",
                             params={"limit": LIST_LIMIT + 1})
         if not tracks:
             return "That playlist is empty."
-        lines = []
-        for t in tracks[:LIST_LIMIT]:
-            line = _track(t)
-            if t.get("issues"):
-                line += f" · needs: {', '.join(t['issues'])}"
-            lines.append(line)
+        lines = [_track(t) for t in tracks[:LIST_LIMIT]]
         if len(tracks) > LIST_LIMIT:
             lines.append(f"… more after the first {LIST_LIMIT}. Use tapes_search_tracks to find specific songs.")
         return "\n".join(lines)
 
-    @server.tool(name="tapes_create_playlist", annotations=WRITE,
-                 description="Make a new, empty playlist. Returns its id.")
-    async def tapes_create_playlist(name: Annotated[str, Field(min_length=1, max_length=120)]) -> str:
-        p = await call("POST", "/api/playlists", json={"name": name})
-        return f"Created playlist key={p['key']} '{p['name']}'."
-
-    @server.tool(name="tapes_rename_playlist", annotations=IDEMPOTENT,
-                 description="Rename one of the user's playlists.")
-    async def tapes_rename_playlist(
-        playlist_id: int, name: Annotated[str, Field(min_length=1, max_length=120)]
-    ) -> str:
-        p = await call("PATCH", f"/api/playlists/{playlist_id}", json={"name": name})
-        return f"Renamed playlist {p['key']} to '{p['name']}'."
-
     @server.tool(
-        name="tapes_add_to_playlist",
-        annotations=IDEMPOTENT,
-        description="Add songs to the end of a playlist. Songs already on it are skipped.",
+        name="tapes_create_playlist",
+        annotations=WRITE,
+        description="Make a new playlist, empty or with songs (track ids from tapes_search_tracks), in that order.",
     )
-    async def tapes_add_to_playlist(
-        playlist_id: int,
-        track_ids: Annotated[list[int], Field(min_length=1, max_length=200)],
+    async def tapes_create_playlist(
+        name: Annotated[str, Field(min_length=1, max_length=120)],
+        track_ids: Annotated[list[int], Field(max_length=500)] = [],
     ) -> str:
-        added = skipped = 0
-        name = ""
-        problems = []
-        for tid in track_ids:
-            try:
-                res = await call("POST", f"/api/playlists/{playlist_id}/tracks", json={"track_id": tid})
-            except AppError as e:
-                if not added and not skipped and "isn't in the library" not in str(e):
-                    raise  # e.g. no such playlist: nothing to report per song
-                problems.append(f"#{tid}: {e}")
-                continue
-            name = res.get("tape", name)
-            added += res.get("added", False)
-            skipped += not res.get("added", False)
-        msg = f"Added {added} song(s) to '{name or playlist_id}'"
-        msg += f", {skipped} already on it." if skipped else "."
-        if problems:
-            msg += " Not added: " + "; ".join(problems)
-        return msg
-
-    @server.tool(name="tapes_remove_from_playlist", annotations=IDEMPOTENT,
-                 description="Take a song off a playlist. The song stays in the library.")
-    async def tapes_remove_from_playlist(playlist_id: int, track_id: int) -> str:
-        await call("DELETE", f"/api/playlists/{playlist_id}/tracks/{track_id}")
-        return f"Removed track #{track_id} from playlist {playlist_id}."
+        p = await call("POST", "/api/playlists", json={"name": name})
+        msg = f"Created playlist key={p['key']} '{p['name']}'"
+        if not track_ids:
+            return msg + "."
+        added, problems = await add_tracks(int(p["key"]), track_ids)
+        return msg + f" with {added} song(s)." + (" Not added: " + "; ".join(problems) if problems else "")
 
     @server.tool(
-        name="tapes_update_track",
+        name="tapes_edit_playlist",
         annotations=IDEMPOTENT,
         description=(
-            "Fix a song's title, artist, album or track number, for everyone (the library "
-            "is shared). Only the fields you pass change; pass '-' to clear artist or album."
+            "Change one of the user's playlists in one go: rename it, add songs to the end "
+            "(songs already on it are skipped), take songs off (they stay in the library), and/or "
+            "set its order by listing track ids in the new order (songs left out keep their "
+            "place after them). Leave a field empty to keep it as is."
         ),
     )
-    async def tapes_update_track(
-        track_id: int,
+    async def tapes_edit_playlist(
+        playlist_id: int,
+        name: Annotated[str, Field(max_length=120)] = "",
+        add_track_ids: Annotated[list[int], Field(max_length=500)] = [],
+        remove_track_ids: Annotated[list[int], Field(max_length=500)] = [],
+        order_track_ids: Annotated[list[int], Field(max_length=2000)] = [],
+    ) -> str:
+        if not (name or add_track_ids or remove_track_ids or order_track_ids):
+            raise AppError("Say what to change: name, add_track_ids, remove_track_ids or order_track_ids.")
+        done = []
+        if name:
+            p = await call("PATCH", f"/api/playlists/{playlist_id}", json={"name": name})
+            done.append(f"renamed it '{p['name']}'")
+        if add_track_ids:
+            added, problems = await add_tracks(playlist_id, add_track_ids)
+            done.append(f"added {added} song(s)" + (" (not added: " + "; ".join(problems) + ")" if problems else ""))
+        for tid in remove_track_ids:
+            await call("DELETE", f"/api/playlists/{playlist_id}/tracks/{tid}")
+        if remove_track_ids:
+            done.append(f"took off {len(remove_track_ids)} song(s)")
+        if order_track_ids:
+            tracks = await call("GET", f"/api/playlists/{playlist_id}/tracks", params={"limit": 5000})
+            given = list(dict.fromkeys(order_track_ids))
+            rest = [t["id"] for t in tracks if t["id"] not in set(given)]
+            await call("PUT", f"/api/playlists/{playlist_id}/order", json={"track_ids": given + rest})
+            done.append("reordered it")
+        return f"Playlist {playlist_id}: " + ", ".join(done) + "."
+
+    @server.tool(
+        name="tapes_update_tracks",
+        annotations=IDEMPOTENT,
+        description=(
+            "Fix song details for everyone (the library is shared): artist or album on one song or "
+            "many at once (up to 500; track ids from tapes_search_tracks), or title and track "
+            "number on one song. Only the fields you pass change; pass '-' to clear artist or album. "
+            "To rename a whole album, or give all its songs one artist, use tapes_edit_album."
+        ),
+    )
+    async def tapes_update_tracks(
+        track_ids: Annotated[list[int], Field(min_length=1, max_length=500)],
         title: str = "",
         artist: str = "",
         album: str = "",
         track_no: Annotated[int, Field(ge=0, description="0 to leave as is.")] = 0,
     ) -> str:
+        if (title or track_no) and len(track_ids) != 1:
+            raise AppError("Change a title or track number one song at a time.")
+        if not (title or artist or album or track_no):
+            raise AppError("Say what to change: title, artist, album or track_no.")
         changes: dict = {}
         if title:
             changes["title"] = title
@@ -241,16 +255,35 @@ def register(server: MCPServer, deps: Deps) -> None:
                 changes[key] = "" if value == "-" else value
         if track_no:
             changes["track_no"] = track_no
-        if not changes:
-            raise AppError("Say what to change: title, artist, album or track_no.")
-        t = await call("PATCH", f"/api/tracks/{track_id}", json=changes)
-        return "Updated " + _track(t)
+        if len(track_ids) == 1:
+            return "Updated " + _track(await call("PATCH", f"/api/tracks/{track_ids[0]}", json=changes))
+        failed = []
+        for tid in track_ids:
+            try:
+                await call("PATCH", f"/api/tracks/{tid}", json=changes)
+            except AppError as e:
+                failed.append(f"#{tid}: {e}")
+        what = ", ".join(f"{k} {'cleared' if v == '' else repr(v)}" for k, v in changes.items())
+        msg = f"Updated {len(track_ids) - len(failed)} song(s): {what}."
+        return msg + (" Not updated: " + "; ".join(failed) if failed else "")
 
-    @server.tool(name="tapes_restore_track", annotations=IDEMPOTENT,
-                 description="Bring back a song deleted in the music app (admins only, within 30 days).")
-    async def tapes_restore_track(track_id: int) -> str:
-        t = await call("POST", f"/api/tracks/{track_id}/restore")
-        return "Restored " + _track(t)
+    @server.tool(
+        name="tapes_edit_album",
+        annotations=IDEMPOTENT,
+        description=(
+            "Rename an album and/or give every song on it one artist, in the library and in the "
+            "files' tags (admins only). `album` is its name as tapes_search_tracks shows it."
+        ),
+    )
+    async def tapes_edit_album(
+        album: Annotated[str, Field(min_length=1)],
+        new_name: str = "",
+        artist: str = "",
+    ) -> str:
+        if not (new_name or artist):
+            raise AppError("Say what to change: new_name or artist.")
+        res = await call("PATCH", "/api/albums", json={"album": album, "name": new_name or None, "artist": artist or None})
+        return f"Updated {res['updated']} song(s) on '{res['album']}'."
 
     @server.tool(
         name="tapes_list_podcasts",

@@ -1,20 +1,30 @@
-"""Library (the EPUB app): find books, read and change metadata, tags and
-reading status. Books are identified by their filename."""
+"""Library: books (EPUBs, identified by their filename) and comics (series and
+their issues). Find and read about them, change your tags and reading status
+many books at a time, and add books from files or links."""
 
 from __future__ import annotations
 
 import asyncio
+import glob
+import ipaddress
+import os
+import pathlib
+import socket
 from typing import Annotated, Literal
-from urllib.parse import quote
+from urllib.parse import quote, urljoin, urlparse
 
+import httpx
 from pydantic import Field
 
 from mcp.server.mcpserver import MCPServer
 
-from ..common import IDEMPOTENT, READ, Deps, current_user
+from ..backend import AppError
+from ..common import FETCH, IDEMPOTENT, READ, Deps, current_user
 
 PAGE = 30  # books per library_list_books page (the app's own batch is 30 too)
 STATUS = {"unread": "Unread", "reading": "In Progress", "finished": "Finished"}
+MAX_BOOK_BYTES = 200 * 1024 * 1024
+BATCH = 200
 
 FilenameArg = Annotated[
     str, Field(description="The book's filename, as returned by library_find_book/list_books.")
@@ -25,9 +35,101 @@ def _f(filename: str) -> str:
     return quote(filename.strip(), safe="")
 
 
+def _state(book: dict) -> str:
+    if book.get("finished"):
+        return " · finished"
+    if book.get("progress") is not None:
+        return f" · reading, {round(book['progress'] * 100)}%"
+    return ""
+
+
+def _issue(i: dict) -> str:
+    line = f"issue #{i['number']}" + (f" {i['title']}" if i.get("title") else "")
+    if not i["has_file"]:
+        return line + " · not in the library"
+    if i["finished"]:
+        return line + " · read"
+    if i["page"]:
+        return line + f" · at page {i['page'] + 1}" + (f" of {i['pages']}" if i.get("pages") else "")
+    return line + " · unread"
+
+
+async def _public_host(host: str) -> None:
+    """Refuse a link into the home network or the machine itself: a book link
+    the model was handed must not reach anything private."""
+    try:
+        infos = await asyncio.get_running_loop().getaddrinfo(host, 443, type=socket.SOCK_STREAM)
+    except OSError:
+        raise AppError(f"Couldn't find {host}.") from None
+    for *_, sockaddr in infos:
+        ip = ipaddress.ip_address(sockaddr[0])
+        if not ip.is_global:
+            raise AppError("That link points into a private network; only public links can be fetched.")
+
+
+async def _fetch(url: str) -> tuple[str, bytes]:
+    """A book from a public https link: its file name and bytes. Redirects are
+    followed by hand so each hop is checked the same way."""
+    async with httpx.AsyncClient(timeout=httpx.Timeout(60.0, connect=10.0)) as client:
+        for _ in range(5):
+            parts = urlparse(url)
+            if parts.scheme != "https" or not parts.hostname:
+                raise AppError("Book links must start with https://.")
+            await _public_host(parts.hostname)
+            async with client.stream("GET", url) as response:
+                if response.is_redirect:
+                    url = urljoin(url, response.headers.get("location", ""))
+                    continue
+                if response.is_error:
+                    raise AppError(f"The link answered {response.status_code}.")
+                data = bytearray()
+                async for chunk in response.aiter_bytes():
+                    data += chunk
+                    if len(data) > MAX_BOOK_BYTES:
+                        raise AppError("That file is over 200 MB, too big for a book.")
+                name = os.path.basename(parts.path) or "book.epub"
+                return (name if name.lower().endswith(".epub") else "book.epub"), bytes(data)
+    raise AppError("That link redirects too many times.")
+
+
 def register(server: MCPServer, deps: Deps) -> None:
+    downloads = os.path.expanduser(deps.config.downloads_dir)
+
     async def call(method: str, path: str, **kw):
         return await deps.backend.request("library", method, path, user=current_user(), **kw)
+
+    def epubs_in_downloads() -> list[str]:
+        paths = glob.glob(os.path.join(downloads, "*.epub"))
+        return [os.path.basename(p) for p in sorted(paths, key=os.path.getmtime, reverse=True)]
+
+    def local_paths(source: str) -> list[str]:
+        """A path, a glob, or a bare file name looked up in Downloads."""
+        path = os.path.expanduser(source)
+        if not os.path.isabs(path):
+            path = os.path.join(downloads, path)
+        if any(c in path for c in "*?["):
+            found = sorted(p for p in glob.glob(path) if p.lower().endswith(".epub"))
+            if not found:
+                raise AppError(f"No EPUB matches {source}.")
+            return found
+        if not os.path.isfile(path):
+            names = epubs_in_downloads()[:15]
+            hint = ("EPUBs in Downloads, newest first: " + ", ".join(names)) if names else "There are no EPUBs in Downloads."
+            raise AppError(f"There's no file at {path}. {hint}")
+        return [path]
+
+    async def add_one(name: str, data: bytes, title: str, author: str, tags: list[str], even_if_owned: bool) -> str:
+        staged = await call("POST", "/upload_book", files={"file": (name, data, "application/epub+zip")})
+        found = f"{staged['title'] or '?'} by {staged['author'] or '?'}"
+        if staged.get("already_have") and not even_if_owned:
+            await call("DELETE", f"/upload_book/{staged['upload_id']}")
+            return f"{name}: skipped, {found} is already in the library."
+        res = await call("POST", "/upload_book_metadata", json={
+            "upload_id": staged["upload_id"], "title": title or staged["title"], "author": author or staged["author"],
+            "tags": tags, "cover_path": staged.get("cover_path"),
+        })
+        book = res["book"]
+        return f"{name}: added {book['title']} by {book['author']} (filename={book['filename']})."
 
     @server.tool(
         name="library_find_book",
@@ -50,12 +152,13 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="library_list_books",
         annotations=READ,
         description=(
-            f"Browse the library {PAGE} books at a time, newest first, optionally filtered "
-            "by reading status and a title/author search."
+            f"Browse the library {PAGE} books at a time, newest first, with each book's reading "
+            "status, optionally filtered by status and a search (every word must appear in the "
+            "title, author or one of the user's tags, so 'noir' finds books tagged Noir)."
         ),
     )
     async def library_list_books(
-        query: Annotated[str, Field(description="Title/author words, or ''.")] = "",
+        query: Annotated[str, Field(description="Title, author or tag words, or ''.")] = "",
         status: Literal["all", "unread", "reading", "finished"] = "all",
         page: Annotated[int, Field(ge=1)] = 1,
     ) -> str:
@@ -67,7 +170,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         total = int(headers.get("X-Total-Count", len(books)))
         if not books:
             return "No books." if page == 1 else f"No books on page {page} (there are {total})."
-        lines = [f"{b['title']} · {b['author']} · filename={b['filename']}" for b in books]
+        lines = [f"{b['title']} · {b['author']} · filename={b['filename']}{_state(b)}" for b in books]
         pages = -(-total // PAGE)
         return f"Page {page} of {pages} ({total} books)\n" + "\n".join(lines)
 
@@ -91,49 +194,64 @@ def register(server: MCPServer, deps: Deps) -> None:
         return "\n".join(lines)
 
     @server.tool(
-        name="library_update_book",
+        name="library_update_books",
         annotations=IDEMPOTENT,
         description=(
-            "Change a book's reading status or the user's own tags (tags also say what a book "
-            "is: Biography, Crime). Title and author are shared by everyone and only admins "
-            "can change them. Leave a field '' (or the tag lists empty) to keep it as is."
+            f"Change the user's own tags or reading status on one book or many at once (up to {BATCH}). "
+            "Tags are added or removed, never replaced, so other tags stay (tags also say what a "
+            "book is: Biography, Crime). Title and author are shared by everyone, only admins can "
+            "change them, and only for one book at a time. Leave a field '' (or a tag list empty) "
+            "to keep it as is."
         ),
     )
-    async def library_update_book(
-        filename: FilenameArg,
+    async def library_update_books(
+        filenames: Annotated[list[str], Field(min_length=1, max_length=BATCH, description="Filenames from library_find_book/list_books.")],
         status: Literal["", "unread", "reading", "finished"] = "",
         add_tags: list[str] = [],
         remove_tags: list[str] = [],
         title: str = "",
         author: str = "",
     ) -> str:
+        if title or author:
+            if len(filenames) != 1:
+                raise AppError("Change a title or author one book at a time.")
+            return await _retitle(filenames[0], status, add_tags, remove_tags, title, author)
+        if not (status or add_tags or remove_tags):
+            raise AppError("Say what to change: status, add_tags or remove_tags.")
+        res = await call("POST", "/api/books/bulk", json={
+            "filenames": filenames, "add_tags": add_tags, "remove_tags": remove_tags,
+            "status": STATUS[status] if status else None,
+        })
+        did = []
+        if add_tags:
+            did.append("tagged " + ", ".join(add_tags))
+        if remove_tags:
+            did.append("untagged " + ", ".join(remove_tags))
+        if status:
+            did.append(f"marked {status}")
+        msg = f"{len(res['updated'])} book(s) {' and '.join(did)}."
+        if res["not_found"]:
+            msg += " Not found: " + ", ".join(res["not_found"]) + "."
+        return msg
+
+    async def _retitle(filename, status, add_tags, remove_tags, title, author) -> str:
         cur = await call("GET", f"/book_metadata/{_f(filename)}")
         drop = {t.strip().lower() for t in remove_tags}
         tags = [t for t in cur["tags"] if t.lower() not in drop]
         for t in add_tags:
             if t.strip() and t.strip().lower() not in {x.lower() for x in tags}:
                 tags.append(t.strip())
-        body: dict = {"tags": tags}
+        body: dict = {"tags": tags, "title": title or cur["title"], "author": author or cur["author"]}
         if status:
             body["status"] = STATUS[status]
-        if title:
-            body["title"] = title
-        if author:
-            body["author"] = author
         await call("POST", f"/book_metadata/{_f(filename)}", json=body)
-        if title or author:
-            # Shared fields are admin-only and silently kept for others: read
-            # back to tell the model which happened.
-            new = await call("GET", f"/book_metadata/{_f(filename)}")
-        else:
-            new = {**cur, "tags": tags, "status": STATUS.get(status, cur["status"])}
+        # Shared fields are admin-only and silently kept for others: read back
+        # to tell the model which happened.
+        new = await call("GET", f"/book_metadata/{_f(filename)}")
         note = ""
         if (title and new["title"] != title) or (author and new["author"] != author):
             note = " (Title/author unchanged: only admins can edit them.)"
-        return (
-            f"Saved {new['title']}: status {new['status']}, "
-            f"tags {', '.join(new['tags']) or 'none'}.{note}"
-        )
+        return f"Saved {new['title']} by {new['author']}: status {new['status']}, tags {', '.join(new['tags']) or 'none'}.{note}"
 
     @server.tool(name="library_list_tags", annotations=READ,
                  description="All tags the user has put on books.")
@@ -141,8 +259,69 @@ def register(server: MCPServer, deps: Deps) -> None:
         tags = await call("GET", "/tags")
         return ", ".join(tags) or "No tags yet."
 
-    @server.tool(name="library_restore_book", annotations=IDEMPOTENT,
-                 description="Bring back a book someone deleted in the library app (admins only, within 30 days).")
-    async def library_restore_book(filename: FilenameArg) -> str:
-        res = await call("POST", f"/book/{_f(filename)}/restore")
-        return f"Restored '{res.get('title', filename)}'."
+    where = (
+        "a path, a pattern like '*.epub', or a bare file name, looked up in the user's Downloads folder; "
+        "or a public https:// link to an EPUB" if deps.local_files else "a public https:// link to an EPUB"
+    )
+
+    @server.tool(
+        name="library_add_books",
+        annotations=FETCH,
+        description=(
+            f"Add EPUB books to the library. Each item in `files` is {where}. A book the library "
+            "already has is skipped unless even_if_owned. Title, author and tags apply to every book "
+            "added in this call; leave title and author '' to keep what each book's file says "
+            "(give them only when adding one book). Reports what happened to each file."
+        ),
+    )
+    async def library_add_books(
+        files: Annotated[list[str], Field(min_length=1, max_length=50)],
+        title: str = "",
+        author: str = "",
+        tags: list[str] = [],
+        even_if_owned: bool = False,
+    ) -> str:
+        if (title or author) and len(files) != 1:
+            raise AppError("Give a title or author only when adding one book.")
+        lines = []
+        for source in files:
+            try:
+                if source.startswith(("http://", "https://")):
+                    name, data = await _fetch(source)
+                    lines.append(await add_one(name, data, title, author, tags, even_if_owned))
+                    continue
+                if not deps.local_files:
+                    raise AppError("Only links can be added from here: this server can't see the user's files.")
+                for path in local_paths(source):
+                    data = await asyncio.to_thread(pathlib.Path(path).read_bytes)
+                    lines.append(await add_one(os.path.basename(path), data, title, author, tags, even_if_owned))
+            except AppError as e:
+                lines.append(f"{source}: {e}")
+        return "\n".join(lines)
+
+    @server.tool(
+        name="library_list_comics",
+        annotations=READ,
+        description=(
+            "The user's comics. With no series_id: every series with how far they've read and "
+            "what's next. With a series_id: its issues in reading order, with read progress."
+        ),
+    )
+    async def library_list_comics(
+        series_id: Annotated[int, Field(ge=0, description="A series id, or 0 for every series.")] = 0,
+    ) -> str:
+        if not series_id:
+            shelf = await call("GET", "/comics/api/shelf")
+            if not shelf:
+                return "No comics yet."
+            return "\n".join(
+                f"series #{s['id']} {s['name']}" + (f" · {s['publisher']}" if s.get("publisher") else "")
+                + f" · {s['issues']} issue(s) · {s['state']}: {s['line']} · next: {s['next']}"
+                for s in shelf
+            )
+        data = await call("GET", f"/comics/api/series/{series_id}/issues")
+        head = f"series #{data['series']['id']} {data['series']['name']}"
+        up_next = next((i for i in data["issues"] if i["id"] == data["up_next"]), None)
+        if up_next:
+            head += f" · up next: issue #{up_next['number']}"
+        return head + "\n" + ("\n".join(_issue(i) for i in data["issues"]) or "No issues yet.")

@@ -26,6 +26,8 @@ class Config:
     homehub_token: str = ""  # a dashboard API token
     # Path to a CA bundle for a self-signed home cert; "0" disables checks (dev only).
     homehub_ca: str = ""
+    # Where library_add_books looks for a bare file name (stdio mode only).
+    downloads_dir: str = "~/Downloads"
 
     # --- http / internal ---
     public_url: str = ""  # how clients reach nginx, e.g. https://home.local
@@ -52,6 +54,7 @@ class Config:
             homehub_url=_env("HOMEHUB_URL").rstrip("/"),
             homehub_token=_env("HOMEHUB_TOKEN"),
             homehub_ca=_env("HOMEHUB_CA"),
+            downloads_dir=_env("HOMEHUB_DOWNLOADS", "~/Downloads"),
             public_url=_env("MCP_PUBLIC_URL").rstrip("/"),
             dashboard_url=_env("DASHBOARD_URL", "http://dashboard:8000").rstrip("/"),
             app_urls={
