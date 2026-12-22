@@ -48,7 +48,10 @@ FETCH_FILE_TIMEOUT = 55
 
 # Headless browser
 BROWSER = "~/.local/share/homehub/chrome-headless-shell/chrome-headless-shell"
-BROWSER_SETTLE_MS = 8000
+BROWSER_DEADLINE = 25.0
+BROWSER_LAST_CALL = 5.0
+BROWSER_QUIET = 2.0
+BROWSER_POLL = 0.25
 MAX_DOM_BYTES = 10_000_000
 
 # How much a tool shows

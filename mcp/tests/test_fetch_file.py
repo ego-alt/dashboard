@@ -116,3 +116,20 @@ async def test_the_browsers_proxy_refuses_the_home_network(monkeypatch):
         assert (await reader.read()).startswith(b"HTTP/1.1 403")
         writer.close()
     server.close()
+
+
+@pytest.mark.skipif(not browser.browser_path(), reason="no headless browser here")
+async def test_a_page_that_never_finishes_loading_is_still_read(monkeypatch):
+    async def serve(reader, writer):
+        path = (await reader.readuntil(b"\r\n\r\n")).split()[1]
+        if path != b"http://slow.test/":
+            await asyncio.sleep(60)
+        body = (b"<div id=app></div><img src=/hang><script src=/hang async></script><script>setTimeout(() => {"
+                b"document.getElementById('app').innerHTML = '<a href=/tea.pdf>Tea</a>'}, 300)</script>")
+        writer.write(b"HTTP/1.1 200 OK\r\nContent-Type: text/html\r\nContent-Length: %d\r\n\r\n" % len(body) + body)
+        await writer.drain()
+
+    monkeypatch.setattr(browser, "_proxy", serve)
+    monkeypatch.setattr(browser, "BROWSER_DEADLINE", 3)
+    html = await browser.render("http://slow.test/")
+    assert [x.url for x in files.links(html, "http://slow.test/", "pdf")[0]] == ["http://slow.test/tea.pdf"]
