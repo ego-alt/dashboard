@@ -16,9 +16,9 @@ A trusted Tailscale certificate was tried and reverted in October 2026: the stac
 - **One call can queue up to 500 rips** (a playlist link). Cap it per call, around 100, and say so.
 
 **MCP**
-- **List the trash,** so "bring back what I deleted" can find it: `GET /events/trash`, `/api/tracks/trash`, `/books/trash` and three list tools.
-- **More tools from endpoints that exist:** fetch or mark a podcast episode played, reorder a tape, calendar photos and their captions (read-only).
-- **Add many songs to a tape in one call** (the endpoint takes one `track_id`), and add a book from a link (with a host check like Tapes' `netguard.py`).
+- **More tools from endpoints that exist:** mark podcast episodes played or hidden, calendar photos and receipts with their captions (read-only), answer the Dispatch's forecast question.
+- **A book recap:** a chapter's text, stopping at your bookmark so there are no spoilers (needs a Library endpoint).
+- **"Finished in 2026" by the day you finished,** not the day you last opened the book (Library would record when a book is finished).
 - **A "no notes" read mode** per connection, if diary text shouldn't reach a model vendor.
 - Not rechecked since the October audit: removing a tag from its last book may leave the tag offered in autocomplete.
 
