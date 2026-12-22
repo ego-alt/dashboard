@@ -165,8 +165,8 @@ async def _view(url: str) -> tuple[str, str]:
 
 def _describe(el: dom.El, base: str) -> str:
     """One interactive element as a line: its tag and type, its label, and the absolute link it points at."""
-    label = el.text()[:60] or el.attr("placeholder") or el.attr("aria-label") or el.attr("value") or ""
-    target = el.attr("href") or el.attr("action") or el.attr("src") or ""
+    label = el.text()[:60] or el.attr("placeholder") or el.attr("aria-label") or el.attr("value")
+    target = el.attr("href") or el.attr("action") or el.attr("src")
     bits = [el.tag + (f" {el.attr('type')}" if el.attr("type") else "")]
     if label:
         bits.append(f'"{label}"')
@@ -245,7 +245,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         description=(
             "Open a web page in a browser and report its title, text, and the links and controls on it — for pages "
             "whose links a plain read can't see because scripts add them. Give a selector (such as 'main a[href]' or "
-            "a.download) to look at just one part of the page. Reading happens on its own."
+            "'a.download') to list just those elements."
         ),
     )
     async def web_open(
@@ -257,9 +257,9 @@ def register(server: MCPServer, deps: Deps) -> None:
                 html, base = await _view(url)
         except TimeoutError:
             raise AppError("Opening that page took too long.") from None
-        title, text = await asyncio.to_thread(page_text, html)
         picked = selector.strip()
-        els = dom.select(dom.parse(html), picked or INTERACTIVE)
+        title, text = await asyncio.to_thread(page_text, html)
+        els = await asyncio.to_thread(lambda: dom.select(dom.parse(html), picked or INTERACTIVE))
         lines = [OUTSIDE, f"{title or 'Untitled'}\n{base}"]
         if text:
             lines.append(text[:PART])

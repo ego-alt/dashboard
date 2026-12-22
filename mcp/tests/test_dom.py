@@ -1,6 +1,9 @@
 """The small DOM: parsing, selecting by tag, class, id and attributes, and reading text."""
 
+import pytest
+
 from homehub_mcp import dom
+from homehub_mcp.backend import AppError
 
 HTML = """<html><head><title>Page Title</title></head>
 <body><nav><a href="/home">Home</a></nav>
@@ -46,3 +49,20 @@ def test_text_hides_scripts_and_titles():
     text = dom.parse(HTML).text()
     assert "Hello world" in text and "Download" in text and "About" in text
     assert "Page Title" not in text and "evil" not in text
+
+
+def test_quoted_values_and_words():
+    root = dom.parse('<a class="big dl" aria-label="Get, file">A</a>')
+    assert len(dom.select(root, 'a[aria-label="Get, file"]')) == 1
+    assert len(dom.select(root, "[class~=dl]")) == 1 and not dom.select(root, "[class~=d]")
+
+
+@pytest.mark.parametrize("selector", ["a:hover", "main > a", "a[href", "."])
+def test_unsupported_selectors_are_refused(selector):
+    with pytest.raises(AppError, match="Can't read that selector"):
+        dom.select(dom.parse(HTML), selector)
+
+
+def test_deep_nesting_is_fine():
+    root = dom.parse("<p>x" * 3000)
+    assert len(dom.select(root, "p p")) == 2999 and len(root.text()) == 3000

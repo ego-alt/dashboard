@@ -85,7 +85,7 @@ Two caveats:
   through a tunnel would make cloud clients work; keep the dashboard and apps
   off it.
 
-## Tools (39)
+## Tools (40)
 
 The day marker is intentionally absent: it is never read, shown or set.
 
@@ -99,7 +99,7 @@ The day marker is intentionally absent: it is never read, shown or set.
 | Books | `library_search_books` · `library_list_books` · `library_get_book` · `library_update_books` · `library_add_books` · `library_list_tags` |
 | Comics | `library_list_comics` · `library_get_series` · `library_update_comics` |
 | Situation | `situation_news` · `situation_dispatch` · `situation_country` |
-| The web | `web_search` · `web_read_page` · `web_fetch_file` |
+| The web | `web_search` · `web_read_page` · `web_open` · `web_fetch_file` |
 | The stack | `homehub_now` · `homehub_status` |
 
 Each tool has one job, and the names follow one grammar: `list_` a collection,
@@ -132,11 +132,12 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
 - **Situation:** read-only: the news as it stands, a day's Dispatch, and one
   country's card with its stories.
 - **The web:** `web_search` asks the stack's SearXNG; `web_read_page` gives a public
-  page's text, in parts. `web_fetch_file` downloads a file from its link or from the page
+  page's text, in parts. `web_open` lists a page's links and controls, or those a
+  selector picks. `web_fetch_file` downloads a file from its link or from the page
   that offers it, into the library (EPUB) or Downloads (local mode). For links that
-  scripts add, it opens the page in a headless Chromium if there's one at
+  scripts add, both open the page in a headless Chromium if there's one at
   `HOMEHUB_BROWSER` (default `~/.local/share/homehub/chrome-headless-shell/chrome-headless-shell`).
-  If no link is a file, it also looks for file addresses in the page's script data.
+  If no link is a file, `web_fetch_file` also looks for file addresses in the page's script data.
   Private addresses are refused, in the browser too.
 - **The stack:** `homehub_status` (admins) says whether each app is up and
   deployed, the last backup and the Pi's load, from the dashboard's read-only

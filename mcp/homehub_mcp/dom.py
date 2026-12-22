@@ -1,15 +1,23 @@
-"""A small HTML tree and a CSS-subset matcher, so a page can be inspected and targeted
-without a heavy dependency: build a tree from markup, pick elements by tag, .class, #id,
-[attr] or an [attr op=value] match (= ^= $= *=; comma-separated groups, space-separated
-descendant chains), and read their text back out."""
+"""A small HTML tree and a CSS-subset matcher, so a page can be inspected without a heavy
+dependency. Selectors are tags, .class, #id, [attr] and [attr op value] (= ~= ^= $= *=),
+in comma-separated groups of space-separated descendant chains."""
 
 from __future__ import annotations
 
 import re
+from collections.abc import Iterator
 from html.parser import HTMLParser
 
+from .backend import AppError
+
 VOID = {"br", "hr", "img", "input", "meta", "link", "source", "wbr", "col", "area", "base", "embed", "track"}
-HIDDEN = {"script", "style", "noscript", "template", "head", "title", "meta", "link"}
+HIDDEN = {"script", "style", "noscript", "template", "head", "title"}
+TOKEN = re.compile(r"""
+    (?P<comma>\s*,\s*) | (?P<space>\s+) | (?P<tag>\*|[\w-]+) | \.(?P<cls>[\w-]+) | \#(?P<id>[\w-]+)
+    | \[\s*(?P<attr>[\w:.-]+)\s*(?:(?P<op>[~^$*]?=)\s*(?:"(?P<double>[^"]*)"|'(?P<single>[^']*)'|(?P<bare>[^\]\s"']+))\s*)?\]
+""", re.VERBOSE)
+
+Test = tuple[str, str, str]
 
 
 class El:
@@ -17,41 +25,42 @@ class El:
 
     __slots__ = ("tag", "attrs", "children", "parent")
 
-    def __init__(self, tag: str, attrs: dict | None = None, parent: El | None = None) -> None:
-        self.tag, self.attrs, self.children, self.parent = tag, attrs or {}, [], parent
+    def __init__(self, tag: str, attrs: dict[str, str], parent: El | None = None) -> None:
+        self.tag, self.attrs, self.parent = tag, attrs, parent
+        self.children: list[El | str] = []
+
+    def walk(self, skip: frozenset[str] | set[str] = frozenset()) -> Iterator[El | str]:
+        """Everything inside, in page order, leaving out the tags in `skip`."""
+        todo = self.children[::-1]
+        while todo:
+            node = todo.pop()
+            if isinstance(node, El):
+                if node.tag in skip:
+                    continue
+                todo.extend(reversed(node.children))
+            yield node
 
     def text(self) -> str:
-        """The element's visible text, with scripts, styles and headings' chrome left out."""
-        out: list[str] = []
-        for child in self.children:
-            if isinstance(child, str):
-                if self.tag not in HIDDEN:
-                    out.append(child)
-            elif child.tag not in HIDDEN:
-                out.append(child.text())
-        return re.sub(r"\s+", " ", "".join(out)).strip()
+        """The visible text inside."""
+        return " ".join("".join(node for node in self.walk(HIDDEN) if isinstance(node, str)).split())
 
     def attr(self, name: str) -> str:
         return self.attrs.get(name, "")
-
-    def classes(self) -> set[str]:
-        return set(self.attr("class").split())
 
 
 class _Build(HTMLParser):
     def __init__(self) -> None:
         super().__init__(convert_charrefs=True)
-        self.root = El("#document")
-        self.stack: list[El] = [self.root]
+        self.root = El("#document", {})
+        self.stack = [self.root]
 
     def handle_starttag(self, tag, attrs):
-        el = El(tag, {k: (v if v is not None else "") for k, v in attrs}, self.stack[-1])
-        self.stack[-1].children.append(el)
+        self.handle_startendtag(tag, attrs)
         if tag not in VOID:
-            self.stack.append(el)
+            self.stack.append(self.stack[-1].children[-1])
 
     def handle_startendtag(self, tag, attrs):
-        self.stack[-1].children.append(El(tag, {k: (v if v is not None else "") for k, v in attrs}, self.stack[-1]))
+        self.stack[-1].children.append(El(tag, {k: v or "" for k, v in attrs}, self.stack[-1]))
 
     def handle_endtag(self, tag):
         for i in range(len(self.stack) - 1, 0, -1):
@@ -60,8 +69,7 @@ class _Build(HTMLParser):
                 return
 
     def handle_data(self, data):
-        if data:
-            self.stack[-1].children.append(data)
+        self.stack[-1].children.append(data)
 
 
 def parse(html: str) -> El:
@@ -72,89 +80,67 @@ def parse(html: str) -> El:
     return builder.root
 
 
-class _Selector:
-    """A compound selector: a tag, .class, #id, [attr] or [attr op=value], in any order."""
+def _parse_selector(selector: str) -> list[list[list[Test]]]:
+    """Groups of descendant chains of steps, each step a list of (operator, name, value) tests."""
+    selector = selector.strip()
+    groups: list[list[list[Test]]] = [[[]]]
+    at = 0
+    while at < len(selector):
+        m = TOKEN.match(selector, at)
+        if not m:
+            raise AppError(f"Can't read that selector from {selector[at:at + 20]!r}. "
+                           "Use tags, .class, #id and [attr=value], with spaces or commas between them.")
+        at = m.end()
+        step = groups[-1][-1]
+        if m["comma"]:
+            groups.append([[]])
+        elif m["space"]:
+            groups[-1].append([])
+        elif m["tag"]:
+            step.append(("tag", "", m["tag"].lower()))
+        elif m["cls"]:
+            step.append(("~=", "class", m["cls"]))
+        elif m["id"]:
+            step.append(("=", "id", m["id"]))
+        else:
+            step.append((m["op"] or "has", m["attr"].lower(), m["double"] or m["single"] or m["bare"] or ""))
+    return [chain for chain in groups if all(chain)]
 
-    def __init__(self, text: str) -> None:
-        self.tag = ""
-        self.classes: list[str] = []
-        self.ids: list[str] = []
-        self.attrs: list[tuple[str, str, str | None]] = []
-        i = 0
-        while i < len(text):
-            c = text[i]
-            if c in ".#":
-                j = i + 1
-                while j < len(text) and text[j] not in ".#[:":
-                    j += 1
-                (self.classes if c == "." else self.ids).append(text[i + 1:j])
-                i = j
-            elif c == "[":
-                j = text.index("]", i)
-                m = re.match(r"([\w:.-]+)\s*([~^$*]?=)\s*(.*)", text[i + 1:j])
-                if m:
-                    self.attrs.append((m[1], m[2], m[3].strip().strip("\"'")))
-                else:
-                    self.attrs.append((text[i + 1:j].strip(), "", None))
-                i = j + 1
-            else:
-                j = i
-                while j < len(text) and text[j] not in ".#[:":
-                    j += 1
-                self.tag += text[i:j].lower()
-                i = j
 
-    def matches(self, el: El) -> bool:
-        if self.tag and el.tag != self.tag:
-            return False
-        classes = el.classes()
-        if any(c not in classes for c in self.classes):
-            return False
-        if any(v not in el.attr("id").split() for v in self.ids):
-            return False
-        for name, op, val in self.attrs:
-            if name not in el.attrs:
-                return False
-            if not op:
-                continue
-            have = el.attr(name)
-            if ((op == "=" and have != val)
-                    or (op == "^=" and not have.startswith(val))
-                    or (op == "$=" and not have.endswith(val))
-                    or (op == "*=" and val not in have)):
-                return False
-        return True
+def _passes(el: El, test: Test) -> bool:
+    op, name, value = test
+    if op == "tag":
+        return value in ("*", el.tag)
+    if name not in el.attrs:
+        return False
+    have = el.attrs[name]
+    match op:
+        case "=":
+            return have == value
+        case "~=":
+            return value in have.split()
+        case "^=":
+            return have.startswith(value)
+        case "$=":
+            return have.endswith(value)
+        case "*=":
+            return value in have
+    return True
+
+
+def _matches(el: El, chain: list[list[Test]]) -> bool:
+    *above, last = chain
+    if not all(_passes(el, test) for test in last):
+        return False
+    parent = el.parent
+    while above and parent is not None:
+        if all(_passes(parent, test) for test in above[-1]):
+            above.pop()
+        parent = parent.parent
+    return not above
 
 
 def select(root: El, selector: str) -> list[El]:
-    """Every element under root matching a selector list: comma-separated groups of
-    space-separated compounds (a descendant chain)."""
-    found: list[El] = []
-    seen: set[int] = set()
-    for group in selector.split(","):
-        steps = [_Selector(s) for s in group.split()]
-        if not steps or not steps[-1].tag and not steps[-1].classes and not steps[-1].ids and not steps[-1].attrs:
-            continue
-        for el in _walk(root):
-            if id(el) not in seen and _matches(el, steps):
-                seen.add(id(el))
-                found.append(el)
-    return found
-
-
-def _matches(el: El, steps: list[_Selector]) -> bool:
-    if not steps[-1].matches(el):
-        return False
-    ancestor = el.parent
-    while len(steps) > 1 and ancestor is not None:
-        if _matches(ancestor, steps[:-1]):
-            return True
-        ancestor = ancestor.parent
-    return len(steps) == 1
-
-
-def _walk(el: El):
-    yield el
-    for child in el.children:
-        if isinstance(child, El):
-            yield from _walk(child)
+    """Every element under root that matches the selector, in page order."""
+    groups = _parse_selector(selector)
+    return [el for el in root.walk() if isinstance(el, El) and any(_matches(el, chain) for chain in groups)]
