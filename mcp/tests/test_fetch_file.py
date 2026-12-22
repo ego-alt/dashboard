@@ -86,6 +86,7 @@ async def test_links_that_only_say_they_are_files_are_a_last_resort():
     assert [x.url for x in files.links(html, "https://a.test/", "pdf")[0]] == ["https://a.test/pdf/1"]
     assert [x.url for x in files.links(html, "https://a.test/")[0]] == ["https://a.test/get/2"]
     assert [x.url for x in files.links(html + '<a href="b.pdf">B</a>', "https://a.test/", "pdf")[0]] == ["https://a.test/b.pdf"]
+    assert [x.url for x in files.links('<a href="/x?as=pdf">X</a><a href="/about">About</a>', "https://pdf.test/", "pdf")[0]] == ["https://pdf.test/x?as=pdf"]
 
 
 async def test_file_addresses_in_script_data_are_found():

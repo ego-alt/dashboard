@@ -125,7 +125,7 @@ def links(html: str, base: str, want: str = "") -> tuple[list[Link], str]:
         url = parser._full(a["href"])
         kind = kind_of_type(a["type"]) or kind_of_name(a["download"] or "") or kind_of_name(url)
         said = " ".join((a["said"].strip() or a["text"]).split())[:100]
-        if url and not kind and (word.search(said) or word.search(url)):
+        if url and not kind and (word.search(said) or word.search(urlsplit(url)._replace(netloc="").geturl())):
             maybe.setdefault(url, Link(url, "", said))
         if not url or (want and kind != want) or (not kind and a["download"] is None):
             continue
