@@ -205,6 +205,34 @@ services:
       start_period: 20s
 
 
+  # Web search (searxng/settings.yml), for the MCP server's tools. nginx resolves it
+  # per request, so the rest of the stack doesn't need it.
+  searxng:
+    image: searxng/searxng:2026.12.22-3d7dbb6a3
+    container_name: searxng
+    restart: unless-stopped
+    mem_limit: 400m
+    volumes:
+      - ./searxng/settings.yml:/etc/searxng/settings.yml:ro
+    tmpfs:
+      - /var/cache/searxng
+    expose:
+      - "8080"
+    labels:
+      # The settings' checksum: a new one makes compose restart it with them.
+      settings: "711ddddb3913"
+    # A new key each start; it only signs browser sessions, which nobody has here.
+    entrypoint:
+      - sh
+      - -c
+      - export SEARXNG_SECRET="$$(head -c 24 /dev/urandom | base64)" && exec /usr/local/searxng/entrypoint.sh
+    healthcheck:
+      test: ["CMD", "/usr/local/searxng/.venv/bin/python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8080/healthz')"]
+      interval: 60s
+      timeout: 10s
+      retries: 3
+      start_period: 60s
+
   # MCP server: lets AI assistants (any MCP client) use calendar, music and
   # library as the signed-in user. See mcp/README.md.
   # Not in nginx's depends_on: nginx resolves it per request, so a broken

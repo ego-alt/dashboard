@@ -1,0 +1,42 @@
+# SearXNG, reached only as /searxng/search (nginx/conf.d/home.conf), signed in.
+# After a change here, update the `settings` label in docker-compose.yml (a test
+# says to what), or the running container keeps the old settings.
+use_default_settings:
+  engines:
+    keep_only:
+      - baidu
+      - bing
+      - brave
+      - duckduckgo
+      - google
+      - mwmbl
+      - qwant
+      - wikipedia
+      - yahoo
+      - yep
+
+general:
+  instance_name: "Home search"
+  enable_metrics: false
+
+search:
+  autocomplete: ""
+  formats: [html, json]
+
+server:
+  limiter: false
+
+outgoing:
+  request_timeout: 6.0
+
+engines:
+  - {name: baidu, disabled: false}
+  - {name: bing, disabled: false}
+  - {name: brave, disabled: false}
+  - {name: duckduckgo, disabled: false}
+  - {name: google, disabled: false}
+  - {name: mwmbl, disabled: false}
+  - {name: qwant, disabled: false}
+  - {name: wikipedia, disabled: false}
+  - {name: yahoo, disabled: false}
+  - {name: yep, disabled: false}

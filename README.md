@@ -20,6 +20,7 @@ The front door and control room of the home stack: one sign-in for Library, Cale
 - **One sign-in**: passwords (breach-checked), TOTP 2FA with recovery codes, passkeys, and API tokens for native apps. nginx asks the dashboard who you are before serving any app.
 - **Your account**: change your password, see where you're signed in and sign other devices out, review recent sign-ins.
 - **Users** (admins): add people, set passwords (which signs them out everywhere), change roles with Undo, reset 2FA.
+- **Web search**: [SearXNG](https://docs.searxng.org) for the assistants, at `/searxng/search` once signed in ([`searxng/settings.yml`](searxng/settings.yml)).
 - **AI assistants**: an MCP server in [`mcp/`](mcp/) lets any MCP client use the apps as the signed-in user.
 
 ## Run it
