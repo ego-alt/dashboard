@@ -92,7 +92,7 @@ async def test_list_a_range_gives_days_then_entries(config, backend, fake, entry
     err, text = await run(config, backend, "calendar_list", from_date="2026-10-14", to_date="2026-10-20")
     assert not err
     assert "Thu 15 Oct: low" in text and "Fri 16 Oct: no mood · note: word" in text and "…" in text
-    assert text.index("Moods and notes:") < text.index("Entries:") < text.index("#7 Dinner")
+    assert text.index("Moods and notes:") < text.index("Entries:") < text.index("entry #7 Dinner")
     err, text = await run(config, backend, "calendar_list", from_date="2026-10-20", to_date="2026-10-14")
     assert err and "before" in text
 
@@ -206,12 +206,12 @@ async def test_comics_shelf_and_series(config, backend, fake):
             {"id": 42, "number": "5", "title": None, "has_file": False, "finished": False, "page": 0, "pages": None}]}))
     err, text = await run(config, backend, "library_list_comics")
     assert text == "series #3 Saga (2012) · Image · 12 issue(s) · reading: #4 · 50% · next: Continue Saga #4"
-    err, text = await run(config, backend, "library_list_comics", series_id=3)
+    err, text = await run(config, backend, "library_get_series", series_id=3)
     assert text.splitlines() == ["series #3 Saga (2012) · up next: issue #4", "issue #3 · read",
                                  "issue #4 Chapter Four · at page 15 of 28", "issue #5 · not in the library"]
 
 
-async def test_tapes_update_playlist_does_it_all_in_one_call(config, backend, fake):
+async def test_tapes_update_playlist_does_it_all_and_reports_what_it_couldnt(config, backend, fake):
     @fake.on("POST", "tapes", r"/api/playlists/3/tracks")
     def add(request, m):
         tid = body(request)["track_id"]
@@ -221,21 +221,19 @@ async def test_tapes_update_playlist_does_it_all_in_one_call(config, backend, fa
 
     fake.on("PATCH", "tapes", r"/api/playlists/3")(lambda r, m: httpx.Response(200, json={"key": "3", "name": body(r)["name"]}))
     fake.on("DELETE", "tapes", r"/api/playlists/3/tracks/5")(lambda r, m: httpx.Response(204))
-    fake.on("GET", "tapes", r"/api/playlists/3/tracks")(lambda r, m: httpx.Response(200, json=[{"id": i} for i in (1, 2, 6, 7)]))
+    fake.on("GET", "tapes", r"/api/playlists/3/tracks")(lambda r, m: httpx.Response(200, json=[{"id": i} for i in (1, 2, 5, 6, 7)]))
     fake.on("PUT", "tapes", r"/api/playlists/3/order")(lambda r, m: httpx.Response(204))
     err, text = await run(config, backend, "tapes_update_playlist", playlist_id=3, name="Road trip",
-                          add_track_ids=[1, 2, 9], remove_track_ids=[5], order_track_ids=[7, 1])
+                          add_track_ids=[1, 2, 9], remove_track_ids=[5, 44], order_track_ids=[7, 1, 88])
     assert not err, text
-    assert text.startswith("Playlist 3: renamed it 'Road trip', added 1 song(s) (not added: #9:")
-    assert "took off 1 song(s), reordered it." in text
-    assert body(fake.last("PUT")) == {"track_ids": [7, 1, 2, 6]}, "songs left out keep their place after"
+    assert text.startswith("Playlist #3: renamed it 'Road trip', added 1 song(s), took off 1 song(s), reordered it. Problems: not added #9:")
+    assert "#44 wasn't on it" in text and "#88 isn't on it, so not ordered" in text
+    assert body(fake.last("PUT")) == {"track_ids": [7, 1, 2, 5, 6]}, "songs left out keep their place after"
 
 
-async def test_tapes_edit_missing_playlist_is_an_error(config, backend, fake):
-    fake.on("POST", "tapes", r"/api/playlists/3/tracks")(
-        lambda r, m: httpx.Response(404, json={"error": "The requested URL was not found on the server."}))
-    err, text = await run(config, backend, "tapes_update_playlist", playlist_id=3, add_track_ids=[1])
-    assert err and "Not found." in text
+async def test_tapes_update_missing_playlist_changes_nothing(config, backend, fake):
+    err, text = await run(config, backend, "tapes_update_playlist", playlist_id=3, name="X", add_track_ids=[1])
+    assert err and [r.method for r in fake.requests] == ["GET"]
 
 
 async def test_tapes_create_playlist_with_songs(config, backend, fake):
@@ -302,12 +300,23 @@ async def test_list_books_shows_each_books_status(config, backend, fake):
     assert dict(fake.last().url.params) == {"q": "noir", "view": "all"}
 
 
-async def test_search_tracks_by_a_sort_alone(config, backend, fake):
+async def test_search_songs_newest_first_or_by_words(config, backend, fake):
     fake.on("GET", "tapes", r"/api/tracks")(lambda r, m: httpx.Response(200, json=[{"id": 1, "title": "Ocean", "artist": "Fike", "album": "", "duration": 125}]))
-    err, text = await run(config, backend, "tapes_search_tracks", sort="most_played", limit=5)
-    assert text == "track #1 Ocean · Fike · 2:05" and dict(fake.last().url.params) == {"sort": "most", "limit": "5"}
-    err, text = await run(config, backend, "tapes_search_tracks")
-    assert err and "a sort" in text
+    err, text = await run(config, backend, "tapes_search", sort="recently_added", limit=5)
+    assert text == "track #1 Ocean · Fike · 2:05" and dict(fake.last().url.params) == {"sort": "added", "limit": "5"}
+    err, text = await run(config, backend, "tapes_search")
+    assert err and "recently_added" in text
+
+
+async def test_search_artists_and_albums_gives_exact_names(config, backend, fake):
+    fake.on("GET", "tapes", r"/api/artists")(lambda r, m: httpx.Response(200, json=[{"name": "Dominic Fike", "count": 7}, {"name": "Fike", "count": 1}, {"name": "Other", "count": 2}]))
+    fake.on("GET", "tapes", r"/api/albums")(lambda r, m: httpx.Response(200, json=[{"name": "Sunburn", "artist": "Dominic Fike", "count": 12}, {"name": "Blue", "artist": "", "count": 1}]))
+    err, text = await run(config, backend, "tapes_search", query="fike", show="artists")
+    assert text.splitlines() == ["Dominic Fike · 7 songs", "Fike · 1 song"]
+    err, text = await run(config, backend, "tapes_search", query="fike", show="albums")
+    assert text == "Sunburn · Dominic Fike · 12 songs", "album words match its artist too"
+    err, text = await run(config, backend, "tapes_search", show="albums", limit=1)
+    assert text.startswith("Sunburn") and "… 1 more." in text
 
 
 async def test_listening_stats_reads_like_a_year_in_review(config, backend, fake):
@@ -318,7 +327,9 @@ async def test_listening_stats_reads_like_a_year_in_review(config, backend, fake
     err, text = await run(config, backend, "tapes_listening_stats", from_date="2026-01-01", to_date="2026-12-31")
     assert text.splitlines() == ["2026-01-01 to 2026-12-31: 412 plays of 80 songs, about 25 hours.", "Top songs:",
                                  "  40× track #1 Ocean · Fike · Sunburn · 2:05", "Top artists: Fike (120)", "Top albums: Sunburn by Fike (90)"]
-    assert dict(fake.last().url.params) == {"from": "2026-01-01", "to": "2026-12-31", "limit": "15"}
+    assert dict(fake.last().url.params) == {"from": "2026-01-01", "to": "2026-12-31", "limit": "15", "tz": "Europe/London"}
+    err, text = await run(config, backend, "tapes_listening_stats")
+    assert text.startswith("All time: 412 plays") and fake.last().url.params["from"] == "2000-01-01"
 
 
 async def test_now_playing(config, backend, fake):
@@ -331,7 +342,7 @@ async def test_now_playing(config, backend, fake):
                                  "Next: Song 3; Song 4; Song 5; Song 6; Song 7 (+2 more)"]
 
 
-async def test_rename_artist_suggests_close_names_then_reports_the_merge(config, backend, fake):
+async def test_rename_an_artist_suggests_close_names_then_reports_the_merge(config, backend, fake):
     @fake.on("GET", "tapes", r"/api/artists/rename-preview")
     def preview(request, m):
         found = request.url.params["old"] == "Fike"
@@ -339,18 +350,30 @@ async def test_rename_artist_suggests_close_names_then_reports_the_merge(config,
 
     fake.on("GET", "tapes", r"/api/artists")(lambda r, m: httpx.Response(200, json=[{"name": "Fike", "count": 3}, {"name": "Dominic Fike", "count": 7}]))
     fake.on("PATCH", "tapes", r"/api/artists")(lambda r, m: httpx.Response(200, json={"name": "Dominic Fike", "updated": 3, "track_ids": [1, 2, 3], "tag_failures": 0}))
-    err, text = await run(config, backend, "tapes_rename_artist", artist="fike", new_name="Dominic Fike")
+    err, text = await run(config, backend, "tapes_rename", what="artist", name="fike", new_name="Dominic Fike")
     assert err and "Did you mean: Fike, Dominic Fike?" in text and fake.last().method == "GET"
-    err, text = await run(config, backend, "tapes_rename_artist", artist="Fike", new_name="dominic fike")
-    assert text == "Renamed 3 song(s) from 'Fike' to 'Dominic Fike', joining the 7 already under 'Dominic Fike'."
+    err, text = await run(config, backend, "tapes_rename", what="artist", name="Fike", new_name="dominic fike")
+    assert text == "Renamed the artist 'Fike' to 'Dominic Fike' on 3 song(s), joining the 7 already under 'Dominic Fike'."
+
+
+async def test_rename_an_album(config, backend, fake):
+    fake.on("GET", "tapes", r"/api/albums")(lambda r, m: httpx.Response(200, json=[{"name": "Sunburn", "artist": "Fike", "count": 12}]))
+    fake.on("PATCH", "tapes", r"/api/albums")(lambda r, m: httpx.Response(200, json={"album": body(r)["name"], "updated": 12}))
+    err, text = await run(config, backend, "tapes_rename", what="album", name="sunburn", new_name="Sunburn (Deluxe)")
+    assert err and "Did you mean: Sunburn?" in text
+    err, text = await run(config, backend, "tapes_rename", what="album", name="Sunburn", new_name="Sunburn (Deluxe)")
+    assert text == "Renamed the album 'Sunburn' to 'Sunburn (Deluxe)' on 12 song(s)."
+    assert body(fake.last("PATCH")) == {"album": "Sunburn", "name": "Sunburn (Deluxe)"}
 
 
 async def test_list_books_read_in_a_year(config, backend, fake):
     fake.on("GET", "library", r"/load_more/0")(lambda r, m: httpx.Response(200, headers={"X-Total-Count": "1"}, json=[
         {"title": "A", "author": "X", "filename": "a.epub", "finished": True, "progress": None, "last_read": "2026-03-01T12:00:00+00:00"}]))
-    err, text = await run(config, backend, "library_list_books", status="finished", read_from="2026-01-01", read_to="2026-12-31")
+    err, text = await run(config, backend, "library_list_books", status="finished", tag="Noir", from_date="2026-01-01", to_date="2026-12-31")
     assert text.splitlines()[1] == "A · X · filename=a.epub · finished, last read 2026-03-01"
-    assert dict(fake.last().url.params) == {"view": "finished", "read_from": "2026-01-01", "read_to": "2026-12-31"}
+    assert dict(fake.last().url.params) == {"view": "finished", "tag": "Noir", "read_from": "2026-01-01", "read_to": "2026-12-31", "tz": "Europe/London"}
+    err, text = await run(config, backend, "library_list_books", from_date="last year")
+    assert err and "YYYY-MM-DD" in text
 
 
 def _saga(fake):
@@ -369,13 +392,13 @@ def _saga(fake):
 
 async def test_mark_comics_takes_ranges_and_lists(config, backend, fake):
     saved = _saga(fake)
-    err, text = await run(config, backend, "library_mark_comics", series_id=3, issues="1-3")
+    err, text = await run(config, backend, "library_update_comics", series_id=3, issues="1-3")
     assert text == "Marked 4 issue(s) of Saga read: #1, #2, #2.5, #3."
     assert saved[0] == (10, {"page": 23, "finished": True})
     saved.clear()
-    err, text = await run(config, backend, "library_mark_comics", series_id=3, issues="#4, 1", state="unread")
+    err, text = await run(config, backend, "library_update_comics", series_id=3, issues="#4, 1", state="unread")
     assert [s[0] for s in saved] == [10, 14] and saved[0][1] == {"page": 0, "finished": False}
-    err, text = await run(config, backend, "library_mark_comics", series_id=3, issues="5")
+    err, text = await run(config, backend, "library_update_comics", series_id=3, issues="5")
     assert err and "no issue #5 in the library" in text and "1, 2, 2.5, 3, 4" in text
 
 
@@ -406,7 +429,40 @@ async def test_playlists_are_numbers_everywhere(config, backend, fake):
     err, text = await run(config, backend, "tapes_list_playlists")
     assert text.splitlines() == ["The library has 120 songs.", "playlist #12 · Road trip · 1 song"]
     err, text = await run(config, backend, "tapes_get_playlist", playlist_id=12)
-    assert text == "track #5 Ocean · 1:00"
+    assert text == "1 song\n1. track #5 Ocean · 1:00"
+
+
+async def test_long_playlists_come_in_pages(config, backend, fake):
+    fake.on("GET", "tapes", r"/api/playlists/4/tracks")(lambda r, m: httpx.Response(200, json=[
+        {"id": i, "title": f"S{i}", "artist": "", "album": "", "duration": 60} for i in range(1, 171)]))
+    err, text = await run(config, backend, "tapes_get_playlist", playlist_id=4, page=3)
+    assert text.splitlines()[:2] == ["Page 3 of 3 (170 songs)", "161. track #161 S161 · 1:00"] and len(text.splitlines()) == 11
+    err, text = await run(config, backend, "tapes_get_playlist", playlist_id=4, page=4)
+    assert "There's no page 4" in text
+
+
+async def test_loose_podcast_episodes_can_be_seen(config, backend, fake):
+    fake.on("GET", "tapes", r"/api/podcast/episodes/loose")(lambda r, m: httpx.Response(200, json={"episodes": [
+        {"id": 8, "title": "A talk", "played": False, "position": 30, "published_at": None, "duration": 600}]}))
+    err, text = await run(config, backend, "tapes_get_podcast", show_id=0)
+    assert text == "Loose episodes\nepisode #8 A talk · undated · 10:00 · in progress"
+
+
+async def test_get_entry_gives_the_whole_note(config, backend, fake):
+    long = "word " * 200
+    fake.on("GET", "calendar", r"/events/7")(lambda r, m: httpx.Response(200, json={"status": "success", "event": {
+        "id": 7, "name": "Trip", "start_time": "2026-10-16 09:00", "end_time": "2026-10-16 18:00", "notes": long + "\nEnd.", "subevents": []}}))
+    err, text = await run(config, backend, "calendar_get_entry", id=7)
+    assert text.startswith("entry #7 Trip") and "End." in text and "…" not in text
+
+
+async def test_add_books_reports_an_unreadable_file_and_carries_on(config, backend, fake, tmp_path):
+    config = replace(config, downloads_dir=str(tmp_path))
+    (tmp_path / "locked.epub").mkdir()          # a folder named like a book can't be read
+    (tmp_path / "dune.epub").write_bytes(b"PK")
+    _uploads(fake)
+    err, text = await run(config, backend, "library_add_books", files=["*.epub"])
+    assert not err and "locked.epub: couldn't read it" in text and "dune.epub: added Dune" in text
 
 
 async def test_book_status_comes_back_in_the_words_the_tools_take(config, backend, fake):

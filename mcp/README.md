@@ -89,43 +89,44 @@ Two caveats:
 
 The day marker is intentionally absent: it is never read, shown or set.
 
-| Calendar | Tapes | Library | Situation |
-|---|---|---|---|
-| `calendar_list` | `tapes_download` | `library_find_book` | `situation_news` |
-| `calendar_get_entry` | `tapes_search_youtube` | `library_list_books` | `situation_dispatch` |
-| `calendar_search` | `tapes_list_downloads` | `library_get_book` | `situation_country` |
-| `calendar_create_entry` | `tapes_search_tracks` | `library_update_books` | |
-| `calendar_update_entry` | `tapes_listening_stats` | `library_list_tags` | |
-| `calendar_update_day` | `tapes_now_playing` | `library_add_books` | |
-| `calendar_stats` | `tapes_list_playlists` | `library_list_comics` | |
-| | `tapes_get_playlist` | `library_mark_comics` | |
-| | `tapes_create_playlist` | | |
-| | `tapes_update_playlist` | | |
-| | `tapes_update_tracks` | | |
-| | `tapes_rename_artist` | | |
-| | `tapes_update_album` | | |
-| | `tapes_list_podcasts` | | |
-| | `tapes_add_podcast` | | |
-| | `tapes_list_episodes` | | |
+| Area | Tools |
+|---|---|
+| Calendar | `calendar_list` · `calendar_search` · `calendar_get_entry` · `calendar_create_entry` · `calendar_update_entry` · `calendar_update_day` · `calendar_stats` |
+| Songs | `tapes_search` · `tapes_update_tracks` · `tapes_rename` · `tapes_listening_stats` · `tapes_now_playing` |
+| Playlists | `tapes_list_playlists` · `tapes_get_playlist` · `tapes_create_playlist` · `tapes_update_playlist` |
+| Getting music | `tapes_download` · `tapes_list_downloads` · `tapes_search_youtube` |
+| Podcasts | `tapes_list_podcasts` · `tapes_get_podcast` · `tapes_add_podcast` |
+| Books | `library_search_books` · `library_list_books` · `library_get_book` · `library_update_books` · `library_add_books` · `library_list_tags` |
+| Comics | `library_list_comics` · `library_get_series` · `library_update_comics` |
+| Situation | `situation_news` · `situation_dispatch` · `situation_country` |
+| The stack | `homehub_now` · `homehub_status` |
 
-- **Calendar:** `calendar_list` reads one day or a range: each day's mood and note,
-  and the entries. `calendar_update_day` sets a day's mood and/or adds to or
-  replaces its note.
-- **Tapes:** `tapes_download` can put what it rips on one of your playlists.
-  `tapes_search_tracks` also lists by most played, recently played or recently
-  added; `tapes_listening_stats` gives a period's plays and top songs, artists and
-  albums (a year in review); `tapes_now_playing` says what the player holds.
-  `tapes_update_playlist` renames, adds, removes and reorders in one call.
-  `tapes_update_tracks` fixes artist or album on many songs at once,
-  `tapes_rename_artist` renames an artist everywhere, and `tapes_update_album`
-  renames an album or gives it one artist.
-- **Library:** `library_list_books` shows when you last read each book and filters
-  by it ("what did I read in 2026"). `library_update_books` tags, untags or sets
-  the status of many books at once. `library_add_books` adds EPUBs: in local mode
-  a path, a pattern like `*.epub`, or a bare name looked up in Downloads; in either
-  mode a public `https://` link (private addresses are refused).
-  `library_list_comics` shows your series and their issues with how far you've
-  read, and `library_mark_comics` marks runs of issues read or unread ('1-12').
+Each tool has one job, and the names follow one grammar: `list_` a collection,
+`get_` one thing in full, `search_` by words, `create_`/`add_` something new,
+`update_` what exists. Date ranges are always `from_date`/`to_date`, days at
+home. Ids in results always say what they are (`entry #7`, `track #12`,
+`series #3`).
+
+- **Calendar:** `calendar_list` reads a day or a range: each day's mood and note,
+  and the entries. `calendar_update_day` sets a day's mood and adds to or
+  replaces its note. Moments are handled by the entry tools (`kind`, `parent_id`).
+- **Songs:** `tapes_search` finds songs (with track ids), or artists and albums
+  (with the exact names `tapes_rename` needs). `tapes_update_tracks` changes the
+  songs you list; `tapes_rename` renames an artist or album everywhere. Anything
+  about plays (most played, this year, a year in review) is
+  `tapes_listening_stats`.
+- **Playlists:** `tapes_update_playlist` renames, adds, removes and reorders in
+  one call, and reports anything it couldn't do instead of stopping halfway.
+- **Getting music:** `tapes_download` can put what it rips on one of your
+  playlists.
+- **Podcasts:** `tapes_get_podcast` with `show_id` 0 lists loose episodes.
+- **Books:** `library_search_books` finds particular books by title or author;
+  `library_list_books` browses by status, an exact tag, words, and when you last
+  read them ("what did I read in 2026"). `library_update_books` tags, untags or
+  sets the status of many books at once. `library_add_books` adds EPUBs: in local
+  mode a path, a pattern like `*.epub`, or a bare name looked up in Downloads; in
+  either mode a public `https://` link (private addresses are refused).
+- **Comics:** `library_update_comics` marks runs of issues read or unread ('1-12').
 - **Situation:** read-only: the news as it stands, a day's Dispatch, and one
   country's card with its stories.
 - **The stack:** `homehub_status` (admins) says whether each app is up and

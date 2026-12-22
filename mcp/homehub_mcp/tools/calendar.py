@@ -54,7 +54,9 @@ def _span(start: datetime, end: datetime | None) -> str:
     return f"{day} {start:%H:%M} – {end:%a %-d %b %Y} {end:%H:%M}"
 
 
-def _entry_line(e: dict, prefix: str = "#") -> str:
+def _entry_line(e: dict, prefix: str = "entry #", full: bool = False) -> str:
+    """One entry or moment. Notes are cut at 400 characters in lists; `full`
+    (reading one entry) gives all of them."""
     parts = [f"{prefix}{e['id']} {e['name']}", _span(_dt(e["start_time"]), _dt(e["end_time"]))]
     if e.get("with_who"):
         parts.append(f"with {e['with_who']}")
@@ -62,15 +64,18 @@ def _entry_line(e: dict, prefix: str = "#") -> str:
         parts.append(f"at {e['where']}")
     line = " · ".join(parts)
     if e.get("notes"):
-        notes = " ".join(e["notes"].split())
-        line += f"\n    notes: {notes[:400]}{'…' if len(notes) > 400 else ''}"
+        if full:
+            line += "\n    notes: " + e["notes"].strip().replace("\n", "\n    ")
+        else:
+            notes = " ".join(e["notes"].split())
+            line += f"\n    notes: {notes[:400]}{'…' if len(notes) > 400 else ''}"
     return line
 
 
-def _entry_block(e: dict) -> str:
-    lines = [_entry_line(e)]
+def _entry_block(e: dict, full: bool = False) -> str:
+    lines = [_entry_line(e, full=full)]
     for s in e.get("subevents") or []:
-        lines.append("  - " + _entry_line(s, prefix="moment #").replace("\n", "\n  "))
+        lines.append("  - " + _entry_line(s, prefix="moment #", full=full).replace("\n", "\n  "))
     return "\n".join(lines)
 
 
@@ -169,13 +174,13 @@ def register(server: MCPServer, deps: Deps) -> None:
     @server.tool(
         name="calendar_get_entry",
         annotations=READ,
-        description="One diary entry (with its moments) or one moment, by id.",
+        description="One diary entry (with its moments) or one moment, by id, with its notes in full.",
     )
     async def calendar_get_entry(id: int, kind: KindArg = "entry") -> str:
         e = await fetch(id, kind)
         if kind == "moment":
-            return _entry_line(e, prefix="moment #") + f"\n  inside entry #{e['event_id']}"
-        return _entry_block(e)
+            return _entry_line(e, prefix="moment #", full=True) + f"\n  inside entry #{e['event_id']}"
+        return _entry_block(e, full=True)
 
     @server.tool(
         name="calendar_search",

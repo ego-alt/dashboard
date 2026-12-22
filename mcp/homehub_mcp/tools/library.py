@@ -19,7 +19,7 @@ from pydantic import Field
 from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
-from ..common import FETCH, IDEMPOTENT, READ, Deps, current_user
+from ..common import FETCH, IDEMPOTENT, READ, Deps, current_user, parse_date
 
 PAGE = 30  # books per library_list_books page (the app's own batch is 30 too)
 STATUS = {"unread": "Unread", "reading": "In Progress", "finished": "Finished"}
@@ -29,7 +29,7 @@ MAX_BOOK_BYTES = 200 * 1024 * 1024
 BATCH = 200
 
 FilenameArg = Annotated[
-    str, Field(description="The book's filename, as returned by library_find_book/list_books.")
+    str, Field(description="The book's filename, as library_search_books or library_list_books give it.")
 ]
 
 
@@ -159,15 +159,22 @@ def register(server: MCPServer, deps: Deps) -> None:
         book = res["book"]
         return f"{name}: added {book['title']} by {book['author']} (filename={book['filename']})."
 
+    where = (
+        "a path, a pattern like '*.epub', or a bare file name, looked up in the user's Downloads folder; "
+        "or a public https:// link to an EPUB" if deps.local_files else "a public https:// link to an EPUB"
+    )
+
     @server.tool(
-        name="library_find_book",
+        name="library_search_books",
         annotations=READ,
         description=(
-            "Does the user own a book? Fuzzy-matches title and/or author (tolerates "
-            "subtitles, editions and name order) and returns the closest books, best first."
+            "Find particular books by title and/or author, e.g. to check whether the user owns one. "
+            "Matches loosely (subtitles, editions, name order) and returns the closest books, best "
+            "first, with their filenames. To browse by status, tag or reading dates, use "
+            "library_list_books."
         ),
     )
-    async def library_find_book(title: str = "", author: str = "") -> str:
+    async def library_search_books(title: str = "", author: str = "") -> str:
         res = await call("GET", "/books", params={"title": title or None, "author": author or None})
         if not res["matches"]:
             return "No book in the library matches."
@@ -180,26 +187,30 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="library_list_books",
         annotations=READ,
         description=(
-            f"Browse the library {PAGE} books at a time, with each book's reading status and when "
-            "the user last read it. Newest first, except 'reading' and 'finished', which go by last "
-            "read. Filter by status, by a search (every word must appear in the title, author or "
-            "one of the user's tags, so 'noir' finds books tagged Noir), and by when they last read "
-            "it: 'what did I read in 2026' is status 'finished' with read_from 2026-01-01 and "
-            "read_to 2026-12-31. To check whether the user owns one particular book, "
-            "library_find_book matches titles more loosely."
+            f"Browse the library {PAGE} books a page, with each book's reading status and when the "
+            "user last read it. Newest first, except 'reading' and 'finished', which go by last read. "
+            "Filter by status, by one of the user's tags (exact, from library_list_tags), by words "
+            "that must all appear in the title, author or a tag, and by when they last read it "
+            "(days at home): 'what did I read in 2026' is status 'finished', from_date 2026-01-01, "
+            "to_date 2026-12-31. To find a particular book by title, use library_search_books."
         ),
     )
     async def library_list_books(
-        query: Annotated[str, Field(description="Title, author or tag words, or ''.")] = "",
         status: Literal["all", "unread", "reading", "finished"] = "all",
-        read_from: Annotated[str, Field(description="YYYY-MM-DD, or ''.")] = "",
-        read_to: Annotated[str, Field(description="YYYY-MM-DD, inclusive, or ''.")] = "",
+        tag: Annotated[str, Field(description="One tag, exactly, or ''.")] = "",
+        query: Annotated[str, Field(description="Title, author or tag words, or ''.")] = "",
+        from_date: Annotated[str, Field(description="Last read on or after, YYYY-MM-DD, or ''.")] = "",
+        to_date: Annotated[str, Field(description="Last read on or before, YYYY-MM-DD, or ''.")] = "",
         page: Annotated[int, Field(ge=1)] = 1,
     ) -> str:
+        for value, field in ((from_date, "from_date"), (to_date, "to_date")):
+            if value:
+                parse_date(value, field)
         offset = (page - 1) * PAGE
         books, headers = await deps.backend.request(
             "library", "GET", f"/load_more/{offset}", user=current_user(),
-            params={"q": query or None, "view": status, "read_from": read_from or None, "read_to": read_to or None},
+            params={"q": query or None, "view": status, "tag": tag or None, "read_from": from_date or None,
+                    "read_to": to_date or None, "tz": deps.config.timezone if (from_date or to_date) else None},
             with_headers=True,
         )
         total = int(headers.get("X-Total-Count", len(books)))
@@ -240,7 +251,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         ),
     )
     async def library_update_books(
-        filenames: Annotated[list[str], Field(min_length=1, max_length=BATCH, description="Filenames from library_find_book/list_books.")],
+        filenames: Annotated[list[str], Field(min_length=1, max_length=BATCH, description="Filenames from library_search_books/list_books.")],
         status: Literal["", "unread", "reading", "finished"] = "",
         add_tags: list[str] = [],
         remove_tags: list[str] = [],
@@ -288,17 +299,6 @@ def register(server: MCPServer, deps: Deps) -> None:
             note = " (Title/author unchanged: only admins can edit them.)"
         return f"Saved {new['title']} by {new['author']}: status {STATUS_NAME.get(new['status'], new['status'])}, tags {', '.join(new['tags']) or 'none'}.{note}"
 
-    @server.tool(name="library_list_tags", annotations=READ,
-                 description="All tags the user has put on books.")
-    async def library_list_tags() -> str:
-        tags = await call("GET", "/tags")
-        return ", ".join(tags) or "No tags yet."
-
-    where = (
-        "a path, a pattern like '*.epub', or a bare file name, looked up in the user's Downloads folder; "
-        "or a public https:// link to an EPUB" if deps.local_files else "a public https:// link to an EPUB"
-    )
-
     @server.tool(
         name="library_add_books",
         annotations=FETCH,
@@ -328,32 +328,44 @@ def register(server: MCPServer, deps: Deps) -> None:
                 if not deps.local_files:
                     raise AppError("Only links can be added from here: this server can't see the user's files.")
                 for path in local_paths(source):
-                    data = await asyncio.to_thread(pathlib.Path(path).read_bytes)
+                    try:
+                        data = await asyncio.to_thread(pathlib.Path(path).read_bytes)
+                    except OSError as e:
+                        lines.append(f"{os.path.basename(path)}: couldn't read it ({e.strerror or e}).")
+                        continue
                     lines.append(await add_one(os.path.basename(path), data, title, author, tags, even_if_owned))
             except AppError as e:
                 lines.append(f"{source}: {e}")
         return "\n".join(lines)
 
+    @server.tool(name="library_list_tags", annotations=READ,
+                 description="All tags the user has put on books.")
+    async def library_list_tags() -> str:
+        tags = await call("GET", "/tags")
+        return ", ".join(tags) or "No tags yet."
+
+
     @server.tool(
         name="library_list_comics",
         annotations=READ,
-        description=(
-            "The user's comics. With no series_id: every series with how far they've read and "
-            "what's next. With a series_id: its issues in reading order, with read progress."
-        ),
+        description="The user's comic series with their ids, how far they've read each, and what's next.",
     )
-    async def library_list_comics(
-        series_id: Annotated[int, Field(ge=0, description="A series id, or 0 for every series.")] = 0,
-    ) -> str:
-        if not series_id:
-            shelf = await call("GET", "/comics/api/shelf")
-            if not shelf:
-                return "No comics yet."
-            return "\n".join(
-                f"series #{s['id']} {s['name']}" + (f" · {s['publisher']}" if s.get("publisher") else "")
-                + f" · {s['issues']} issue(s) · {s['state']}: {s['line']} · next: {s['next']}"
-                for s in shelf
-            )
+    async def library_list_comics() -> str:
+        shelf = await call("GET", "/comics/api/shelf")
+        if not shelf:
+            return "No comics yet."
+        return "\n".join(
+            f"series #{s['id']} {s['name']}" + (f" · {s['publisher']}" if s.get("publisher") else "")
+            + f" · {s['issues']} issue(s) · {s['state']}: {s['line']} · next: {s['next']}"
+            for s in shelf
+        )
+
+    @server.tool(
+        name="library_get_series",
+        annotations=READ,
+        description="One comic series' issues in reading order, with which the user has read and where they are.",
+    )
+    async def library_get_series(series_id: Annotated[int, Field(ge=1)]) -> str:
         data = await call("GET", f"/comics/api/series/{series_id}/issues")
         head = f"series #{data['series']['id']} {data['series']['name']}"
         up_next = next((i for i in data["issues"] if i["id"] == data["up_next"] and not i["finished"]), None)
@@ -362,14 +374,14 @@ def register(server: MCPServer, deps: Deps) -> None:
         return head + "\n" + ("\n".join(_issue(i) for i in data["issues"]) or "No issues yet.")
 
     @server.tool(
-        name="library_mark_comics",
+        name="library_update_comics",
         annotations=IDEMPOTENT,
         description=(
-            "Mark comic issues read or unread for the user. `issues` names issue numbers in a "
-            "series (from library_list_comics): '1-12' for a run, '3, 5, 7' for some, or 'all'."
+            "Mark comic issues read or unread for the user. `issues` names issue numbers in one "
+            "series (from library_get_series): '1-12' for a run, '3, 5, 7' for some, or 'all'."
         ),
     )
-    async def library_mark_comics(
+    async def library_update_comics(
         series_id: Annotated[int, Field(ge=1)],
         issues: Annotated[str, Field(min_length=1, description="'1-12', '3, 5, 7' or 'all'.")],
         state: Literal["read", "unread"] = "read",

@@ -132,7 +132,7 @@ def test_tools_run_as_the_consenting_user(client, fake):
     _, tok = authorize(client)
     assert rpc(client, tok["access_token"], "tools/list").json()["result"]["tools"]
     r = rpc(client, tok["access_token"], "tools/call",
-            {"name": "tapes_search_tracks", "arguments": {"query": "moon"}}).json()["result"]
+            {"name": "tapes_search", "arguments": {"query": "moon"}}).json()["result"]
     assert "Pink Moon" in r["content"][0]["text"]
     sent = fake.last()
     assert sent.headers["x-forwarded-user"] == "grey"
@@ -141,7 +141,7 @@ def test_tools_run_as_the_consenting_user(client, fake):
 
 
 def test_dashboard_api_token_works_as_bearer(client, fake):
-    r = rpc(client, "pat-sam", "tools/call", {"name": "tapes_search_tracks", "arguments": {"query": "x"}})
+    r = rpc(client, "pat-sam", "tools/call", {"name": "tapes_search", "arguments": {"query": "x"}})
     assert r.status_code == 200
     assert fake.last().headers["x-forwarded-user"] == "sam"
     assert rpc(client, "not-a-token", "tools/list").status_code == 401
@@ -188,11 +188,11 @@ def test_codes_are_single_use(client):
 
 
 def test_tool_calls_are_audited(client, store):
-    rpc(client, "pat-sam", "tools/call", {"name": "tapes_search_tracks", "arguments": {"query": "moon"}})
+    rpc(client, "pat-sam", "tools/call", {"name": "tapes_search", "arguments": {"query": "moon"}})
     rpc(client, "pat-sam", "tools/call", {"name": "calendar_list", "arguments": {"from_date": "nope"}})
     rows = store.recent_audit("sam")
     assert [(r["tool"], r["ok"], r["client"]) for r in rows] == [
-        ("calendar_list", 0, "API token"), ("tapes_search_tracks", 1, "API token"),
+        ("calendar_list", 0, "API token"), ("tapes_search", 1, "API token"),
     ]
     assert "YYYY-MM-DD" in rows[0]["error"]
 
