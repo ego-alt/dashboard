@@ -1,16 +1,22 @@
-"""Find the files a web page links to, by web standards alone: a link's `download`
-attribute, its declared type, its file extension, or where the page refreshes to.
+"""Files on the web: find the ones a page links to, tell what a download is, and save it.
+
+Links are found by web standards alone: a link's `download` attribute, its declared
+type, its file extension, or where the page refreshes to.
 Failing those, links that say they are one ("View PDF", /pdf/123) and file addresses
 in the data the page's scripts carry."""
 
 from __future__ import annotations
 
 import os
+import pathlib
 import re
 from dataclasses import dataclass
 from email.message import Message
-from html.parser import HTMLParser
 from urllib.parse import unquote, urljoin, urlsplit
+
+from . import dom
+from .backend import AppError
+from .constants import FILE_NAME_CHARS, LINK_TEXT_CHARS
 
 TYPES = {
     "epub": "application/epub+zip", "pdf": "application/pdf", "mobi": "application/x-mobipocket-ebook",
@@ -57,44 +63,13 @@ def kind_of_type(content_type: str) -> str:
     return BY_TYPE.get(content_type.split(";")[0].strip().lower(), "")
 
 
-class _Links(HTMLParser):
-    def __init__(self, base: str) -> None:
-        super().__init__(convert_charrefs=True)
-        self.base, self.found, self.refresh = base, [], ""
-        self._open: dict | None = None
-        self._script = False
-        self.scripts: list[str] = []
-
-    def handle_starttag(self, tag, attrs):
-        a = {k: v or "" for k, v in attrs}
-        self._script = tag == "script"
-        if tag == "base" and a.get("href"):
-            self.base = urljoin(self.base, a["href"])
-        elif tag == "meta" and a.get("http-equiv", "").lower() == "refresh":
-            to = re.search(r"url\s*=\s*['\"]?([^'\"]+)", a.get("content", ""), re.IGNORECASE)
-            self.refresh = self._full(to[1]) if to else self.refresh
-        elif tag == "a" and a.get("href"):
-            self._open = {"href": a["href"], "type": a.get("type", ""), "download": a.get("download"), "text": a.get("title", ""), "said": ""}
-            self.found.append(self._open)
-
-    def handle_endtag(self, tag):
-        if tag == "a":
-            self._open = None
-        elif tag == "script":
-            self._script = False
-
-    def handle_data(self, data):
-        if self._script:
-            self.scripts.append(data)
-        elif self._open is not None:
-            self._open["said"] += data
-
-    def _full(self, href: str) -> str:
-        try:
-            url = urljoin(self.base, href.strip()).split("#")[0]
-        except ValueError:
-            return ""
-        return url if re.match(r"https?://[^/]", url) else ""
+def _full(base: str, href: str) -> str:
+    """A link's whole address, or '' if it isn't a web one."""
+    try:
+        url = urljoin(base, href.strip()).split("#")[0]
+    except ValueError:
+        return ""
+    return url if re.match(r"https?://[^/]", url) else ""
 
 
 def _in_scripts(script: str, want: str) -> dict[str, Link]:
@@ -109,38 +84,44 @@ def _in_scripts(script: str, want: str) -> dict[str, Link]:
         except ValueError:
             continue
         if kind and (kind == want if want else kind not in QUIET):
-            out.setdefault(url, Link(url, kind, name[:100]))
+            out.setdefault(url, Link(url, kind, name[:LINK_TEXT_CHARS]))
     return out
 
 
 def links(html: str, base: str, want: str = "") -> tuple[list[Link], str]:
     """(the page's file links, of one kind if asked, and the address it refreshes to or '')."""
-    parser = _Links(base)
-    parser.feed(html)
-    parser.close()
+    root = dom.parse(html)
+    for el in dom.select(root, "base[href]")[:1]:
+        base = urljoin(base, el.attr("href"))
+    refresh = ""
+    for el in dom.select(root, "meta[http-equiv]"):
+        to = re.search(r"url\s*=\s*['\"]?([^'\"]+)", el.attr("content"), re.IGNORECASE)
+        if to and el.attr("http-equiv").lower() == "refresh":
+            refresh = _full(base, to[1])
     out: dict[str, Link] = {}
     maybe: dict[str, Link] = {}
     word = re.compile(rf"(?<![a-z0-9]){want or 'download'}(?![a-z0-9])", re.IGNORECASE)
-    for a in parser.found:
-        url = parser._full(a["href"])
-        kind = kind_of_type(a["type"]) or kind_of_name(a["download"] or "") or kind_of_name(url)
-        said = " ".join((a["said"].strip() or a["text"]).split())[:100]
-        if url and not kind and (word.search(said) or word.search(urlsplit(url)._replace(netloc="").geturl())):
+    for a in dom.select(root, "a[href]"):
+        url = _full(base, a.attr("href")) if a.attr("href") else ""
+        if not url:
+            continue
+        marked = "download" in a.attrs
+        kind = kind_of_type(a.attr("type")) or kind_of_name(a.attr("download")) or kind_of_name(url)
+        said = " ".join((a.text() or a.attr("title")).split())[:LINK_TEXT_CHARS]
+        if not kind and (word.search(said) or word.search(urlsplit(url)._replace(netloc="").geturl())):
             maybe.setdefault(url, Link(url, "", said))
-        if not url or (want and kind != want) or (not kind and a["download"] is None):
-            continue
-        if kind in QUIET and not want and a["download"] is None:
-            continue
-        out.setdefault(url, Link(url, kind, said))
+        if kind == want if want else marked or (kind and kind not in QUIET):
+            out.setdefault(url, Link(url, kind, said))
     if not out:
-        maybe = _in_scripts("\n".join(parser.scripts), want) | maybe
-    return list((out or maybe).values()), parser.refresh
+        scripts = "\n".join(el.text() for el in dom.select(root, "script"))
+        maybe = _in_scripts(scripts, want) | maybe
+    return list((out or maybe).values()), refresh
 
 
 def file_name(url: str, headers, kind: str) -> str:
     """A safe name for a download: the server's, else the link's."""
     name = _sent_name(headers) or _base_name(url) or "download"
-    name = re.sub(r"[\x00-\x1f/\\:]+", "_", os.path.basename(name.replace("\\", "/"))).lstrip(".")[:150] or "download"
+    name = re.sub(r"[\x00-\x1f/\\:]+", "_", os.path.basename(name.replace("\\", "/"))).lstrip(".")[:FILE_NAME_CHARS] or "download"
     return name if not kind or kind_of_name(name) == kind else f"{name}.{kind}"
 
 
@@ -160,3 +141,24 @@ def sniff(url: str, headers, data: bytes) -> str:
     if not kind and re.match(r"(text/html|application/xhtml)", declared):
         return "page"
     return kind
+
+
+def same_file(found: list[Link]) -> bool:
+    """Whether the links are one file's variants (a.epub, a_large.epub) rather than different files."""
+    stems = sorted((_base_name(link.url).split(".")[0].lower() for link in found), key=len)
+    return bool(stems[0]) and all(re.match(re.escape(stems[0]) + r"(?![a-z0-9])", s) for s in stems)
+
+
+def save(folder: pathlib.Path, name: str, data: bytes) -> pathlib.Path:
+    """Write a new file, numbering the name if it's taken."""
+    folder.mkdir(parents=True, exist_ok=True)
+    stem, ext = os.path.splitext(name)
+    for n in range(1, 1000):
+        path = folder / (name if n == 1 else f"{stem} ({n}){ext}")
+        try:
+            with path.open("xb") as f:
+                f.write(data)
+            return path
+        except FileExistsError:
+            pass
+    raise AppError(f"There are too many files called {name} already.")

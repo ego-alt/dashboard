@@ -11,15 +11,12 @@ import tempfile
 from urllib.parse import urlsplit
 
 from .backend import AppError
+from .constants import BROWSER, BROWSER_SETTLE_MS, MAX_DOM_BYTES
 from .fetch import public_address
-
-DEFAULT = "~/.local/share/homehub/chrome-headless-shell/chrome-headless-shell"
-SETTLE_MS = 8000
-MAX_DOM = 10_000_000
 
 
 def browser_path() -> str | None:
-    path = pathlib.Path(os.environ.get("HOMEHUB_BROWSER") or DEFAULT).expanduser()
+    path = pathlib.Path(os.environ.get("HOMEHUB_BROWSER") or BROWSER).expanduser()
     return str(path) if os.access(path, os.X_OK) and path.is_file() else None
 
 
@@ -73,7 +70,7 @@ async def render(url: str) -> str:
     try:
         with tempfile.TemporaryDirectory(prefix="homehub-browser-", ignore_cleanup_errors=True) as profile:
             process = await asyncio.create_subprocess_exec(
-                path, "--headless", "--dump-dom", f"--virtual-time-budget={SETTLE_MS}", f"--user-data-dir={profile}",
+                path, "--headless", "--dump-dom", f"--virtual-time-budget={BROWSER_SETTLE_MS}", f"--user-data-dir={profile}",
                 f"--proxy-server=http://127.0.0.1:{port}", "--proxy-bypass-list=<-loopback>", "--disable-quic",
                 "--force-webrtc-ip-handling-policy=disable_non_proxied_udp", "--blink-settings=imagesEnabled=false",
                 "--disable-extensions", "--disable-background-networking", "--no-first-run", "--mute-audio", "--", url,
@@ -83,7 +80,7 @@ async def render(url: str) -> str:
                 out = bytearray()
                 while more := await process.stdout.read(65536):
                     out += more
-                    if len(out) > MAX_DOM:
+                    if len(out) > MAX_DOM_BYTES:
                         raise AppError("That page is too big to open.")
                 await process.wait()
             finally:

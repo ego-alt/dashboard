@@ -5,19 +5,16 @@ music from links, and podcasts."""
 from __future__ import annotations
 
 import asyncio
-from datetime import UTC, datetime
+from datetime import datetime
 from typing import Annotated, Literal
-from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from pydantic import Field
 
 from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
-from ..common import FETCH, IDEMPOTENT, READ, SEARCH, WRITE, Deps, capped, ago, current_user, duration, parse_date
-
-LIST_LIMIT = 80
-SEARCHES_AT_ONCE = 3
+from ..common import FETCH, IDEMPOTENT, READ, SEARCH, WRITE, Deps, capped, ago, duration, page_count, parse_date
+from ..constants import TAPES_SHOWN, TAPES_SUGGESTED, YOUTUBE_SEARCHES_AT_ONCE
 
 
 def _track(t: dict) -> str:
@@ -34,7 +31,7 @@ def _close(name: str, names: list[str]) -> str:
     """' Did you mean: …?' from names sharing a word with `name`, or ''."""
     words = name.lower().split()
     close = [n for n in names if any(w in n.lower() for w in words)]
-    return f" Did you mean: {', '.join(close[:10])}?" if close else ""
+    return f" Did you mean: {', '.join(close[:TAPES_SUGGESTED])}?" if close else ""
 
 
 def _job(j: dict) -> str:
@@ -62,12 +59,8 @@ def _video(r: dict) -> str:
 
 
 def register(server: MCPServer, deps: Deps) -> None:
-    try:
-        home = ZoneInfo(deps.config.timezone)
-    except (ZoneInfoNotFoundError, ValueError):
-        home = UTC
-    async def call(method: str, path: str, **kw):
-        return await deps.backend.request("tapes", method, path, user=current_user(), **kw)
+    home = deps.home_zone
+    call = deps.app("tapes")
 
     async def add_tracks(playlist_id: int, track_ids: list[int]) -> tuple[int, list[str]]:
         """Add songs in order; returns how many went on and what didn't."""
@@ -273,17 +266,17 @@ def register(server: MCPServer, deps: Deps) -> None:
     @server.tool(
         name="tapes_get_playlist",
         annotations=READ,
-        description=f"Songs on one of the user's playlists, in order, with their track ids, {LIST_LIMIT} a page.",
+        description=f"Songs on one of the user's playlists, in order, with their track ids, {TAPES_SHOWN} a page.",
     )
     async def tapes_get_playlist(playlist_id: int, page: Annotated[int, Field(ge=1)] = 1) -> str:
         tracks = await call("GET", f"/api/playlists/{playlist_id}/tracks")
         if not tracks:
             return "That playlist is empty."
-        pages = -(-len(tracks) // LIST_LIMIT)
-        shown = tracks[(page - 1) * LIST_LIMIT:page * LIST_LIMIT]
+        pages = page_count(len(tracks), TAPES_SHOWN)
+        shown = tracks[(page - 1) * TAPES_SHOWN:page * TAPES_SHOWN]
         if not shown:
             return f"There's no page {page}: the playlist has {len(tracks)} songs ({pages} pages)."
-        start = (page - 1) * LIST_LIMIT
+        start = (page - 1) * TAPES_SHOWN
         head = f"Page {page} of {pages} ({len(tracks)} songs)" if pages > 1 else f"{len(tracks)} song{'' if len(tracks) == 1 else 's'}"
         return head + "\n" + "\n".join(f"{start + n + 1}. {_track(t)}" for n, t in enumerate(shown))
 
@@ -399,7 +392,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         jobs = await call("GET", "/api/downloads")
         if not jobs:
             return "No downloads queued or recently finished."
-        return capped([_job(j) for j in jobs], LIST_LIMIT, "Older ones omitted.")
+        return capped([_job(j) for j in jobs], TAPES_SHOWN, "Older ones omitted.")
 
     @server.tool(
         name="tapes_search_youtube",
@@ -415,7 +408,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         queries: Annotated[list[Annotated[str, Field(min_length=1)]], Field(min_length=1, max_length=20)],
         limit: Annotated[int, Field(ge=1, le=20, description="Results per search.")] = 5,
     ) -> str:
-        turns = asyncio.Semaphore(SEARCHES_AT_ONCE)
+        turns = asyncio.Semaphore(YOUTUBE_SEARCHES_AT_ONCE)
 
         async def search(query: str) -> str:
             async with turns:
@@ -464,7 +457,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             state = "played" if e["played"] else ("in progress" if e["position"] else "unplayed")
             when = (e.get("published_at") or "")[:10]
             lines.append(f"episode #{e['id']} {e['title']} · {when or 'undated'} · {duration(e['duration'])} · {state}")
-        return head + "\n" + (capped(lines, LIST_LIMIT, "Older episodes omitted.") or "No episodes.")
+        return head + "\n" + (capped(lines, TAPES_SHOWN, "Older episodes omitted.") or "No episodes.")
 
     @server.tool(
         name="tapes_add_podcast",

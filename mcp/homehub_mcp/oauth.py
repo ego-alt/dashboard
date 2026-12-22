@@ -47,14 +47,20 @@ from mcp.server.mcpserver import MCPServer
 from mcp.shared.auth import OAuthClientInformationFull, OAuthToken
 
 from .config import Config
+from .constants import (
+    ACCESS_TTL,
+    API_TOKEN_CLIENT,
+    API_TOKEN_TTL,
+    AUDIT_LINE,
+    BAD_TOKEN_TTL,
+    CODE_TTL,
+    PENDING_TTL,
+    REFRESH_TTL,
+    TOKENS_CACHED,
+)
 from .store import Store, digest
 
 SCOPE = "homehub"
-ACCESS_TTL = 3600
-REFRESH_TTL = 30 * 86400
-CODE_TTL = 300
-PENDING_TTL = 900
-PAT_CACHE_TTL = 60  # a revoked dashboard API token stops working within this
 LOOPBACK = {"localhost", "127.0.0.1", "[::1]", "::1"}
 
 
@@ -256,7 +262,7 @@ class HomeOAuthProvider:
             )
         username = await self._dashboard_token_user(token)
         if username:
-            return AccessToken(token=token, client_id="api-token", scopes=[SCOPE], subject=username)
+            return AccessToken(token=token, client_id=API_TOKEN_CLIENT, scopes=[SCOPE], subject=username)
         return None
 
     async def _dashboard_token_user(self, token: str) -> str | None:
@@ -273,8 +279,8 @@ class HomeOAuthProvider:
         except httpx.HTTPError:
             return None  # dashboard down: refuse, and don't cache
         user = res.headers.get("x-user") if res.status_code == 200 else None
-        self._pat_cache[key] = (time.time() + (PAT_CACHE_TTL if user else 5), user)
-        if len(self._pat_cache) > 1000:
+        self._pat_cache[key] = (time.time() + (API_TOKEN_TTL if user else BAD_TOKEN_TTL), user)
+        if len(self._pat_cache) > TOKENS_CACHED:
             self._pat_cache.clear()
         return user
 
@@ -492,4 +498,4 @@ def _args(raw: str) -> str:
         args = json.loads(raw)
     except ValueError:
         return raw
-    return ", ".join(f"{k}={v!r}" for k, v in args.items() if v not in ("", [], None, 0))[:300]
+    return ", ".join(f"{k}={v!r}" for k, v in args.items() if v not in ("", [], None, 0))[:AUDIT_LINE]

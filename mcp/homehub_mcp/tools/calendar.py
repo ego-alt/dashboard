@@ -23,14 +23,13 @@ from ..common import (
     WRITE,
     Deps,
     capped,
-    current_user,
     parse_date,
     parse_time,
+    shorten,
 )
+from ..constants import CALENDAR_DAY_NOTE_CHARS, CALENDAR_DAYS, CALENDAR_ENTRIES, CALENDAR_NOTE_CHARS
 
 Kind = Literal["entry", "moment"]
-MAX_LIST_DAYS = 366
-LIST_LIMIT = 60
 
 DateArg = Annotated[str, Field(description="Date as YYYY-MM-DD.")]
 KindArg = Annotated[
@@ -55,7 +54,7 @@ def _span(start: datetime, end: datetime | None) -> str:
 
 
 def _entry_line(e: dict, prefix: str = "entry #", full: bool = False) -> str:
-    """One entry or moment. Notes are cut at 400 characters in lists; `full`
+    """One entry or moment. Notes are cut short in lists; `full`
     (reading one entry) gives all of them."""
     parts = [f"{prefix}{e['id']} {e['name']}", _span(_dt(e["start_time"]), _dt(e["end_time"]))]
     if e.get("with_who"):
@@ -67,8 +66,7 @@ def _entry_line(e: dict, prefix: str = "entry #", full: bool = False) -> str:
         if full:
             line += "\n    notes: " + e["notes"].strip().replace("\n", "\n    ")
         else:
-            notes = " ".join(e["notes"].split())
-            line += f"\n    notes: {notes[:400]}{'…' if len(notes) > 400 else ''}"
+            line += f"\n    notes: {shorten(e['notes'], CALENDAR_NOTE_CHARS)}"
     return line
 
 
@@ -115,9 +113,7 @@ def _as_saved(entry_id: int, body: dict) -> dict:
 
 def register(server: MCPServer, deps: Deps) -> None:
     tz = deps.config.timezone
-
-    async def call(method: str, path: str, **kw):
-        return await deps.backend.request("calendar", method, path, user=current_user(), **kw)
+    call = deps.app("calendar")
 
     async def fetch(entry_id: int, kind: str) -> dict:
         if kind == "moment":
@@ -129,7 +125,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         annotations=READ,
         description=(
             "What's logged on a day, or on every day of a range (to_date inclusive, at most "
-            "366 days): each day's mood and note, and the diary entries with their moments, "
+            f"{CALENDAR_DAYS} days): each day's mood and note, and the diary entries with their moments, "
             f"oldest first. Times are local ({tz}). Use calendar_search to find entries by "
             "content, person or place instead."
         ),
@@ -142,8 +138,8 @@ def register(server: MCPServer, deps: Deps) -> None:
         end = parse_date(to_date, "to_date") if to_date else start
         if end < start:
             raise AppError("to_date is before from_date.")
-        if (end - start).days >= MAX_LIST_DAYS:
-            raise AppError(f"Ask for at most {MAX_LIST_DAYS} days at a time.")
+        if (end - start).days >= CALENDAR_DAYS:
+            raise AppError(f"Ask for at most {CALENDAR_DAYS} days at a time.")
         data = await call("GET", "/events/range", params={"from": f"{start}", "to": f"{end}"})
         days = data.get("days") or []
         if start == end:
@@ -161,12 +157,11 @@ def register(server: MCPServer, deps: Deps) -> None:
                 when = datetime.strptime(d["date"], "%Y-%m-%d")
                 line = f"  {when:%a %-d %b}: " + (d["mood"] or "no mood")
                 if d.get("note"):
-                    note = " ".join(d["note"].split())
-                    line += f" · note: {note[:300]}{'…' if len(note) > 300 else ''}"
+                    line += f" · note: {shorten(d['note'], CALENDAR_DAY_NOTE_CHARS)}"
                 out.append(line)
         if data["events"]:
             out.append("Entries:")
-            out.append(capped([_entry_block(e) for e in data["events"]], LIST_LIMIT, "Narrow the date range to see the rest."))
+            out.append(capped([_entry_block(e) for e in data["events"]], CALENDAR_ENTRIES, "Narrow the date range to see the rest."))
         if len(out) == 1:
             out.append("Nothing logged.")
         return "\n".join(out)

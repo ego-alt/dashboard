@@ -16,15 +16,13 @@ from pydantic import Field
 from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
-from ..common import FETCH, IDEMPOTENT, READ, Deps, current_user, parse_date
+from ..common import FETCH, IDEMPOTENT, READ, Deps, page_count, parse_date
+from ..constants import BOOKS_PER_PAGE, BOOKS_PER_UPDATE, BOOKS_SUGGESTED, MAX_FILE_BYTES
 from ..fetch import get
 
-PAGE = 30  # books per library_list_books page (the app's own batch is 30 too)
 STATUS = {"unread": "Unread", "reading": "In Progress", "finished": "Finished"}
 # The app's words back into the ones the tools take.
 STATUS_NAME = {v: k for k, v in STATUS.items()}
-MAX_BOOK_BYTES = 200 * 1024 * 1024
-BATCH = 200
 
 FilenameArg = Annotated[
     str, Field(description="The book's filename, as library_search_books or library_list_books give it.")
@@ -57,7 +55,8 @@ def _issue(i: dict) -> str:
 
 async def _fetch(url: str) -> tuple[str, bytes]:
     """A book from a public https link: its file name and bytes."""
-    book = await get(url, max_bytes=MAX_BOOK_BYTES, too_big="That file is over 200 MB, too big for a book.")
+    book = await get(url, max_bytes=MAX_FILE_BYTES,
+                     too_big=f"That file is over {MAX_FILE_BYTES // 1_000_000} MB, too big for a book.")
     name = os.path.basename(urlparse(book.url).path) or "book.epub"
     return (name if name.lower().endswith(".epub") else "book.epub"), book.data
 
@@ -105,9 +104,7 @@ async def add_book(call, name: str, data: bytes, title: str = "", author: str = 
 
 def register(server: MCPServer, deps: Deps) -> None:
     downloads = os.path.expanduser(deps.config.downloads_dir)
-
-    async def call(method: str, path: str, **kw):
-        return await deps.backend.request("library", method, path, user=current_user(), **kw)
+    call = deps.app("library")
 
     def epubs_in_downloads() -> list[str]:
         paths = glob.glob(os.path.join(downloads, "*.epub"))
@@ -124,7 +121,7 @@ def register(server: MCPServer, deps: Deps) -> None:
                 raise AppError(f"No EPUB matches {source}.")
             return found
         if not os.path.isfile(path):
-            names = epubs_in_downloads()[:15]
+            names = epubs_in_downloads()[:BOOKS_SUGGESTED]
             hint = ("EPUBs in Downloads, newest first: " + ", ".join(names)) if names else "There are no EPUBs in Downloads."
             raise AppError(f"There's no file at {path}. {hint}")
         return [path]
@@ -157,7 +154,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="library_list_books",
         annotations=READ,
         description=(
-            f"Browse the library {PAGE} books a page, with each book's reading status and when the "
+            f"Browse the library {BOOKS_PER_PAGE} books a page, with each book's reading status and when the "
             "user last read it. Newest first, except 'reading' and 'finished', which go by last read. "
             "Filter by status, by one of the user's tags (exact, from library_list_tags), by words "
             "that must all appear in the title, author or a tag, and by when they last read it "
@@ -176,9 +173,9 @@ def register(server: MCPServer, deps: Deps) -> None:
         for value, field in ((from_date, "from_date"), (to_date, "to_date")):
             if value:
                 parse_date(value, field)
-        offset = (page - 1) * PAGE
-        books, headers = await deps.backend.request(
-            "library", "GET", f"/load_more/{offset}", user=current_user(),
+        offset = (page - 1) * BOOKS_PER_PAGE
+        books, headers = await call(
+            "GET", f"/load_more/{offset}",
             params={"q": query or None, "view": status, "tag": tag or None, "read_from": from_date or None,
                     "read_to": to_date or None, "tz": deps.config.timezone if (from_date or to_date) else None},
             with_headers=True,
@@ -187,7 +184,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         if not books:
             return "No books." if page == 1 else f"No books on page {page} (there are {total})."
         lines = [f"{b['title']} · {b['author']} · filename={b['filename']}{_state(b)}" for b in books]
-        pages = -(-total // PAGE)
+        pages = page_count(total, BOOKS_PER_PAGE)
         return f"Page {page} of {pages} ({total} book{'' if total == 1 else 's'})\n" + "\n".join(lines)
 
     @server.tool(
@@ -213,7 +210,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="library_update_books",
         annotations=IDEMPOTENT,
         description=(
-            f"Change the user's own tags or reading status on one book or many at once (up to {BATCH}). "
+            f"Change the user's own tags or reading status on one book or many at once (up to {BOOKS_PER_UPDATE}). "
             "Tags are added or removed, never replaced, so other tags stay (tags also say what a "
             "book is: Biography, Crime). Title and author are shared by everyone, only admins can "
             "change them, and only for one book at a time. Leave a field '' (or a tag list empty) "
@@ -221,7 +218,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         ),
     )
     async def library_update_books(
-        filenames: Annotated[list[str], Field(min_length=1, max_length=BATCH, description="Filenames from library_search_books/list_books.")],
+        filenames: Annotated[list[str], Field(min_length=1, max_length=BOOKS_PER_UPDATE, description="Filenames from library_search_books/list_books.")],
         status: Literal["", "unread", "reading", "finished"] = "",
         add_tags: list[str] = [],
         remove_tags: list[str] = [],
@@ -313,7 +310,6 @@ def register(server: MCPServer, deps: Deps) -> None:
     async def library_list_tags() -> str:
         tags = await call("GET", "/tags")
         return ", ".join(tags) or "No tags yet."
-
 
     @server.tool(
         name="library_list_comics",

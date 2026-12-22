@@ -55,6 +55,8 @@ class _Build(HTMLParser):
         self.stack = [self.root]
 
     def handle_starttag(self, tag, attrs):
+        if tag == "a":
+            self.handle_endtag("a")
         self.handle_startendtag(tag, attrs)
         if tag not in VOID:
             self.stack.append(self.stack[-1].children[-1])

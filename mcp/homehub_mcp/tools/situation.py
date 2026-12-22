@@ -12,10 +12,10 @@ from pydantic import Field
 from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
-from ..common import READ, Deps, current_user
+from ..common import READ, Deps
+from ..constants import ABSTRACT_CHARS
 
 TIERS = {"major": "MAJOR", "headline": "HEADLINE"}
-ABSTRACT = 600          # characters of a paper's abstract, or a bird's or print's text
 
 
 def _when(iso: str | None) -> str:
@@ -32,7 +32,7 @@ def _day(iso: str) -> str:
     return f"{d:%a} {d.day} {d:%b}"
 
 
-def _trim(text: str | None, n: int = ABSTRACT) -> str:
+def _trim(text: str | None, n: int = ABSTRACT_CHARS) -> str:
     text = re.sub(r"\s+", " ", text or "").strip()
     return text if len(text) <= n else text[: n - 1].rsplit(" ", 1)[0] + "…"
 
@@ -168,8 +168,7 @@ def country(card: dict[str, Any], page: dict[str, Any]) -> str:
 
 
 def register(server: MCPServer, deps: Deps) -> None:
-    async def call(path: str, **kw):
-        return await deps.backend.request("situation", "GET", path, user=current_user(), **kw)
+    call = deps.app("situation")
 
     @server.tool(
         name="situation_news",
@@ -182,7 +181,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         ),
     )
     async def situation_news() -> str:
-        return news(await call("/api/situation"))
+        return news(await call("GET", "/api/situation"))
 
     @server.tool(
         name="situation_dispatch",
@@ -199,7 +198,7 @@ def register(server: MCPServer, deps: Deps) -> None:
     ) -> str:
         if date and not re.fullmatch(r"\d{4}-\d{2}-\d{2}", date):
             raise AppError("date must look like 2026-12-11.")
-        return dispatch(await call("/api/dispatch", params={"edition": date} if date else None))
+        return dispatch(await call("GET", "/api/dispatch", params={"edition": date} if date else None))
 
     @server.tool(
         name="situation_country",
@@ -215,8 +214,8 @@ def register(server: MCPServer, deps: Deps) -> None:
     ) -> str:
         code = iso.upper()
         try:
-            card = await call(f"/api/country/{code}")
+            card = await call("GET", f"/api/country/{code}")
         except AppError:
             raise AppError(f"{code} isn't a country code Situation knows. Use the two-letter ISO code.") from None
-        page = await call("/api/situation")
+        page = await call("GET", "/api/situation")
         return country(card, page)

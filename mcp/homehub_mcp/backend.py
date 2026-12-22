@@ -1,4 +1,4 @@
-"""HTTP calls from the tools to the three apps.
+"""HTTP calls from the tools to the apps.
 
 Two transports behind one interface:
 
@@ -22,13 +22,7 @@ import httpx
 from mcp.server.mcpserver.exceptions import ToolError
 
 from .config import Config
-
-APPS = ("calendar", "tapes", "library", "situation", "dashboard", "web")
-
-# Where nginx mounts each app on the public host.
-PUBLIC_PREFIX = {"calendar": "/calendar", "tapes": "/music", "library": "/library", "situation": "/situation", "dashboard": "", "web": "/searxng"}
-
-TIMEOUT = httpx.Timeout(30.0, connect=5.0)
+from .constants import APP_CONNECT_TIMEOUT, APP_TIMEOUT, PUBLIC_PREFIX
 
 
 class AppError(ToolError):
@@ -58,7 +52,7 @@ class Backend:
 
     def __init__(self, transport: httpx.AsyncBaseTransport | None = None, verify: Any = True):
         self._client = httpx.AsyncClient(
-            timeout=TIMEOUT, follow_redirects=False, transport=transport, verify=verify
+            timeout=httpx.Timeout(APP_TIMEOUT, connect=APP_CONNECT_TIMEOUT), follow_redirects=False, transport=transport, verify=verify
         )
 
     def _base(self, app: str) -> str:
@@ -82,7 +76,7 @@ class Backend:
         """Call ``app`` and return its decoded JSON (or None for an empty body),
         or ``(json, headers)`` with ``with_headers``. Raises AppError with a
         readable message on any failure."""
-        if app not in APPS:
+        if app not in PUBLIC_PREFIX:
             raise ValueError(f"unknown app {app!r}")
         if params:
             params = {k: v for k, v in params.items() if v is not None}

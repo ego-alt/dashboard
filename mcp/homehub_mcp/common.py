@@ -2,8 +2,11 @@
 
 from __future__ import annotations
 
+from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
-from datetime import UTC, date, datetime
+from datetime import UTC, date, datetime, tzinfo
+from typing import Any
+from zoneinfo import ZoneInfo, ZoneInfoNotFoundError
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.types import ToolAnnotations
@@ -19,6 +22,20 @@ class Deps:
     # Running on the user's own machine (stdio), so tools may read files there,
     # such as a book in Downloads. Not in the mcp container, whose disk isn't theirs.
     local_files: bool = False
+
+    def app(self, name: str) -> Callable[..., Awaitable[Any]]:
+        """A function that calls one app as whoever is using the tool: (method, path, ...)."""
+        async def call(method: str, path: str, **kw: Any) -> Any:
+            return await self.backend.request(name, method, path, user=current_user(), **kw)
+
+        return call
+
+    @property
+    def home_zone(self) -> tzinfo:
+        try:
+            return ZoneInfo(self.config.timezone)
+        except (ZoneInfoNotFoundError, ValueError):
+            return UTC
 
 
 def current_user() -> str | None:
@@ -66,11 +83,21 @@ def duration(seconds: float | int | None) -> str:
     return f"{h}:{m:02d}:{s:02d}" if h else f"{m}:{s:02d}"
 
 
-def capped(lines: list[str], limit: int, hint: str) -> str:
+def page_count(total: int, size: int) -> int:
+    return -(-total // size)
+
+
+def shorten(text: str, limit: int) -> str:
+    """The text on one line, cut at `limit` characters."""
+    text = " ".join(text.split())
+    return text if len(text) <= limit else text[:limit] + "…"
+
+
+def capped(lines: list[str], limit: int, hint: str = "") -> str:
     """Join ``lines``; past ``limit`` show the first ones and say how to narrow."""
     if len(lines) <= limit:
         return "\n".join(lines)
-    return "\n".join(lines[:limit] + [f"… {len(lines) - limit} more. {hint}"])
+    return "\n".join(lines[:limit] + [f"… {len(lines) - limit} more. {hint}".rstrip()])
 
 
 def ago(stamp: str | None) -> str:

@@ -13,6 +13,8 @@ import time
 from pathlib import Path
 from typing import Any
 
+from .constants import AUDIT_ITEMS, AUDIT_KEEP, AUDIT_SHOWN, AUDIT_TEXT, CLIENT_KEEP, PENDING_KEEP
+
 SCHEMA = """
 CREATE TABLE IF NOT EXISTS meta (key TEXT PRIMARY KEY, value TEXT NOT NULL);
 CREATE TABLE IF NOT EXISTS clients (
@@ -43,9 +45,6 @@ CREATE TABLE IF NOT EXISTS audit (
 );
 CREATE INDEX IF NOT EXISTS audit_user_at ON audit (username, at);
 """
-
-AUDIT_KEEP_DAYS = 90
-CLIENT_KEEP_DAYS = 7
 
 
 def digest(raw: str) -> str:
@@ -97,16 +96,16 @@ class Store:
             (time.time(), username, client, tool, json.dumps(_trim(args)), int(ok), error),
         )
 
-    def recent_audit(self, username: str, limit: int = 100) -> list[sqlite3.Row]:
+    def recent_audit(self, username: str, limit: int = AUDIT_SHOWN) -> list[sqlite3.Row]:
         return self.all(
             "SELECT * FROM audit WHERE username = ? ORDER BY at DESC LIMIT ?", (username, limit)
         )
 
     def prune(self) -> None:
         now = time.time()
-        self.execute("DELETE FROM audit WHERE at < ?", (now - AUDIT_KEEP_DAYS * 86400,))
+        self.execute("DELETE FROM audit WHERE at < ?", (now - AUDIT_KEEP,))
         self.execute("DELETE FROM codes WHERE expires_at < ?", (now,))
-        self.execute("DELETE FROM pending WHERE created_at < ?", (now - 3600,))
+        self.execute("DELETE FROM pending WHERE created_at < ?", (now - PENDING_KEEP,))
         self.execute(
             "DELETE FROM tokens WHERE expires_at IS NOT NULL AND expires_at < ?", (now,)
         )
@@ -114,16 +113,16 @@ class Store:
         self.execute(
             "DELETE FROM clients WHERE created_at < ? AND client_id NOT IN "
             "(SELECT client_id FROM grants)",
-            (now - CLIENT_KEEP_DAYS * 86400,),
+            (now - CLIENT_KEEP,),
         )
 
 
-def _trim(value: Any, limit: int = 200) -> Any:
+def _trim(value: Any, limit: int = AUDIT_TEXT) -> Any:
     """Keep audit rows small and avoid storing whole diary notes."""
     if isinstance(value, str):
         return value if len(value) <= limit else value[:limit] + "…"
     if isinstance(value, dict):
         return {k: _trim(v, limit) for k, v in value.items()}
     if isinstance(value, list):
-        return [_trim(v, limit) for v in value[:50]]
+        return [_trim(v, limit) for v in value[:AUDIT_ITEMS]]
     return value

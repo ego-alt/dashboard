@@ -15,8 +15,21 @@ import os
 from dataclasses import dataclass, field
 
 
+APPS = {
+    "calendar": ("CALENDAR_URL", "http://calendar:5002"),
+    "tapes": ("TAPES_URL", "http://music:5003"),
+    "library": ("LIBRARY_URL", "http://library:5001"),
+    "situation": ("SITUATION_URL", "http://situation:8000"),
+    "web": ("SEARXNG_URL", "http://searxng:8080"),
+}
+
+
 def _env(name: str, default: str = "") -> str:
     return os.environ.get(name, default).strip()
+
+
+def _url(name: str, default: str = "") -> str:
+    return _env(name, default).rstrip("/")
 
 
 @dataclass(frozen=True)
@@ -33,11 +46,7 @@ class Config:
     public_url: str = ""  # how clients reach nginx, e.g. https://home.local
     dashboard_url: str = "http://dashboard:8000"
     app_urls: dict[str, str] = field(
-        default_factory=lambda: {
-            "calendar": "http://calendar:5002",
-            "tapes": "http://music:5003",
-            "library": "http://library:5001",
-        }
+        default_factory=lambda: {app: default for app, (_, default) in APPS.items()}
     )
     # Sent as X-Internal-Auth with X-Forwarded-User when set (apps may require it).
     internal_secret: str = ""
@@ -51,22 +60,16 @@ class Config:
     @classmethod
     def from_env(cls) -> Config:
         return cls(
-            homehub_url=_env("HOMEHUB_URL").rstrip("/"),
+            homehub_url=_url("HOMEHUB_URL"),
             homehub_token=_env("HOMEHUB_TOKEN"),
             homehub_ca=_env("HOMEHUB_CA"),
-            downloads_dir=_env("HOMEHUB_DOWNLOADS", "~/Downloads"),
-            public_url=_env("MCP_PUBLIC_URL").rstrip("/"),
-            dashboard_url=_env("DASHBOARD_URL", "http://dashboard:8000").rstrip("/"),
-            app_urls={
-                "calendar": _env("CALENDAR_URL", "http://calendar:5002").rstrip("/"),
-                "tapes": _env("TAPES_URL", "http://music:5003").rstrip("/"),
-                "library": _env("LIBRARY_URL", "http://library:5001").rstrip("/"),
-                "situation": _env("SITUATION_URL", "http://situation:8000").rstrip("/"),
-                "web": _env("SEARXNG_URL", "http://searxng:8080").rstrip("/"),
-            },
+            downloads_dir=_env("HOMEHUB_DOWNLOADS", cls.downloads_dir),
+            public_url=_url("MCP_PUBLIC_URL"),
+            dashboard_url=_url("DASHBOARD_URL", cls.dashboard_url),
+            app_urls={app: _url(name, default) for app, (name, default) in APPS.items()},
             internal_secret=_env("INTERNAL_AUTH_SECRET"),
-            db_path=_env("MCP_DB", "/data/mcp.db"),
-            host=_env("MCP_HOST", "0.0.0.0"),
-            port=int(_env("MCP_PORT", "8100")),
-            timezone=_env("TZ", "Europe/London") or "Europe/London",
+            db_path=_env("MCP_DB", cls.db_path),
+            host=_env("MCP_HOST", cls.host),
+            port=int(_env("MCP_PORT", str(cls.port))),
+            timezone=_env("TZ") or cls.timezone,
         )

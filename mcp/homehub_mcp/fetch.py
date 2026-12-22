@@ -12,11 +12,10 @@ from urllib.parse import urljoin, urlsplit
 import httpx
 
 from .backend import AppError
+from .constants import DNS_TIMEOUT, DNS_URL, FETCH_CONNECT_TIMEOUT, FETCH_TIMEOUT, MAX_REDIRECTS, USER_AGENT
 
-USER_AGENT = "Mozilla/5.0 (compatible; homehub)"
 # Some VPNs answer every name with a stand-in from this range.
 STAND_IN = ipaddress.ip_network("198.18.0.0/15")
-DNS = "https://1.1.1.1/dns-query"
 
 
 @dataclass
@@ -33,9 +32,9 @@ def _is_stand_in(address: str) -> bool:
 
 async def _real_addresses(host: str) -> list[str]:
     """A name's addresses from public DNS, for when a VPN hides them."""
-    async with httpx.AsyncClient(timeout=10.0, trust_env=False) as client:
+    async with httpx.AsyncClient(timeout=DNS_TIMEOUT, trust_env=False) as client:
         try:
-            response = await client.get(DNS, params={"name": host, "type": "A"}, headers={"Accept": "application/dns-json"})
+            response = await client.get(DNS_URL, params={"name": host, "type": "A"}, headers={"Accept": "application/dns-json"})
             answers = response.raise_for_status().json().get("Answer") or []
         except (httpx.HTTPError, ValueError):
             raise AppError(f"Couldn't look up {host}. Try again.") from None
@@ -61,9 +60,9 @@ async def public_address(host: str, port: int = 443) -> str:
 async def get(url: str, *, max_bytes: int, too_big: str, schemes: tuple[str, ...] = ("https",),
               transport: httpx.AsyncBaseTransport | None = None) -> Fetched:
     """The link's contents, following redirects by hand so each hop is checked."""
-    timeout = httpx.Timeout(60.0, connect=10.0)
+    timeout = httpx.Timeout(FETCH_TIMEOUT, connect=FETCH_CONNECT_TIMEOUT)
     async with httpx.AsyncClient(timeout=timeout, trust_env=False, transport=transport) as client:
-        for _ in range(6):
+        for _ in range(MAX_REDIRECTS):
             try:
                 parts = urlsplit(url.strip())
                 port = parts.port
