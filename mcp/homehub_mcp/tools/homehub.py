@@ -3,12 +3,11 @@ run, how loaded is the Pi. Read-only and admin-only (the dashboard's /stack/stat
 
 from __future__ import annotations
 
-from datetime import UTC, datetime
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
 
-from ..common import READ, Deps, current_user
+from ..common import READ, Deps, ago, current_user
 
 # What deploy.sh records, in words.
 DEPLOY = {
@@ -19,27 +18,16 @@ DEPLOY = {
 BACKUP = {"healthy": "ok", "running": "running now", "interrupted": "INTERRUPTED", "failed": "FAILED", "stale": "STALE (no recent run)"}
 
 
-def _ago(stamp: str | None) -> str:
-    if not stamp:
-        return "?"
-    try:
-        then = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
-    except ValueError:
-        return stamp
-    hours = (datetime.now(UTC) - then).total_seconds() / 3600
-    return f"{hours:.0f}h ago" if hours < 48 else f"{hours / 24:.0f}d ago"
-
-
 def _app(a: dict[str, Any], uptime: dict[str, float | None]) -> str:
     name = a.get("title") or a["name"]
     if a.get("kind") == "phone":
         r = a.get("release")
-        return f"{name} (phone app): " + (f"release {r['version_name']}, published {_ago(r['published_at'])}" if r else "no release yet")
+        return f"{name} (phone app): " + (f"release {r['version_name']}, published {ago(r['published_at'])}" if r else "no release yet")
     c = a.get("container") or {}
     parts = [c.get("state") or "no container"]
     pi = a.get("pi") or {}
     if pi.get("state"):
-        parts.append(f"{DEPLOY.get(pi['state'], pi['state'])} {str(pi.get('sha') or '')[:7]} {_ago(pi.get('at'))}".strip())
+        parts.append(f"{DEPLOY.get(pi['state'], pi['state'])} {str(pi.get('sha') or '')[:7]} {ago(pi.get('at'))}".strip())
     latest = (a.get("latest") or {}).get("sha")
     if latest and pi.get("sha") and not latest.startswith(str(pi["sha"])[:7]):
         parts.append(f"GitHub has newer {latest[:7]}")
@@ -58,7 +46,7 @@ def status(data: dict[str, Any]) -> str:
     if not b.get("available"):
         lines.append("Backup: no run recorded yet.")
     else:
-        line = f"Backup: {BACKUP.get(b.get('state'), b.get('state'))}, last finished {_ago(b.get('finished_at'))}"
+        line = f"Backup: {BACKUP.get(b.get('state'), b.get('state'))}, last finished {ago(b.get('finished_at'))}"
         if b.get("snapshot_count") is not None:
             line += f", {b['snapshot_count']} snapshots"
         if b.get("error"):

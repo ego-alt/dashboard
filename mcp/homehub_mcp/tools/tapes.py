@@ -13,7 +13,7 @@ from pydantic import Field
 from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
-from ..common import FETCH, IDEMPOTENT, READ, SEARCH, WRITE, Deps, capped, current_user, duration, parse_date
+from ..common import FETCH, IDEMPOTENT, READ, SEARCH, WRITE, Deps, capped, ago, current_user, duration, parse_date
 
 LIST_LIMIT = 80
 
@@ -26,20 +26,6 @@ def _track(t: dict) -> str:
         parts.append(t["album"])
     parts.append(duration(t.get("duration")))
     return " · ".join(parts)
-
-
-def _ago(stamp: str) -> str:
-    try:
-        seconds = (datetime.now(UTC) - datetime.fromisoformat(stamp)).total_seconds()
-    except ValueError:
-        return f"at {stamp}"
-    if seconds < 90:
-        return "just now"
-    if seconds < 5400:
-        return f"{seconds / 60:.0f} minutes ago"
-    if seconds < 172800:
-        return f"{seconds / 3600:.0f} hours ago"
-    return f"{seconds / 86400:.0f} days ago"
 
 
 def _close(name: str, names: list[str]) -> str:
@@ -254,7 +240,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             line = _track(cur)
         out = [f"Now: {line}, at {duration(state.get('position'))}"]
         if state.get("updated_at"):
-            out.append(f"The player last saved its place {_ago(state['updated_at'])} (it may be paused since).")
+            out.append(f"The player last saved its place {ago(state['updated_at'])} (it may be paused since).")
         nxt = queue[i + 1:i + 6]
         if nxt:
             out.append("Next: " + "; ".join(e["title"] for e in nxt) + (f" (+{len(queue) - i - 6} more)" if len(queue) > i + 6 else ""))

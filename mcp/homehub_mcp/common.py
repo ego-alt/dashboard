@@ -3,7 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import dataclass
-from datetime import date, datetime
+from datetime import UTC, date, datetime
 
 from mcp.server.auth.middleware.auth_context import get_access_token
 from mcp.types import ToolAnnotations
@@ -71,3 +71,21 @@ def capped(lines: list[str], limit: int, hint: str) -> str:
     if len(lines) <= limit:
         return "\n".join(lines)
     return "\n".join(lines[:limit] + [f"… {len(lines) - limit} more. {hint}"])
+
+
+def ago(stamp: str | None) -> str:
+    """'12 minutes ago', '3 hours ago', '2 days ago' from an ISO time; '?' without one."""
+    if not stamp:
+        return "?"
+    try:
+        then = datetime.fromisoformat(stamp.replace("Z", "+00:00"))
+    except ValueError:
+        return stamp
+    seconds = (datetime.now(UTC) - then).total_seconds()
+    if seconds < 90:
+        return "just now"
+    if seconds < 5400:
+        return f"{seconds / 60:.0f} minutes ago"
+    if seconds < 172800:
+        return f"{seconds / 3600:.0f} hours ago"
+    return f"{seconds / 86400:.0f} days ago"
