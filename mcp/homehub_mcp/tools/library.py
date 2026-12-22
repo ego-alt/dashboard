@@ -46,16 +46,14 @@ def _words(text: str) -> set[str]:
     return set("".join(c if c.isalnum() else " " for c in (text or "").lower()).split())
 
 
-def _pick(results: list[dict], title: str, author: str) -> dict:
-    """The Open Library result that best matches what was asked for."""
-    wanted = _words(title)
-    surname = (author.split() or [""])[-1].lower()
-
-    def key(r: dict) -> tuple:
-        has = _words(r.get("title"))
-        return (wanted <= has, bool(surname) and surname in (r.get("author") or "").lower(), -len(has - wanted))
-
-    return max(results, key=key)
+def _pick(results: list[dict], title: str, author: str) -> dict | None:
+    """The Open Library result closest to what was asked for, or None when none
+    has all the title's words (its subtitle aside) and, if given, the author's
+    surname."""
+    wanted = _words(title.split(":")[0]) or _words(title)
+    surname = _words((author.split(",")[0].split() or [""])[-1])
+    fits = [r for r in results if wanted <= _words(r.get("title")) and surname <= _words(r.get("author"))]
+    return min(fits, key=lambda r: len(_words(r.get("title")) ^ _words(title)), default=None)
 
 
 def _issue(i: dict) -> str:
@@ -348,6 +346,9 @@ def register(server: MCPServer, deps: Deps) -> None:
         if not results:
             raise AppError(f"Open Library doesn't know a book called “{title}”.")
         pick = _pick(results, title, author)
+        if pick is None:
+            near = "; ".join(r["title"] + (f" by {r['author']}" if r.get("author") else "") for r in results[:BOOKS_SUGGESTED])
+            raise AppError(f"No clear match, so nothing was asked for. Open Library has: {near}. Try again with one of these.")
         label = (pick.get("title") or title) + (f" by {pick['author']}" if pick.get("author") else "")
         if pick.get("status") == "have":
             return f"Already on the shelves: {label}."

@@ -498,3 +498,50 @@ async def test_book_status_comes_back_in_the_words_the_tools_take(config, backen
     fake.on("GET", "library", r"/bookmark/a\.epub")(lambda r, m: httpx.Response(200, json={"chapter_index": 2}))
     err, text = await run(config, backend, "library_get_book", filename="a.epub")
     assert "status: reading (chapter 3)" in text
+
+
+def _open_library(fake, *results):
+    fake.on("GET", "library", r"/api/get/search/books")(lambda r, m: httpx.Response(200, json={"results": list(results), "error": None}))
+    fake.on("POST", "library", r"/api/get/books")(lambda r, m: httpx.Response(201, json={"id": 4, "status": "wanted", "created": True}))
+    fake.on("POST", "library", r"/api/wanted/book/4/search")(
+        lambda r, m: httpx.Response(200, json={"download": {"title": "Dune (epub)", "size": 2_000_000}, "status": "snatched"}))
+
+
+DUNE = {"ol_key": "/works/OL1W", "title": "Dune", "author": "Frank Herbert", "year": 1965, "cover_url": None, "status": None}
+MESSIAH = {**DUNE, "ol_key": "/works/OL2W", "title": "Dune Messiah"}
+
+
+@pytest.mark.parametrize("title, author, key", [
+    ("Dune", "Frank Herbert", "/works/OL1W"),
+    ("dune messiah", "Herbert, Frank", "/works/OL2W"),
+    ("Dune: the first novel", "", "/works/OL1W"),
+])
+async def test_download_book_asks_for_the_closest_match(config, backend, fake, title, author, key):
+    _open_library(fake, MESSIAH, DUNE)
+    err, text = await run(config, backend, "library_download_book", title=title, author=author)
+    assert not err and "Grabbed “Dune (epub)” · 2 MB" in text
+    asked = next(r for r in fake.requests if r.url.path == "/api/get/books")
+    assert body(asked)["ol_key"] == key
+
+
+@pytest.mark.parametrize("title, author", [("Piranesi", ""), ("Dune", "Susanna Clarke")])
+async def test_download_book_asks_for_nothing_without_a_clear_match(config, backend, fake, title, author):
+    _open_library(fake, MESSIAH, DUNE)
+    err, text = await run(config, backend, "library_download_book", title=title, author=author)
+    assert err and "nothing was asked for" in text and "Dune by Frank Herbert" in text
+    assert [r.method for r in fake.requests] == ["GET"]
+
+
+async def test_list_downloads_shows_progress_wanted_and_trouble(config, backend, fake):
+    fake.on("GET", "library", r"/api/downloads")(lambda r, m: httpx.Response(200, json={
+        "active": [{"title": "Dune (epub)", "progress": 0.25, "size": 2_000_000, "status": "downloading", "error": None}],
+        "wanted": [{"id": 1, "title": "Piranesi", "author": "Susanna Clarke", "searched_at": "2026-12-22T10:00:00+00:00"}],
+        "attention": [{"title": "Emma (epub)", "status": "failed", "error": "Too slow"}],
+        "clients": ["qBittorrent isn't answering."], "paused": False}))
+    err, text = await run(config, backend, "library_list_downloads")
+    assert not err and text.splitlines() == [
+        "downloading: Dune (epub) · 25% · 2 MB · downloading",
+        "wanted: Piranesi by Susanna Clarke · last searched 2026-12-22",
+        "needs attention: Emma (epub) · Too slow",
+        "download client: qBittorrent isn't answering.",
+    ]
