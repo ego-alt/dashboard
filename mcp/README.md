@@ -100,7 +100,8 @@ The day marker is intentionally absent: it is never read, shown or set.
 | Comics | `library_list_comics` · `library_get_series` · `library_update_comics` · `library_download_comic` |
 | Situation | `situation_news` · `situation_dispatch` · `situation_country` |
 | The web | `web_search` · `web_read_page` · `web_open` · `web_fetch_file` |
-| The stack | `homehub_now` · `homehub_status` |
+| The stack | `homehub_status` |
+| General | `current_time` |
 
 Each tool has one job, and the names follow one grammar: `list_` a collection,
 `get_` one thing in full, `search_` by words, `create_`/`add_` something new,
@@ -155,8 +156,8 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   deployed, the last backup and the Pi's load, from the dashboard's read-only
   `/stack/status`.
 
-There is also `homehub_now`, which gives today's date and time at home, for
-models that don't know it.
+Tools that belong to no app have no prefix. `current_time` gives today's date and
+time at home, for models that don't know it.
 
 **There are no delete tools.** Deleting stays with you, in the apps. Text the
 model reads, such as podcast titles from RSS feeds or YouTube metadata, comes

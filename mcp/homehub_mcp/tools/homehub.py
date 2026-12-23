@@ -1,9 +1,8 @@
-"""The home itself: the time there, and the stack: is everything up, what's deployed, did last night's backup
+"""The home stack itself: is everything up, what's deployed, did last night's backup
 run, how loaded is the Pi. Read-only and admin-only (the dashboard's /stack/status)."""
 
 from __future__ import annotations
 
-from datetime import datetime
 from typing import Any
 
 from mcp.server.mcpserver import MCPServer
@@ -66,14 +65,6 @@ def status(data: dict[str, Any]) -> str:
 
 
 def register(server: MCPServer, deps: Deps) -> None:
-    @server.tool(
-        name="homehub_now",
-        annotations=READ,
-        description="The current local date, time, weekday and time zone at home.",
-    )
-    async def homehub_now() -> str:
-        return f"{datetime.now(deps.home_zone):%A %Y-%m-%d %H:%M} ({deps.config.timezone})"
-
     @server.tool(
         name="homehub_status",
         annotations=READ,
