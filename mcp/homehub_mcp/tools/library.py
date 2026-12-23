@@ -42,20 +42,6 @@ def _state(book: dict) -> str:
     return ""
 
 
-def _words(text: str) -> set[str]:
-    return set("".join(c if c.isalnum() else " " for c in (text or "").lower()).split())
-
-
-def _pick(results: list[dict], title: str, author: str) -> dict | None:
-    """The Open Library result closest to what was asked for, or None when none
-    has all the title's words (its subtitle aside) and, if given, the author's
-    surname."""
-    wanted = _words(title.split(":")[0]) or _words(title)
-    surname = _words((author.split(",")[0].split() or [""])[-1])
-    fits = [r for r in results if wanted <= _words(r.get("title")) and surname <= _words(r.get("author"))]
-    return min(fits, key=lambda r: len(_words(r.get("title")) ^ _words(title)), default=None)
-
-
 def _issue(i: dict) -> str:
     line = f"issue #{i['number']}" + (f" {i['title']}" if i.get("title") else "")
     if not i["has_file"]:
@@ -355,49 +341,29 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="library_download_book",
         annotations=WRITE,
         description=(
-            "Ask the home server for a book the library doesn't have. It looks the book up on "
-            "Open Library, puts it on the wanted list and searches your indexers for an EPUB, "
-            "grabbing the best match; the file is downloaded and imported on the home server, "
-            "straight onto the shelves. If you already have the EPUB file or a link to it, use "
-            "library_import_books instead. Progress shows in library_list_downloads. If the "
-            "library already has it or is already downloading it, it says so instead."
+            "Ask the home server for a book the library doesn't have. It finds the book on Open "
+            "Library and puts it on the wanted list; the server then searches your indexers for an "
+            "EPUB by itself, downloads the best match and shelves it, which takes minutes. "
+            "library_list_downloads shows how it's going. If you already have the EPUB file or a "
+            "link to it, use library_import_books instead. If the library already has the book it "
+            "says which one; pass even_if_owned if that's a different book, or for another copy."
         ),
     )
     async def library_download_book(
-        title: Annotated[str, Field(description="The book's title.")],
+        title: Annotated[str, Field(min_length=1, description="The book's title.")],
         author: Annotated[str, Field(description="The author's name, or ''.")] = "",
+        even_if_owned: bool = False,
     ) -> str:
-        title = title.strip()
-        if not title:
-            raise AppError("Which book?")
-        found = await call("GET", "/api/get/search/books", params={"q": f"{title} {author}".strip()})
-        if found.get("error"):
-            raise AppError(f"Open Library: {found['error']}")
-        results = found.get("results") or []
-        if not results:
-            raise AppError(f"Open Library doesn't know a book called “{title}”.")
-        pick = _pick(results, title, author)
-        if pick is None:
-            near = "; ".join(r["title"] + (f" by {r['author']}" if r.get("author") else "") for r in results[:BOOKS_SUGGESTED])
-            raise AppError(f"No clear match, so nothing was asked for. Open Library has: {near}. Try again with one of these.")
-        label = (pick.get("title") or title) + (f" by {pick['author']}" if pick.get("author") else "")
-        if pick.get("status") == "have":
-            return f"Already on the shelves: {label}."
-        if pick.get("status") == "snatched":
+        res = await call("POST", "/api/get/books/by-title", json={"title": title, "author": author, "even_if_owned": even_if_owned})
+        label = res["title"] + (f" by {res['author']}" if res.get("author") else "")
+        if res["status"] == "have":
+            owned = res["owned"]
+            return f"Already on the shelves: {owned['title']} by {owned['author']} (filename={owned['filename']})."
+        if res["status"] == "snatched":
             return f"Already downloading: {label}. library_list_downloads shows its progress."
-        res = await call("POST", "/api/get/books", json={k: pick.get(k) for k in ("ol_key", "title", "author", "year", "cover_url")})
-        try:
-            grabbed = await call("POST", f"/api/wanted/book/{res['id']}/search")
-        except AppError as e:
-            return f"Asked for {label}, but the search didn't come back: {e}. The request is saved; library_list_downloads shows what happened to it."
-        if grabbed.get("found") is False:
-            return (
-                f"Asked for {label}, but nothing fits yet ({grabbed.get('releases', 0)} release(s) "
-                "found, none a match). It stays on the wanted list and is looked for again every few hours."
-            )
-        d = grabbed.get("download") or {}
-        size = f" · {round(d['size'] / 1_000_000)} MB" if d.get("size") else ""
-        return f"Grabbed “{d.get('title')}”{size}, downloading now. It lands on the shelves by itself; library_list_downloads shows progress."
+        if not res["can_search"]:
+            return f"{label} is on the wanted list, but there's no indexer to search yet: an admin adds one in the library's Settings."
+        return f"Asked for {label}. The server is searching for it now; library_list_downloads shows what it finds."
 
     @server.tool(
         name="library_list_downloads",

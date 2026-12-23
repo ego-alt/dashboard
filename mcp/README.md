@@ -132,8 +132,8 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   looked up in Downloads; in either mode a public `https://` link (private
   addresses are refused).
   `library_download_book` asks the home server to get a book it doesn't have: it
-  goes on the wanted list, the indexers are searched, and the best EPUB is
-  downloaded and imported onto the shelves. `library_list_downloads` shows what's
+  goes on the wanted list, and the library's worker searches the indexers,
+  downloads the best EPUB and shelves it. `library_list_downloads` shows what's
   downloading, still wanted, or needing attention.
 - **Comics:** `library_update_comics` marks runs of issues read or unread ('1-12').
 - **Situation:** read-only: the news as it stands, a day's Dispatch, and one

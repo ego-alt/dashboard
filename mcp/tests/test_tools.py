@@ -500,47 +500,27 @@ async def test_book_status_comes_back_in_the_words_the_tools_take(config, backen
     assert "status: reading (chapter 3)" in text
 
 
-def _open_library(fake, *results):
-    fake.on("GET", "library", r"/api/get/search/books")(lambda r, m: httpx.Response(200, json={"results": list(results), "error": None}))
-    fake.on("POST", "library", r"/api/get/books")(lambda r, m: httpx.Response(201, json={"id": 4, "status": "wanted", "created": True}))
-    fake.on("POST", "library", r"/api/wanted/book/4/search")(
-        lambda r, m: httpx.Response(200, json={"download": {"title": "Dune (epub)", "size": 2_000_000}, "status": "snatched"}))
+DUNE = {"title": "Dune", "author": "Frank Herbert"}
 
 
-DUNE = {"ol_key": "/works/OL1W", "title": "Dune", "author": "Frank Herbert", "year": 1965, "cover_url": None, "status": None}
-MESSIAH = {**DUNE, "ol_key": "/works/OL2W", "title": "Dune Messiah"}
-
-
-@pytest.mark.parametrize("title, author, key", [
-    ("Dune", "Frank Herbert", "/works/OL1W"),
-    ("dune messiah", "Herbert, Frank", "/works/OL2W"),
-    ("Dune: the first novel", "", "/works/OL1W"),
+@pytest.mark.parametrize("answer, says", [
+    ({"status": "wanted", "can_search": True}, "Asked for Dune by Frank Herbert. The server is searching"),
+    ({"status": "wanted", "can_search": False}, "no indexer to search yet"),
+    ({"status": "snatched", "can_search": True}, "Already downloading: Dune by Frank Herbert"),
+    ({"status": "have", "owned": {**DUNE, "filename": "dune.epub"}}, "Already on the shelves: Dune by Frank Herbert (filename=dune.epub)"),
 ])
-async def test_download_book_asks_for_the_closest_match(config, backend, fake, title, author, key):
-    _open_library(fake, MESSIAH, DUNE)
-    err, text = await run(config, backend, "library_download_book", title=title, author=author)
-    assert not err and "Grabbed “Dune (epub)” · 2 MB" in text
-    asked = next(r for r in fake.requests if r.url.path == "/api/get/books")
-    assert body(asked)["ol_key"] == key
+async def test_download_book_says_what_the_library_did(config, backend, fake, answer, says):
+    fake.on("POST", "library", r"/api/get/books/by-title")(lambda r, m: httpx.Response(200, json={**DUNE, **answer}))
+    err, text = await run(config, backend, "library_download_book", title="dune", author="Herbert")
+    assert not err and says in text
+    assert body(fake.last()) == {"title": "dune", "author": "Herbert", "even_if_owned": False} and len(fake.requests) == 1
 
 
-@pytest.mark.parametrize("title, author", [("Piranesi", ""), ("Dune", "Susanna Clarke")])
-async def test_download_book_asks_for_nothing_without_a_clear_match(config, backend, fake, title, author):
-    _open_library(fake, MESSIAH, DUNE)
-    err, text = await run(config, backend, "library_download_book", title=title, author=author)
-    assert err and "nothing was asked for" in text and "Dune by Frank Herbert" in text
-    assert [r.method for r in fake.requests] == ["GET"]
-
-
-async def test_download_book_is_honest_when_the_search_times_out(config, backend, fake):
-    def slow(request, m):
-        raise httpx.ReadTimeout("the indexers are slow")
-
-    fake.on("POST", "library", r"/api/wanted/book/4/search")(slow)
-    _open_library(fake, DUNE)
-    err, text = await run(config, backend, "library_download_book", title="Dune", author="Frank Herbert")
-    assert not err, text
-    assert "didn't come back" in text and "ReadTimeout" in text and "library_list_downloads" in text
+async def test_download_book_passes_on_the_near_misses(config, backend, fake):
+    fake.on("POST", "library", r"/api/get/books/by-title")(
+        lambda r, m: httpx.Response(404, json={"error": "No clear match, so nothing was asked for. Open Library has: Dune Messiah."}))
+    err, text = await run(config, backend, "library_download_book", title="Dune")
+    assert err and "Open Library has: Dune Messiah" in text
 
 
 async def test_list_downloads_shows_progress_wanted_and_trouble(config, backend, fake):
