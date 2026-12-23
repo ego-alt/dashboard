@@ -72,9 +72,10 @@ class Backend:
         params: dict[str, Any] | None = None,
         files: dict[str, Any] | None = None,
         with_headers: bool = False,
+        raw: bool = False,
     ) -> Any:
         """Call ``app`` and return its decoded JSON (or None for an empty body),
-        or ``(json, headers)`` with ``with_headers``. Raises AppError with a
+        or ``(json, headers)`` with ``with_headers``, or its bytes with ``raw``. Raises AppError with a
         readable message on any failure."""
         if app not in PUBLIC_PREFIX:
             raise ValueError(f"unknown app {app!r}")
@@ -101,6 +102,8 @@ class Backend:
             )
         if response.is_error:
             raise AppError(_error_message(response))
+        if raw:
+            return response.content
         body = None
         if response.content:
             try:

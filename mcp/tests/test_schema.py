@@ -16,10 +16,10 @@ def tools(config, backend):
 
 
 def test_tool_names_are_prefixed_and_short(tools):
-    assert len(tools) == 45
+    assert len(tools) == 46
     for t in tools:
         app = t.name.split("_")[0]
-        assert app in {"calendar", "tapes", "library", "situation", "homehub", "web"} or t.name == "current_time", t.name
+        assert app in {"calendar", "tapes", "library", "situation", "homehub", "web"} or t.name in {"current_time", "view_images"}, t.name
         assert len(t.name) <= 64 and t.name.replace("_", "").isalnum() and t.name.islower()
 
 

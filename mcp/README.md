@@ -101,7 +101,7 @@ The day marker is intentionally absent: it is never read, shown or set.
 | Situation | `situation_news` · `situation_dispatch` · `situation_country` |
 | The web | `web_search` · `web_read_page` · `web_open` · `web_fetch_file` |
 | The stack | `homehub_status` |
-| General | `current_time` |
+| General | `current_time` · `view_images` |
 
 Each tool has one job, and the names follow one grammar: `list_` a collection,
 `get_` one thing in full, `search_` by words, `create_`/`add_` something new,
@@ -157,7 +157,9 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   `/stack/status`.
 
 Tools that belong to no app have no prefix. `current_time` gives today's date and
-time at home, for models that don't know it.
+time at home, for models that don't know it. `view_images` lets the model look at
+pictures, shrunk: from a public link, the Downloads folder (local mode) or a
+book's cover in the library.
 
 **There are no delete tools.** Deleting stays with you, in the apps. Text the
 model reads, such as podcast titles from RSS feeds or YouTube metadata, comes
