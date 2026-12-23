@@ -96,7 +96,7 @@ The day marker is intentionally absent: it is never read, shown or set.
 | Playlists | `tapes_list_playlists` · `tapes_get_playlist` · `tapes_create_playlist` · `tapes_update_playlist` |
 | Getting music | `tapes_download` · `tapes_list_downloads` · `tapes_search_youtube` |
 | Podcasts | `tapes_list_podcasts` · `tapes_get_podcast` · `tapes_add_podcast` |
-| Books | `library_search_books` · `library_list_books` · `library_get_book` · `library_update_books` · `library_set_cover` · `library_import_books` · `library_list_tags` · `library_download_book` · `library_list_downloads` |
+| Books | `library_search_books` · `library_list_books` · `library_get_book` · `library_update_books` · `library_set_cover` · `library_import_books` · `library_list_tags` · `library_download_book` · `library_list_downloads` · `library_update_downloads` |
 | Comics | `library_list_comics` · `library_get_series` · `library_update_comics` · `library_download_comic` |
 | Situation | `situation_news` · `situation_dispatch` · `situation_country` |
 | The web | `web_search` · `web_read_page` · `web_open` · `web_fetch_file` |
@@ -132,10 +132,11 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   already have: in local mode a path, a pattern like `*.epub`, or a bare name
   looked up in Downloads; in either mode a public `https://` link (private
   addresses are refused).
-  `library_download_book` asks the home server to get a book it doesn't have: it
-  goes on the wanted list, and the library's worker searches the indexers,
-  downloads the best EPUB and shelves it. `library_list_downloads` shows what's
-  downloading, still wanted, or needing attention.
+  `library_download_book` asks the home server to get books it doesn't have: they
+  go on the wanted list, and the library's worker searches the indexers,
+  downloads the best EPUBs and shelves them. `library_list_downloads` shows what's
+  downloading, still wanted, or needing attention, and `library_update_downloads`
+  stops getting any of it (books or comics) or retries a download with another file.
 - **Comics:** `library_update_comics` marks runs of issues read or unread ('1-12').
   `library_download_comic` follows a series and asks for issues of it: a run, some,
   every missing one or those still to come. The library's worker finds and shelves

@@ -33,6 +33,7 @@ BookLines = Annotated[
     list[Annotated[str, Field(min_length=1)]],
     Field(min_length=1, max_length=BOOKS_PER_CALL, description="Each as 'Title | Author', or just 'Title'."),
 ]
+MISSING = {"wanted": "wanted", "snatched": "downloading"}
 
 
 def _pair(line: str) -> tuple[str, str]:
@@ -61,7 +62,7 @@ def _state(book: dict) -> str:
 def _issue(i: dict) -> str:
     line = f"issue #{i['number']}" + (f" {i['title']}" if i.get("title") else "")
     if not i["has_file"]:
-        return line + " · not in the library"
+        return line + f" · {MISSING.get(i.get('status'), 'not in the library')}"
     if i["finished"]:
         return line + " · read"
     if i["page"]:
@@ -428,7 +429,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "What the home server is downloading for the library right now — books and comics, "
             "with progress — which books and issues are still wanted, and recent downloads that failed or need "
             "attention. A finished download is already on the shelves: library_search_books or "
-            "library_get_series finds it."
+            "library_get_series finds it. library_update_downloads stops or retries one."
         ),
     )
     async def library_list_downloads() -> str:
@@ -437,7 +438,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         if data.get("paused"):
             lines.append("The download worker is stopped or its last run failed, so things may not be moving.")
         for d in data.get("active") or []:
-            line = f"downloading: {d['title']}"
+            line = f"download #{d['id']}: {d['title']}"
             if d.get("progress") is not None:
                 line += f" · {round(d['progress'] * 100)}%"
             if d.get("size"):
@@ -448,15 +449,90 @@ def register(server: MCPServer, deps: Deps) -> None:
             lines.append(line)
         for w in data.get("wanted") or []:
             when = f" · last searched {w['searched_at'][:10]}" if w.get("searched_at") else ""
-            lines.append(f"wanted: {_title(w)}{when}")
+            lines.append(f"wanted: {_title(w)} (book #{w['id']}){when}")
         for w in data.get("wanted_comics") or []:
             when = f" · last searched {w['searched_at'][:10]}" if w.get("searched_at") else ""
             lines.append(f"wanted: {w['series']} (series #{w['series_id']}) {_numbers(w['numbers'])}{when}")
         for d in data.get("attention") or []:
-            lines.append(f"needs attention: {d['title']} · {d.get('error') or d['status']}")
+            lines.append(f"needs attention: download #{d['id']} {d['title']} · {d.get('error') or d['status']}")
         for problem in data.get("clients") or []:
             lines.append(f"download client: {problem}")
         return "\n".join(lines) or "Nothing downloading, nothing wanted."
+
+    @server.tool(
+        name="library_update_downloads",
+        annotations=WRITE,
+        description=(
+            "Stop or retry what the home server is getting for the library, by the ids library_list_downloads shows. "
+            "'stop' cancels a download, and the server stops looking for that book or issue; it also takes wanted books, "
+            "and issues of a comic series: '1-12', '3, 5', or 'all' to stop getting the series, new issues included. "
+            "'retry' gives up on a download's file (stuck, failed or wrong) and tries another. "
+            "Nothing already on the shelves is touched. Reports on each."
+        ),
+    )
+    async def library_update_downloads(
+        action: Literal["stop", "retry"],
+        download_ids: Annotated[list[int], Field(max_length=50, description="Downloads, by id.")] = [],
+        book_ids: Annotated[list[int], Field(max_length=50, description="Wanted books, by id; only to stop.")] = [],
+        series_id: Annotated[int, Field(ge=0, description="A comic series, or 0; only to stop.")] = 0,
+        issues: Annotated[str, Field(description="Which of the series' issues: '1-12', '3, 5' or 'all'.")] = "",
+    ) -> str:
+        if action == "retry" and (book_ids or series_id):
+            raise AppError("Only downloads can be retried; wanted books and issues are looked for again by themselves.")
+        if bool(series_id) != bool(issues.strip()):
+            raise AppError("Give series_id and issues together.")
+        if not (download_ids or book_ids or series_id):
+            raise AppError("Say what to change: download_ids, book_ids, or series_id with issues.")
+
+        listed = await call("GET", "/api/downloads")
+        downloads_now = {d["id"]: d for d in [*(listed.get("active") or []), *(listed.get("attention") or [])]}
+        wanted_now = {w["id"]: w for w in listed.get("wanted") or []}
+
+        async def change_download(number: int) -> str:
+            d = downloads_now.get(number)
+            if d is None:
+                raise AppError("it isn't downloading or waiting for attention now.")
+            if action == "retry":
+                tried = await call("POST", f"/api/downloads/{number}/retry")
+                return f"download #{number}: " + (f"trying {tried['title']} instead (download #{tried['id']})." if tried.get("id") else tried["message"])
+            if d.get("item"):
+                await call("DELETE", f"/api/wanted/{d['kind']}/{d['item']['id']}")
+                return f"download #{number}: stopped getting {d['item']['label']}."
+            await call("POST", f"/api/downloads/{number}/cancel")
+            return f"download #{number}: cancelled {d['title']}."
+
+        async def stop_book(number: int) -> str:
+            if number not in wanted_now:
+                raise AppError("it isn't on the wanted list.")
+            await call("DELETE", f"/api/wanted/book/{number}")
+            return f"book #{number}: stopped looking for {_title(wanted_now[number])}."
+
+        async def stop_series() -> str:
+            data = await call("GET", f"/comics/api/series/{series_id}/issues")
+            coming = [i for i in _pick_issues(data["issues"], issues) if not i["has_file"] and i["status"] in MISSING]
+            whole = issues.strip().lower() == "all"
+            if whole:
+                await call("PATCH", f"/comics/api/series/{series_id}", json={"monitor": "none"})
+            stopped, kept = [], []
+            for issue in coming:
+                if whole and issue["status"] == "wanted":
+                    stopped.append(issue["number"])
+                    continue
+                try:
+                    await call("DELETE", f"/api/wanted/comic/{issue['id']}")
+                    stopped.append(issue["number"])
+                except AppError as e:
+                    kept.append(f"#{issue['number']}: {e}")
+            said = [f"stopped getting {_numbers(stopped)}" if stopped else "none of those issues were wanted or downloading"]
+            if whole:
+                said.append("new issues won't be asked for either")
+            return f"{data['series']['name']} (series #{series_id}): " + "; ".join(said + kept) + "."
+
+        work = {f"download #{n}": change_download(n) for n in dict.fromkeys(download_ids)}
+        work |= {f"book #{n}": stop_book(n) for n in dict.fromkeys(book_ids)}
+        if series_id:
+            work[f"series #{series_id}"] = stop_series()
+        return await each(list(work), lambda name: work[name], 1)
 
     @server.tool(name="library_list_tags", annotations=READ,
                  description="All tags the user has put on books.")

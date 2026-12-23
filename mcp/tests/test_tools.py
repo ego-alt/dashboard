@@ -586,19 +586,82 @@ async def test_search_books_says_which_of_a_list_are_owned(config, backend, fake
     assert {tuple(r.url.params.items()) for r in fake.requests} == {(("title", "Emma"), ("author", "Austen")), (("author", "Le Guin"),)}
 
 
+def _getting(fake):
+    dune = {"id": 5, "kind": "book", "title": "Dune.epub", "status": "downloading", "item": {"id": 8, "label": "Dune"}}
+    saga = {"id": 6, "kind": "comic", "title": "Saga 002", "status": "failed", "item": {"id": 12, "label": "Saga #2"}}
+    fake.on("GET", "library", r"/api/downloads")(lambda r, m: httpx.Response(200, json={
+        "active": [dune], "attention": [saga], "wanted": [{"id": 9, "title": "Emma", "author": "Jane Austen"}]}))
+    fake.on("DELETE", "library", r"/api/wanted/(book|comic)/(\d+)")(lambda r, m: httpx.Response(200, json={"ok": True}))
+    fake.on("GET", "library", r"/comics/api/series/3/issues")(lambda r, m: httpx.Response(200, json={
+        "series": {"id": 3, "name": "Saga"}, "up_next": None, "issues": [
+            {"id": 11, "number": "1", "has_file": True, "status": "downloaded", "finished": True, "page": 0},
+            {"id": 12, "number": "2", "has_file": False, "status": "snatched", "finished": False, "page": 0},
+            {"id": 13, "number": "3", "has_file": False, "status": "wanted", "finished": False, "page": 0},
+            {"id": 14, "number": "4", "has_file": False, "status": "skipped", "finished": False, "page": 0}]}))
+    fake.on("PATCH", "library", r"/comics/api/series/3")(lambda r, m: httpx.Response(200, json={"monitor": "none", "wanted": 0}))
+
+
+def _changes(fake):
+    return [(r.method, r.url.path) for r in fake.requests if r.method != "GET"]
+
+
+async def test_stop_downloads_and_wanted_books(config, backend, fake):
+    _getting(fake)
+    err, text = await run(config, backend, "library_update_downloads", action="stop", download_ids=[5, 77], book_ids=[9])
+    assert not err and text.splitlines() == [
+        "download #5: stopped getting Dune.", "download #77: it isn't downloading or waiting for attention now.",
+        "book #9: stopped looking for Emma by Jane Austen."]
+    assert _changes(fake) == [("DELETE", "/api/wanted/book/8"), ("DELETE", "/api/wanted/book/9")]
+
+
+async def test_stop_some_issues_or_a_whole_series(config, backend, fake):
+    _getting(fake)
+    err, text = await run(config, backend, "library_update_downloads", action="stop", series_id=3, issues="1-4")
+    assert not err and text == "Saga (series #3): stopped getting #2, #3."
+    assert _changes(fake) == [("DELETE", "/api/wanted/comic/12"), ("DELETE", "/api/wanted/comic/13")]
+    fake.requests.clear()
+    err, text = await run(config, backend, "library_update_downloads", action="stop", series_id=3, issues="all")
+    assert not err and text == "Saga (series #3): stopped getting #2, #3; new issues won't be asked for either."
+    assert _changes(fake) == [("PATCH", "/comics/api/series/3"), ("DELETE", "/api/wanted/comic/12")]
+
+
+@pytest.mark.parametrize("answer, says", [
+    ({"id": 10, "title": "Saga 002 (webrip)"}, "download #6: trying Saga 002 (webrip) instead (download #10)."),
+    ({"found": False, "message": "Nothing else yet. It'll be looked for again."}, "download #6: Nothing else yet. It'll be looked for again."),
+])
+async def test_retry_a_download(config, backend, fake, answer, says):
+    _getting(fake)
+    fake.on("POST", "library", r"/api/downloads/6/retry")(lambda r, m: httpx.Response(200, json=answer))
+    assert await run(config, backend, "library_update_downloads", action="retry", download_ids=[6]) == (False, says)
+
+
+@pytest.mark.parametrize("args, why", [
+    ({"action": "retry", "book_ids": [9]}, "Only downloads can be retried"), ({"action": "stop"}, "Say what to change"),
+    ({"action": "stop", "series_id": 3}, "together")])
+async def test_update_downloads_refuses_unclear_calls(config, backend, fake, args, why):
+    err, text = await run(config, backend, "library_update_downloads", **args)
+    assert err and why in text and fake.requests == []
+
+
+async def test_get_series_says_whats_coming(config, backend, fake):
+    _getting(fake)
+    err, text = await run(config, backend, "library_get_series", series_id=3)
+    assert text.splitlines()[1:] == ["issue #1 · read", "issue #2 · downloading", "issue #3 · wanted", "issue #4 · not in the library"]
+
+
 async def test_list_downloads_shows_progress_wanted_and_trouble(config, backend, fake):
     fake.on("GET", "library", r"/api/downloads")(lambda r, m: httpx.Response(200, json={
-        "active": [{"title": "Dune (epub)", "progress": 0.25, "size": 2_000_000, "status": "downloading", "error": None}],
+        "active": [{"id": 5, "title": "Dune (epub)", "progress": 0.25, "size": 2_000_000, "status": "downloading", "error": None}],
         "wanted": [{"id": 1, "title": "Piranesi", "author": "Susanna Clarke", "searched_at": "2026-12-22T10:00:00+00:00"}],
         "wanted_comics": [{"series_id": 3, "series": "Saga (2012)", "numbers": ["1", "2"], "searched_at": None}],
-        "attention": [{"title": "Emma (epub)", "status": "failed", "error": "Too slow"}],
+        "attention": [{"id": 6, "title": "Emma (epub)", "status": "failed", "error": "Too slow"}],
         "clients": ["qBittorrent isn't answering."], "paused": False}))
     err, text = await run(config, backend, "library_list_downloads")
     assert not err and text.splitlines() == [
-        "downloading: Dune (epub) · 25% · 2 MB · downloading",
-        "wanted: Piranesi by Susanna Clarke · last searched 2026-12-22",
+        "download #5: Dune (epub) · 25% · 2 MB · downloading",
+        "wanted: Piranesi by Susanna Clarke (book #1) · last searched 2026-12-22",
         "wanted: Saga (2012) (series #3) #1, #2",
-        "needs attention: Emma (epub) · Too slow",
+        "needs attention: download #6 Emma (epub) · Too slow",
         "download client: qBittorrent isn't answering.",
     ]
 
