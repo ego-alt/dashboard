@@ -39,7 +39,7 @@ class Config:
     homehub_token: str = ""  # a dashboard API token
     # Path to a CA bundle for a self-signed home cert; "0" disables checks (dev only).
     homehub_ca: str = ""
-    # Where library_import_books looks for a bare file name (stdio mode only).
+    # Where library_import_books and library_import_comics look for a bare file name (stdio mode only).
     downloads_dir: str = "~/Downloads"
 
     # --- http / internal ---

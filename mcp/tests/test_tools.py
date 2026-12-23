@@ -9,7 +9,9 @@ import pytest
 
 from mcp import Client
 
+from homehub_mcp import fetch
 from homehub_mcp.server import build_server
+from homehub_mcp.tools import library
 
 from .conftest import body
 
@@ -209,6 +211,115 @@ async def test_comics_shelf_and_series(config, backend, fake):
     err, text = await run(config, backend, "library_get_series", series_id=3)
     assert text.splitlines() == ["series #3 Saga (2012) · up next: issue #4", "issue #3 · read",
                                  "issue #4 Chapter Four · at page 15 of 28", "issue #5 · not in the library"]
+
+
+def _comic_import(fake, **row_overrides):
+    """The library's staging API: one staged file, and the filing that follows."""
+    staged = []
+    row = {"guess": 3, "path": "ab12cd/saga.cbz", "size": 6,
+           "parsed": {"series": "Saga", "number": "4", "year": 2012},
+           "issue": None, "series": {"id": 3, "name": "Saga (2012)"}, "reason": "", "name": "saga.cbz"}
+    row.update(row_overrides)
+
+    @fake.on("POST", "library", r"/api/import/stage")
+    def stage(request, m):
+        staged.append(request.content)
+        return httpx.Response(200, json={"file": row, "series": [[3, "Saga (2012)"]]})
+
+    filed = []
+
+    @fake.on("POST", "library", r"/api/import/stage/.+")
+    def file_it(request, m):
+        filed.append(body(request))
+        return httpx.Response(200, json={"id": 41, "series_id": 3, "series": "Saga (2012)", "number": "4",
+                                         "title": "", "has_file": True, "pages": 24})
+
+    fake.on("GET", "library", r"/comics/api/series/3/issues")(lambda r, m: httpx.Response(200, json={
+        "series": {"id": 3, "name": "Saga (2012)"}, "issues": [{"number": "4", "has_file": False}, {"number": "5", "has_file": True}]}))
+    fake.on("DELETE", "library", r"/api/import/stage/.+")(lambda r, m: httpx.Response(200, json={"ok": True}))
+    return staged, filed
+
+
+async def test_import_comics_skips_an_issue_you_have_unless_replacing(config, backend, fake, tmp_path):
+    config = replace(config, downloads_dir=str(tmp_path))
+    (tmp_path / "saga.cbz").write_bytes(b"PK-saga")
+    _, filed = _comic_import(fake)
+    err, text = await run(config, backend, "library_import_comics", files=["saga.cbz"], number="005")
+    assert "skipped, Saga (2012) #005 is already in the library" in text and filed == []
+    assert fake.last().method == "DELETE"
+    err, text = await run(config, backend, "library_import_comics", files=["saga.cbz"], number="005", replace=True)
+    assert "shelved" in text and filed == [{"series_id": 3, "number": "005"}]
+
+
+async def test_import_comics_shelves_a_cbz_from_downloads(config, backend, fake, tmp_path):
+    config = replace(config, downloads_dir=str(tmp_path))
+    (tmp_path / "saga.cbz").write_bytes(b"PK-saga")
+    staged, filed = _comic_import(fake)
+    err, text = await run(config, backend, "library_import_comics", files=["saga.cbz"])
+    assert not err, text
+    assert text == "saga.cbz: shelved Saga (2012) #4 (series #3)."
+    assert b"PK-saga" in staged[0]
+    assert filed == [{"series_id": 3, "number": "4"}]
+    err, text = await run(config, backend, "library_import_comics", files=["*.cbz"])
+    assert text.count("shelved") == 1
+
+
+async def test_import_comics_takes_a_number_only_for_one_file(config, backend, fake, tmp_path):
+    config = replace(config, downloads_dir=str(tmp_path))
+    (tmp_path / "saga.cbz").write_bytes(b"PK-saga")
+    (tmp_path / "saga2.cbz").write_bytes(b"PK-saga2")
+    _comic_import(fake)
+    err, text = await run(config, backend, "library_import_comics", files=["saga.cbz", "saga2.cbz"], number="4")
+    assert err and "only when adding one comic" in text
+    assert fake.requests == []
+
+
+async def test_import_comics_files_under_the_series_it_is_named_for(config, backend, fake, tmp_path):
+    config = replace(config, downloads_dir=str(tmp_path))
+    (tmp_path / "saga.cbz").write_bytes(b"PK-saga")
+    _, filed = _comic_import(fake, series=None, parsed={"series": "The Saga", "number": "4", "year": 2012})
+    err, text = await run(config, backend, "library_import_comics", files=["saga.cbz"], series="saga")
+    assert not err, text
+    assert filed == [{"series_id": 3, "number": "4"}]
+    err, text = await run(config, backend, "library_import_comics", files=["saga.cbz"], series="Brand New")
+    assert filed[-1] == {"new_series": "Brand New", "number": "4"}
+    err, text = await run(config, backend, "library_import_comics", files=["saga.cbz"])
+    assert not err, text
+    assert filed[-1] == {"series_id": 3, "number": "4"}, "with no series named, the file's own name is matched"
+
+
+async def test_import_comics_says_whats_in_downloads_when_a_file_is_missing(config, backend, fake, tmp_path):
+    config = replace(config, downloads_dir=str(tmp_path))
+    (tmp_path / "other.cbz").write_bytes(b"PK")
+    _comic_import(fake)
+    err, text = await run(config, backend, "library_import_comics", files=["saga.cbz"])
+    assert not err and "There's no file at" in text and "other.cbz" in text
+    assert fake.requests == []
+
+
+async def test_import_comics_from_a_public_link(config, backend, fake, monkeypatch):
+    staged, _ = _comic_import(fake)
+
+    async def address(host, port=443):
+        return "93.184.215.14"
+
+    real = fetch.get
+    monkeypatch.setattr(fetch, "public_address", address)
+    monkeypatch.setattr(library, "get", lambda url, **kw: real(url, transport=httpx.MockTransport(lambda r: httpx.Response(200, content=b"PK-saga")), **kw))
+    err, text = await run(config, backend, "library_import_comics", files=["https://a.test/saga.cbz"])
+    assert not err, text
+    assert b"PK-saga" in staged[0]
+
+
+async def test_import_comics_asks_for_a_series_it_cannot_read(config, backend, fake, tmp_path):
+    config = replace(config, downloads_dir=str(tmp_path))
+    (tmp_path / "mystery.cbz").write_bytes(b"PK")
+    _, filed = _comic_import(fake, series=None, parsed={"series": "", "number": "4", "year": None},
+                             reason="Couldn't read a series name from it.")
+    err, text = await run(config, backend, "library_import_comics", files=["mystery.cbz"])
+    assert not err and "mystery.cbz:" in text and "Couldn't read a series name from it." in text
+    assert filed == []
+    assert fake.last().method == "DELETE", "the staged copy is let go"
 
 
 async def test_tapes_update_playlist_does_it_all_and_reports_what_it_couldnt(config, backend, fake):

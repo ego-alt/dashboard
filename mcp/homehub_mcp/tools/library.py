@@ -1,6 +1,6 @@
 """Library: books (EPUBs, identified by their filename) and comics (series and
 their issues). Find and read about them, change your tags and reading status
-many books at a time, and add books from files or links."""
+many books at a time, and add books and comics from files or links."""
 
 from __future__ import annotations
 
@@ -8,6 +8,8 @@ import asyncio
 import glob
 import os
 import pathlib
+import re
+import unicodedata
 from typing import Annotated, Literal
 from urllib.parse import quote, urlparse
 
@@ -23,6 +25,8 @@ from ..fetch import get
 STATUS = {"unread": "Unread", "reading": "In Progress", "finished": "Finished"}
 # The app's words back into the ones the tools take.
 STATUS_NAME = {v: k for k, v in STATUS.items()}
+
+COMIC_EXTS = (".cbz", ".cbr", ".cb7")
 
 FilenameArg = Annotated[
     str, Field(description="The book's filename, as library_search_books or library_list_books give it.")
@@ -95,12 +99,31 @@ def _wanted_report(chosen: list[dict]) -> str:
     return "; ".join(f"{fate}: {_numbers(numbers)}" for fate, numbers in groups.items() if numbers)
 
 
-async def _fetch(url: str) -> tuple[str, bytes]:
-    """A book from a public https link: its file name and bytes."""
-    book = await get(url, max_bytes=MAX_FILE_BYTES,
-                     too_big=f"That file is over {MAX_FILE_BYTES // 1_000_000} MB, too big for a book.")
-    name = os.path.basename(urlparse(book.url).path) or "book.epub"
-    return (name if name.lower().endswith(".epub") else "book.epub"), book.data
+async def _fetch(url: str, exts: tuple[str, ...], kind: str) -> tuple[str, bytes]:
+    """A file from a public https link: its file name and bytes."""
+    fetched = await get(url, max_bytes=MAX_FILE_BYTES,
+                        too_big=f"That file is over {MAX_FILE_BYTES // 1_000_000} MB, too big for a {kind}.")
+    fallback = f"{kind}{exts[0]}"
+    name = os.path.basename(urlparse(fetched.url).path) or fallback
+    return (name if name.lower().endswith(exts) else fallback), fetched.data
+
+
+def _series_key(name: str) -> str:
+    """For comparing series names: 'The Saga (2012)' == 'saga'."""
+    name = unicodedata.normalize("NFKD", name or "").encode("ascii", "ignore").decode()
+    name = re.sub(r"\([^)]*\)", " ", name).lower().replace("&", " and ")
+    name = re.sub(r"[^\w\s]", "", name)
+    name = re.sub(r"\b(the|a|an)\b", " ", name)
+    return re.sub(r"\s+", " ", name).strip()
+
+
+def _matching_series(wanted: str, options: list) -> int | None:
+    """The id of the series among `options` (the [id, name] pairs the library
+    offers) that `wanted` names, whatever the year in its display name."""
+    key = _series_key(wanted)
+    if not key:
+        return None
+    return next((sid for sid, name in options if _series_key(name) == key), None)
 
 
 def _pick_issues(issues: list[dict], spec: str) -> list[dict]:
@@ -144,34 +167,98 @@ async def add_book(call, name: str, data: bytes, title: str = "", author: str = 
     return f"{name}: added {_title(book)} (filename={book['filename']})."
 
 
+async def add_comic(call, name: str, data: bytes, series: str = "", number: str = "", replace: bool = False) -> str:
+    """Upload a comic through `call` (the library's), file it as an issue of the series named, the one its
+    file name matches or a new local one, and say what became of it."""
+    staged = await call("POST", "/api/import/stage", files={"file": (name, data)})
+    row = staged["file"]
+    path = f"/api/import/stage/{quote(row['path'], safe='/')}"
+    try:
+        filing = await _filing(call, row, staged["series"], series, number, replace)
+    except AppError:
+        await call("DELETE", path)
+        raise
+    issue = await call("POST", path, json=filing)
+    return f"{name}: shelved {issue['series']} #{issue['number']} (series #{issue['series_id']})."
+
+
+async def _filing(call, row: dict, options: list, series: str, number: str, replace: bool) -> dict:
+    """Where a staged comic goes, as the library takes it; AppError if that can't be told or is taken."""
+    number = number.strip().lstrip("#") or row["parsed"]["number"]
+    if not number:
+        raise AppError("Couldn't read an issue number from it. Give the number.")
+    if row["series"] and not series:
+        series_id = row["series"]["id"]
+    elif named := series or row["parsed"]["series"]:
+        series_id = _matching_series(named, options)
+    else:
+        raise AppError(f"{row['reason'] or 'No series could be read from it.'} Give the series name.")
+    if series_id is None:
+        return {"new_series": named, "number": number}
+    if not replace:
+        found = await call("GET", f"/comics/api/series/{series_id}/issues")
+        if any(i["has_file"] and i["number"] == (number.lstrip("0") or "0") for i in found["issues"]):
+            raise AppError(f"skipped, {found['series']['name']} #{number} is already in the library.")
+    return {"series_id": series_id, "number": number}
+
+
 def register(server: MCPServer, deps: Deps) -> None:
     downloads = os.path.expanduser(deps.config.downloads_dir)
     call = deps.app("library")
 
-    def epubs_in_downloads() -> list[str]:
-        paths = glob.glob(os.path.join(downloads, "*.epub"))
+    def files_in_downloads(exts: tuple[str, ...]) -> list[str]:
+        paths = [p for p in glob.glob(os.path.join(downloads, "*")) if p.lower().endswith(exts)]
         return [os.path.basename(p) for p in sorted(paths, key=os.path.getmtime, reverse=True)]
 
-    def local_paths(source: str) -> list[str]:
+    def local_paths(source: str, exts: tuple[str, ...], kind: str) -> list[str]:
         """A path, a glob, or a bare file name looked up in Downloads."""
         path = os.path.expanduser(source)
         if not os.path.isabs(path):
             path = os.path.join(downloads, path)
         if any(c in path for c in "*?["):
-            found = sorted(p for p in glob.glob(path) if p.lower().endswith(".epub"))
+            found = sorted(p for p in glob.glob(path) if p.lower().endswith(exts))
             if not found:
-                raise AppError(f"No EPUB matches {source}.")
+                raise AppError(f"No {kind} matches {source}.")
             return found
         if not os.path.isfile(path):
-            names = epubs_in_downloads()[:BOOKS_SUGGESTED]
-            hint = ("EPUBs in Downloads, newest first: " + ", ".join(names)) if names else "There are no EPUBs in Downloads."
+            names = files_in_downloads(exts)[:BOOKS_SUGGESTED]
+            hint = f"{kind}s in Downloads, newest first: " + ", ".join(names) if names else f"There are no {kind}s in Downloads."
             raise AppError(f"There's no file at {path}. {hint}")
         return [path]
 
-    where = (
-        "a path, a pattern like '*.epub', or a bare file name, looked up in the user's Downloads folder; "
-        "or a public https:// link to an EPUB" if deps.local_files else "a public https:// link to an EPUB"
-    )
+    async def import_files(files: list[str], exts: tuple[str, ...], kinds: tuple[str, str], shelve) -> str:
+        """Fetch or read each source, and let `shelve(name, data)` report on it.
+        `kinds` names the format: for the too-big message, and for the Downloads hints."""
+        fetch_kind, hint_kind = kinds
+        lines = []
+        for source in files:
+            try:
+                if source.startswith(("http://", "https://")):
+                    name, data = await _fetch(source, exts, fetch_kind)
+                    lines.append(await shelve(name, data))
+                    continue
+                if not deps.local_files:
+                    raise AppError("Only links can be added from here: this server can't see the user's files.")
+                for path in local_paths(source, exts, hint_kind):
+                    try:
+                        data = await asyncio.to_thread(pathlib.Path(path).read_bytes)
+                    except OSError as e:
+                        lines.append(f"{os.path.basename(path)}: couldn't read it ({e.strerror or e}).")
+                        continue
+                    lines.append(await shelve(os.path.basename(path), data))
+            except AppError as e:
+                lines.append(f"{source}: {e}")
+        return "\n".join(lines)
+
+    def where_for(example: str, thing: str) -> str:
+        """Where each item in `files` may point, for the import tools' descriptions."""
+        if not deps.local_files:
+            return f"a public https:// link to {thing}"
+        return (f"a path, a pattern like '{example}', or a bare file name, looked up in the user's "
+                f"Downloads folder; or a public https:// link to {thing}")
+
+    where = where_for("*.epub", "an EPUB")
+    where_comics = where_for("*.cbz", "a comic")
 
     @server.tool(
         name="library_search_books",
@@ -381,25 +468,8 @@ def register(server: MCPServer, deps: Deps) -> None:
     ) -> str:
         if (title or author) and len(files) != 1:
             raise AppError("Give a title or author only when adding one book.")
-        lines = []
-        for source in files:
-            try:
-                if source.startswith(("http://", "https://")):
-                    name, data = await _fetch(source)
-                    lines.append(await add_book(call, name, data, title, author, tags, even_if_owned))
-                    continue
-                if not deps.local_files:
-                    raise AppError("Only links can be added from here: this server can't see the user's files.")
-                for path in local_paths(source):
-                    try:
-                        data = await asyncio.to_thread(pathlib.Path(path).read_bytes)
-                    except OSError as e:
-                        lines.append(f"{os.path.basename(path)}: couldn't read it ({e.strerror or e}).")
-                        continue
-                    lines.append(await add_book(call, os.path.basename(path), data, title, author, tags, even_if_owned))
-            except AppError as e:
-                lines.append(f"{source}: {e}")
-        return "\n".join(lines)
+        return await import_files(files, (".epub",), ("book", "EPUB"),
+                                  lambda name, data: add_book(call, name, data, title, author, tags, even_if_owned))
 
     @server.tool(
         name="library_download_book",
@@ -636,3 +706,27 @@ def register(server: MCPServer, deps: Deps) -> None:
         if not found["can_download"]:
             return f"{said} Nothing can download yet, though: an admin adds an indexer and a download client in the library's Settings."
         return f"{said} library_list_downloads shows what's found."
+
+    @server.tool(
+        name="library_import_comics",
+        annotations=FETCH,
+        description=(
+            f"Shelve comic files you already have. Each item in `files` is {where_comics}. The series "
+            "and issue number usually come from each file's name; `series` names the series they go "
+            "to, an existing one of the same name or a new one the library makes for it, and `number` "
+            "(one file only) says which issue it is. An issue the library already has is skipped unless "
+            "replace. library_get_series shows where a file landed. "
+            "library_download_comic asks the home server to find issues and download them itself. "
+            "Reports what happened to each file."
+        ),
+    )
+    async def library_import_comics(
+        files: Annotated[list[str], Field(min_length=1, max_length=50)],
+        series: str = "",
+        number: str = "",
+        replace: bool = False,
+    ) -> str:
+        if number and len(files) != 1:
+            raise AppError("Give the issue number only when adding one comic.")
+        return await import_files(files, COMIC_EXTS, ("comic", "comic"),
+                                  lambda name, data: add_comic(call, name, data, series, number, replace))

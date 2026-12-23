@@ -97,7 +97,7 @@ The day marker is intentionally absent: it is never read, shown or set.
 | Getting music | `tapes_download` · `tapes_list_downloads` · `tapes_search_youtube` |
 | Podcasts | `tapes_list_podcasts` · `tapes_get_podcast` · `tapes_add_podcast` |
 | Books | `library_search_books` · `library_list_books` · `library_get_book` · `library_update_books` · `library_set_cover` · `library_import_books` · `library_list_tags` · `library_download_book` · `library_list_downloads` · `library_update_downloads` |
-| Comics | `library_list_comics` · `library_get_series` · `library_update_comics` · `library_download_comic` |
+| Comics | `library_list_comics` · `library_get_series` · `library_update_comics` · `library_download_comic` · `library_import_comics` |
 | Situation | `situation_news` · `situation_dispatch` · `situation_country` |
 | The web | `web_search` · `web_read_page` · `web_open` · `web_fetch_file` |
 | The stack | `homehub_status` |
@@ -142,6 +142,11 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   `library_download_comic` follows a series and asks for issues of it: a run, some,
   every missing one or those still to come. The library's worker finds and shelves
   them. When several series share the name it lists them with ids to choose by.
+  `library_import_comics` shelves comic files you already have: in local mode a
+  path, a pattern like `*.cbz`, or a bare name looked up in Downloads; in either
+  mode a public `https://` link. It files each under the series its name gives (or
+  one you name), making that series if the library doesn't have it, and skips an
+  issue you already have unless told to replace it.
 - **Situation:** read-only: the news as it stands, a day's Dispatch, and one
   country's card with its stories.
 - **The web:** `web_search` asks the stack's SearXNG; `web_read_page` gives a public
@@ -231,7 +236,7 @@ shows what ran.
 | Variable | Mode | Default |
 |---|---|---|
 | `HOMEHUB_URL`, `HOMEHUB_TOKEN`, `HOMEHUB_CA` | stdio | (none) |
-| `HOMEHUB_DOWNLOADS` | stdio | `~/Downloads`: where `library_import_books` looks for a bare file name |
+| `HOMEHUB_DOWNLOADS` | stdio | `~/Downloads`: where `library_import_books` and `library_import_comics` look for a bare file name |
 | `MCP_PUBLIC_URL` | http | (required) How clients reach nginx; sets the OAuth issuer. |
 | `DASHBOARD_URL` | http | `http://dashboard:8000` |
 | `CALENDAR_URL`, `TAPES_URL`, `LIBRARY_URL` | http | the compose service names |
