@@ -403,6 +403,17 @@ async def test_list_books_read_in_a_year(config, backend, fake):
     assert err and "YYYY-MM-DD" in text
 
 
+async def test_list_books_added_this_week(config, backend, fake):
+    fake.on("GET", "library", r"/load_more/0")(lambda r, m: httpx.Response(200, headers={"X-Total-Count": "1"}, json=[
+        {"title": "A", "author": "X", "filename": "a.epub", "finished": False, "progress": 0.1,
+         "added": "2026-12-22T09:00:00+00:00", "last_read": "2026-12-23T12:00:00+00:00"}]))
+    err, text = await run(config, backend, "library_list_books", added_from="2026-12-16")
+    assert text.splitlines()[1] == "A · X · filename=a.epub · added 2026-12-22 · reading, 10%, last read 2026-12-23"
+    assert dict(fake.last().url.params) == {"limit": "100", "view": "all", "added_from": "2026-12-16", "tz": "Europe/London"}
+    err, text = await run(config, backend, "library_list_books", added_to="lately")
+    assert err and "added_to" in text
+
+
 def _saga(fake):
     numbers = ["1", "2", "2.5", "3", "4", "5"]
     fake.on("GET", "library", r"/comics/api/series/3/issues")(lambda r, m: httpx.Response(200, json={

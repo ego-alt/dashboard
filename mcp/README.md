@@ -125,8 +125,8 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
 - **Podcasts:** `tapes_get_podcast` with `show_id` 0 lists loose episodes.
 - **Books:** `library_search_books` finds particular books, many at once, each as
   'Title | Author';
-  `library_list_books` browses by status, an exact tag, words, and when you last
-  read them ("what did I read in 2026"). `library_update_books` tags, untags or
+  `library_list_books` browses by status, an exact tag, words, when you last
+  read them ("what did I read in 2026") and when they were added ("what's new this week"). `library_update_books` tags, untags or
   sets the status of many books at once. `library_set_cover` gives books new
   covers ('filename | picture') from a link (or, in local mode, a file), saved inside its EPUB.
   `library_import_books` shelves EPUBs you

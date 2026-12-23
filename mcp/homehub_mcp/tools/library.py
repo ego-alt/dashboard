@@ -50,6 +50,10 @@ def _title(book: dict) -> str:
     return f"{book['title']} by {book['author']}" if book.get("author") else book["title"]
 
 
+def _added(book: dict) -> str:
+    return f" · added {book['added'][:10]}" if book.get("added") else ""
+
+
 def _state(book: dict) -> str:
     when = f", last read {book['last_read'][:10]}" if book.get("last_read") else ""
     if book.get("finished"):
@@ -198,12 +202,12 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="library_list_books",
         annotations=READ,
         description=(
-            f"Browse the library {BOOKS_PER_PAGE} books a page, with each book's reading status and when the "
-            "user last read it. Newest first, except 'reading' and 'finished', which go by last read. "
+            f"Browse the library {BOOKS_PER_PAGE} books a page, with the day each was added, its reading status and "
+            "when the user last read it. Newest first, except 'reading' and 'finished', which go by last read. "
             "Filter by status, by one of the user's tags (exact, from library_list_tags), by words "
-            "that must all appear in the title, author or a tag, and by when they last read it "
-            "(days at home): 'what did I read in 2026' is status 'finished', from_date 2026-01-01, "
-            "to_date 2026-12-31. To find a particular book by title, use library_search_books."
+            "that must all appear in the title, author or a tag, by when they last read it and by when it was "
+            "added (days at home): 'what did I read in 2026' is status 'finished', from_date 2026-01-01, "
+            "to_date 2026-12-31; 'what's new this week' is added_from the first day. To find a particular book by title, use library_search_books."
         ),
     )
     async def library_list_books(
@@ -212,22 +216,26 @@ def register(server: MCPServer, deps: Deps) -> None:
         query: Annotated[str, Field(description="Title, author or tag words, or ''.")] = "",
         from_date: Annotated[str, Field(description="Last read on or after, YYYY-MM-DD, or ''.")] = "",
         to_date: Annotated[str, Field(description="Last read on or before, YYYY-MM-DD, or ''.")] = "",
+        added_from: Annotated[str, Field(description="Added on or after, YYYY-MM-DD, or ''.")] = "",
+        added_to: Annotated[str, Field(description="Added on or before, YYYY-MM-DD, or ''.")] = "",
         page: Annotated[int, Field(ge=1)] = 1,
     ) -> str:
-        for value, field in ((from_date, "from_date"), (to_date, "to_date")):
+        dates = {"from_date": from_date, "to_date": to_date, "added_from": added_from, "added_to": added_to}
+        for field, value in dates.items():
             if value:
                 parse_date(value, field)
         offset = (page - 1) * BOOKS_PER_PAGE
         books, headers = await call(
             "GET", f"/load_more/{offset}",
             params={"limit": BOOKS_PER_PAGE, "q": query or None, "view": status, "tag": tag or None, "read_from": from_date or None,
-                    "read_to": to_date or None, "tz": deps.config.timezone if (from_date or to_date) else None},
+                    "read_to": to_date or None, "added_from": added_from or None, "added_to": added_to or None,
+                    "tz": deps.config.timezone if any(dates.values()) else None},
             with_headers=True,
         )
         total = int(headers.get("X-Total-Count", len(books)))
         if not books:
             return "No books." if page == 1 else f"No books on page {page} (there are {total})."
-        lines = [f"{b['title']} · {b['author']} · filename={b['filename']}{_state(b)}" for b in books]
+        lines = [f"{b['title']} · {b['author']} · filename={b['filename']}{_added(b)}{_state(b)}" for b in books]
         pages = page_count(total, BOOKS_PER_PAGE)
         return f"Page {page} of {pages} ({total} book{'' if total == 1 else 's'})\n" + "\n".join(lines)
 
