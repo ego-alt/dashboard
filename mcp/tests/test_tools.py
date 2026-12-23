@@ -426,7 +426,43 @@ async def test_mark_comics_takes_ranges_and_lists(config, backend, fake):
     err, text = await run(config, backend, "library_update_comics", series_id=3, issues="#4, 1", state="unread")
     assert [s[0] for s in saved] == [10, 14] and saved[0][1] == {"page": 0, "finished": False}
     err, text = await run(config, backend, "library_update_comics", series_id=3, issues="5")
-    assert err and "no issue #5 in the library" in text and "1, 2, 2.5, 3, 4" in text
+    assert err and "no issue #5 to choose" in text and "1, 2, 2.5, 3, 4" in text
+
+
+def _follows_saga(fake, can_download=True):
+    def issue(n, **more):
+        return {"id": 10 + n, "number": str(n), "has_file": False, "status": "skipped", "released": True, **more}
+
+    issues = [issue(1, has_file=True, status="downloaded"), issue(2, status="snatched"), issue(3), issue(4), issue(5, released=False)]
+    fake.on("POST", "library", r"/comics/api/series/by-name")(lambda r, m: httpx.Response(200, json={
+        "id": 3, "name": "Saga (2012)", "issues": issues, "can_download": can_download}))
+    fake.on("POST", "library", r"/comics/api/issues/bulk")(lambda r, m: httpx.Response(200, json={"changed": 3}))
+    fake.on("PATCH", "library", r"/comics/api/series/3")(lambda r, m: httpx.Response(200, json={"monitor": "all", "wanted": 3}))
+
+
+async def test_download_comic_asks_for_a_run_and_says_what_becomes_of_it(config, backend, fake):
+    _follows_saga(fake)
+    err, text = await run(config, backend, "library_download_comic", series="Saga", issues="1-5", year=2012)
+    assert not err and text == (
+        "Saga (2012) (series #3), asked for: #3, #4; already in the library: #1; already downloading: #2; "
+        "not out yet, so got when they are: #5. library_list_downloads shows what's found.")
+    assert body(fake.requests[0]) == {"name": "Saga", "year": 2012}
+    assert body(fake.last()) == {"ids": [11, 12, 13, 14, 15], "status": "wanted"}
+
+
+@pytest.mark.parametrize("issues, monitor", [("new", "future"), ("All", "all")])
+async def test_download_comic_follows_for_new_or_all(config, backend, fake, issues, monitor):
+    _follows_saga(fake, can_download=False)
+    err, text = await run(config, backend, "library_download_comic", series="comicvine:49901", issues=issues)
+    assert not err and "Wanted now: 3." in text and "Nothing can download yet" in text
+    assert body(fake.last()) == {"monitor": monitor}
+
+
+async def test_download_comic_asks_for_nothing_when_an_issue_doesnt_exist(config, backend, fake):
+    _follows_saga(fake)
+    err, text = await run(config, backend, "library_download_comic", series="Saga", issues="9")
+    assert err and "is followed, but nothing was asked for" in text and "no issue #9" in text
+    assert len(fake.requests) == 1
 
 
 async def test_homehub_status(config, backend, fake):
@@ -527,12 +563,14 @@ async def test_list_downloads_shows_progress_wanted_and_trouble(config, backend,
     fake.on("GET", "library", r"/api/downloads")(lambda r, m: httpx.Response(200, json={
         "active": [{"title": "Dune (epub)", "progress": 0.25, "size": 2_000_000, "status": "downloading", "error": None}],
         "wanted": [{"id": 1, "title": "Piranesi", "author": "Susanna Clarke", "searched_at": "2026-12-22T10:00:00+00:00"}],
+        "wanted_comics": [{"series_id": 3, "series": "Saga (2012)", "numbers": ["1", "2"], "searched_at": None}],
         "attention": [{"title": "Emma (epub)", "status": "failed", "error": "Too slow"}],
         "clients": ["qBittorrent isn't answering."], "paused": False}))
     err, text = await run(config, backend, "library_list_downloads")
     assert not err and text.splitlines() == [
         "downloading: Dune (epub) · 25% · 2 MB · downloading",
         "wanted: Piranesi by Susanna Clarke · last searched 2026-12-22",
+        "wanted: Saga (2012) (series #3) #1, #2",
         "needs attention: Emma (epub) · Too slow",
         "download client: qBittorrent isn't answering.",
     ]

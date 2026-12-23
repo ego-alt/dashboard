@@ -97,7 +97,7 @@ The day marker is intentionally absent: it is never read, shown or set.
 | Getting music | `tapes_download` · `tapes_list_downloads` · `tapes_search_youtube` |
 | Podcasts | `tapes_list_podcasts` · `tapes_get_podcast` · `tapes_add_podcast` |
 | Books | `library_search_books` · `library_list_books` · `library_get_book` · `library_update_books` · `library_set_cover` · `library_import_books` · `library_list_tags` · `library_download_book` · `library_list_downloads` |
-| Comics | `library_list_comics` · `library_get_series` · `library_update_comics` |
+| Comics | `library_list_comics` · `library_get_series` · `library_update_comics` · `library_download_comic` |
 | Situation | `situation_news` · `situation_dispatch` · `situation_country` |
 | The web | `web_search` · `web_read_page` · `web_open` · `web_fetch_file` |
 | The stack | `homehub_now` · `homehub_status` |
@@ -136,6 +136,9 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   downloads the best EPUB and shelves it. `library_list_downloads` shows what's
   downloading, still wanted, or needing attention.
 - **Comics:** `library_update_comics` marks runs of issues read or unread ('1-12').
+  `library_download_comic` follows a series and asks for issues of it: a run, some,
+  every missing one or those still to come. The library's worker finds and shelves
+  them. When several series share the name it lists them with ids to choose by.
 - **Situation:** read-only: the news as it stands, a day's Dispatch, and one
   country's card with its stories.
 - **The web:** `web_search` asks the stack's SearXNG; `web_read_page` gives a public

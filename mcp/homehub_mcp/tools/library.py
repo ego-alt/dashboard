@@ -17,7 +17,7 @@ from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
 from ..common import FETCH, IDEMPOTENT, READ, WRITE, Deps, page_count, parse_date
-from ..constants import BOOKS_PER_PAGE, BOOKS_PER_UPDATE, BOOKS_SUGGESTED, MAX_COVER_BYTES, MAX_FILE_BYTES
+from ..constants import BOOKS_PER_PAGE, BOOKS_PER_UPDATE, BOOKS_SUGGESTED, MAX_COVER_BYTES, MAX_FILE_BYTES, NUMBERS_SHOWN
 from ..fetch import get
 
 STATUS = {"unread": "Unread", "reading": "In Progress", "finished": "Finished"}
@@ -57,6 +57,27 @@ def _issue(i: dict) -> str:
     return line + " · unread"
 
 
+def _numbers(numbers: list[str]) -> str:
+    """'#1, #2, #3', the first ones when there are many."""
+    shown = ", ".join(f"#{n}" for n in numbers[:NUMBERS_SHOWN])
+    more = len(numbers) - NUMBERS_SHOWN
+    return f"{shown} and {more} more" if more > 0 else shown
+
+
+def _wanted_report(chosen: list[dict]) -> str:
+    """What becomes of the issues someone asked for."""
+    groups = {"asked for": [], "already in the library": [], "already downloading": [], "not out yet, so got when they are": []}
+    for issue in chosen:
+        if issue["has_file"]:
+            fate = "already in the library"
+        elif issue["status"] == "snatched":
+            fate = "already downloading"
+        else:
+            fate = "asked for" if issue["released"] else "not out yet, so got when they are"
+        groups[fate].append(issue["number"])
+    return "; ".join(f"{fate}: {_numbers(numbers)}" for fate, numbers in groups.items() if numbers)
+
+
 async def _fetch(url: str) -> tuple[str, bytes]:
     """A book from a public https link: its file name and bytes."""
     book = await get(url, max_bytes=MAX_FILE_BYTES,
@@ -76,7 +97,7 @@ def _pick_issues(issues: list[dict], spec: str) -> list[dict]:
         key = number.strip().lstrip("#").lower()
         if key not in index:
             have = ", ".join(i["number"] for i in issues) or "none"
-            raise AppError(f"There's no issue #{key} in the library for this series (it has: {have}).")
+            raise AppError(f"There's no issue #{key} to choose in this series (there are: {have}).")
         return index[key]
 
     picked: list[int] = []
@@ -374,8 +395,9 @@ def register(server: MCPServer, deps: Deps) -> None:
         annotations=READ,
         description=(
             "What the home server is downloading for the library right now — books and comics, "
-            "with progress — which books are still wanted, and recent downloads that failed or need "
-            "attention. A finished download is already on the shelves; library_search_books finds it."
+            "with progress — which books and issues are still wanted, and recent downloads that failed or need "
+            "attention. A finished download is already on the shelves: library_search_books or "
+            "library_get_series finds it."
         ),
     )
     async def library_list_downloads() -> str:
@@ -396,6 +418,9 @@ def register(server: MCPServer, deps: Deps) -> None:
         for w in data.get("wanted") or []:
             when = f" · last searched {w['searched_at'][:10]}" if w.get("searched_at") else ""
             lines.append(f"wanted: {_title(w)}{when}")
+        for w in data.get("wanted_comics") or []:
+            when = f" · last searched {w['searched_at'][:10]}" if w.get("searched_at") else ""
+            lines.append(f"wanted: {w['series']} (series #{w['series_id']}) {_numbers(w['numbers'])}{when}")
         for d in data.get("attention") or []:
             lines.append(f"needs attention: {d['title']} · {d.get('error') or d['status']}")
         for problem in data.get("clients") or []:
@@ -458,3 +483,41 @@ def register(server: MCPServer, deps: Deps) -> None:
             await call("PUT", f"/comics/api/issues/{i['id']}/progress", json={"page": page, "finished": done})
         numbers = ", ".join(f"#{i['number']}" for i in chosen)
         return f"Marked {len(chosen)} issue(s) of {data['series']['name']} {state}: {numbers}."
+
+    @server.tool(
+        name="library_download_comic",
+        annotations=WRITE,
+        description=(
+            "Ask the home server for comic issues the library doesn't have. It follows the series "
+            "(from ComicVine or Metron) and puts the issues on the wanted list; the server then "
+            "searches your indexers by itself, downloads them and shelves them, which takes minutes. "
+            "library_list_downloads shows how it's going. Several series often share a name: if it "
+            "isn't clear which, nothing is followed and it lists them with ids to try again with. "
+            "Single issues only, not trades or collected editions."
+        ),
+    )
+    async def library_download_comic(
+        series: Annotated[str, Field(min_length=1, description="The series' name, or an id this tool gave, like 'comicvine:49901'.")],
+        issues: Annotated[str, Field(min_length=1, description=(
+            "'1-12' for a run, '3, 5' for some, 'new' for those that come out from now on, or 'all' for "
+            "every missing one and the new ones: a long series is a lot, so only when that's asked for."
+        ))],
+        year: Annotated[int, Field(ge=0, description="The year the series began, or 0.")] = 0,
+    ) -> str:
+        found = await call("POST", "/comics/api/series/by-name", json={"name": series, "year": year or None})
+        name = f"{found['name']} (series #{found['id']})"
+        monitor = {"new": "future", "all": "all"}.get(issues.strip().lower())
+        if monitor:
+            changed = await call("PATCH", f"/comics/api/series/{found['id']}", json={"monitor": monitor})
+            which = "every missing issue" if monitor == "all" else "issues that come out from now on"
+            said = f"Following {name} for {which}. Wanted now: {changed['wanted']}."
+        else:
+            try:
+                chosen = _pick_issues(found["issues"], issues)
+            except AppError as e:
+                raise AppError(f"{name} is followed, but nothing was asked for. {e}") from None
+            await call("POST", "/comics/api/issues/bulk", json={"ids": [i["id"] for i in chosen], "status": "wanted"})
+            said = f"{name}, {_wanted_report(chosen)}."
+        if not found["can_download"]:
+            return f"{said} Nothing can download yet, though: an admin adds an indexer and a download client in the library's Settings."
+        return f"{said} library_list_downloads shows what's found."
