@@ -33,6 +33,10 @@ def _f(filename: str) -> str:
     return quote(filename.strip(), safe="")
 
 
+def _title(book: dict) -> str:
+    return f"{book['title']} by {book['author']}" if book.get("author") else book["title"]
+
+
 def _state(book: dict) -> str:
     when = f", last read {book['last_read'][:10]}" if book.get("last_read") else ""
     if book.get("finished"):
@@ -99,7 +103,7 @@ async def add_book(call, name: str, data: bytes, title: str = "", author: str = 
         "tags": tags or [], "cover_path": staged.get("cover_path"),
     })
     book = res["book"]
-    return f"{name}: added {book['title']} by {book['author']} (filename={book['filename']})."
+    return f"{name}: added {_title(book)} (filename={book['filename']})."
 
 
 def register(server: MCPServer, deps: Deps) -> None:
@@ -264,7 +268,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         note = ""
         if (title and new["title"] != title) or (author and new["author"] != author):
             note = " (Title/author unchanged: only admins can edit them.)"
-        return f"Saved {new['title']} by {new['author']}: status {STATUS_NAME.get(new['status'], new['status'])}, tags {', '.join(new['tags']) or 'none'}.{note}"
+        return f"Saved {_title(new)}: status {STATUS_NAME.get(new['status'], new['status'])}, tags {', '.join(new['tags']) or 'none'}.{note}"
 
     picture = (
         "a public https:// link to the picture itself (not the page it's on), a path, or a bare file name in the "
@@ -354,16 +358,16 @@ def register(server: MCPServer, deps: Deps) -> None:
         author: Annotated[str, Field(description="The author's name, or ''.")] = "",
         even_if_owned: bool = False,
     ) -> str:
-        res = await call("POST", "/api/get/books/by-title", json={"title": title, "author": author, "even_if_owned": even_if_owned})
-        label = res["title"] + (f" by {res['author']}" if res.get("author") else "")
-        if res["status"] == "have":
-            owned = res["owned"]
-            return f"Already on the shelves: {owned['title']} by {owned['author']} (filename={owned['filename']})."
-        if res["status"] == "snatched":
-            return f"Already downloading: {label}. library_list_downloads shows its progress."
-        if not res["can_search"]:
-            return f"{label} is on the wanted list, but there's no indexer to search yet: an admin adds one in the library's Settings."
-        return f"Asked for {label}. The server is searching for it now; library_list_downloads shows what it finds."
+        request = {"title": title, "author": author, "even_if_owned": even_if_owned}
+        answer = await call("POST", "/api/get/books/by-title", json=request)
+        if answer["status"] == "have":
+            owned = answer["owned"]
+            return f"Already on the shelves: {_title(owned)} (filename={owned['filename']})."
+        if answer["status"] == "snatched":
+            return f"Already downloading: {_title(answer)}. library_list_downloads shows its progress."
+        if not answer["can_search"]:
+            return f"{_title(answer)} is on the wanted list, but there's no indexer to search yet: an admin adds one in the library's Settings."
+        return f"Asked for {_title(answer)}. The server is searching for it now; library_list_downloads shows what it finds."
 
     @server.tool(
         name="library_list_downloads",
@@ -391,7 +395,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             lines.append(line)
         for w in data.get("wanted") or []:
             when = f" · last searched {w['searched_at'][:10]}" if w.get("searched_at") else ""
-            lines.append(f"wanted: {w['title']}" + (f" by {w['author']}" if w.get("author") else "") + when)
+            lines.append(f"wanted: {_title(w)}{when}")
         for d in data.get("attention") or []:
             lines.append(f"needs attention: {d['title']} · {d.get('error') or d['status']}")
         for problem in data.get("clients") or []:
