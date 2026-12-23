@@ -532,6 +532,17 @@ async def test_download_book_asks_for_nothing_without_a_clear_match(config, back
     assert [r.method for r in fake.requests] == ["GET"]
 
 
+async def test_download_book_is_honest_when_the_search_times_out(config, backend, fake):
+    def slow(request, m):
+        raise httpx.ReadTimeout("the indexers are slow")
+
+    fake.on("POST", "library", r"/api/wanted/book/4/search")(slow)
+    _open_library(fake, DUNE)
+    err, text = await run(config, backend, "library_download_book", title="Dune", author="Frank Herbert")
+    assert not err, text
+    assert "didn't come back" in text and "ReadTimeout" in text and "library_list_downloads" in text
+
+
 async def test_list_downloads_shows_progress_wanted_and_trouble(config, backend, fake):
     fake.on("GET", "library", r"/api/downloads")(lambda r, m: httpx.Response(200, json={
         "active": [{"title": "Dune (epub)", "progress": 0.25, "size": 2_000_000, "status": "downloading", "error": None}],

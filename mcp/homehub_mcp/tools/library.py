@@ -389,7 +389,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         try:
             grabbed = await call("POST", f"/api/wanted/book/{res['id']}/search")
         except AppError as e:
-            return f"Asked for {label}, but the search didn't work yet: {e}. It stays on the wanted list."
+            return f"Asked for {label}, but the search didn't come back: {e}. The request is saved; library_list_downloads shows what happened to it."
         if grabbed.get("found") is False:
             return (
                 f"Asked for {label}, but nothing fits yet ({grabbed.get('releases', 0)} release(s) "

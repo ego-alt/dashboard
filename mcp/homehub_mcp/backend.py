@@ -89,6 +89,8 @@ class Backend:
                 files=files,
                 headers=self._headers(app, user),
             )
+        except httpx.TimeoutException as e:
+            raise AppError(f"{app} didn't answer in time ({type(e).__name__}); it may still be working on it.") from e
         except httpx.HTTPError as e:
             raise AppError(f"Couldn't reach {app} ({type(e).__name__}). Is it running?") from e
 

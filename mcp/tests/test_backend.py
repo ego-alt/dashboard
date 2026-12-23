@@ -67,3 +67,12 @@ async def test_unreachable_app(config):
     b = InternalBackend(config, transport=httpx.MockTransport(boom))
     with pytest.raises(AppError, match="Couldn't reach calendar"):
         await b.request("calendar", "GET", "/x", user="grey")
+
+
+async def test_a_timed_out_app_may_still_be_working(config):
+    def slow(request):
+        raise httpx.ReadTimeout("too slow")
+
+    b = InternalBackend(config, transport=httpx.MockTransport(slow))
+    with pytest.raises(AppError, match="didn't answer in time"):
+        await b.request("calendar", "GET", "/x", user="grey")
