@@ -122,11 +122,12 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   one song or many (20 searches or 50 links a call), and report on each item.
   `tapes_download` can put what it rips on one of your playlists.
 - **Podcasts:** `tapes_get_podcast` with `show_id` 0 lists loose episodes.
-- **Books:** `library_search_books` finds particular books by title or author;
+- **Books:** `library_search_books` finds particular books, many at once, each as
+  'Title | Author';
   `library_list_books` browses by status, an exact tag, words, and when you last
   read them ("what did I read in 2026"). `library_update_books` tags, untags or
-  sets the status of many books at once. `library_set_cover` gives a book a new
-  cover from a link (or, in local mode, a file), saved inside its EPUB.
+  sets the status of many books at once. `library_set_cover` gives books new
+  covers ('filename | picture') from a link (or, in local mode, a file), saved inside its EPUB.
   `library_import_books` shelves EPUBs you
   already have: in local mode a path, a pattern like `*.epub`, or a bare name
   looked up in Downloads; in either mode a public `https://` link (private

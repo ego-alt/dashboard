@@ -16,8 +16,8 @@ from pydantic import Field
 from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
-from ..common import FETCH, IDEMPOTENT, READ, WRITE, Deps, page_count, parse_date
-from ..constants import BOOKS_PER_PAGE, BOOKS_PER_UPDATE, BOOKS_SUGGESTED, MAX_COVER_BYTES, MAX_FILE_BYTES, NUMBERS_SHOWN
+from ..common import FETCH, IDEMPOTENT, READ, WRITE, Deps, each, page_count, parse_date
+from ..constants import BOOKS_AT_ONCE, BOOKS_PER_CALL, BOOKS_PER_PAGE, BOOKS_PER_SEARCH, BOOKS_PER_UPDATE, BOOKS_SUGGESTED, MAX_COVER_BYTES, MAX_FILE_BYTES, NUMBERS_SHOWN
 from ..fetch import get
 
 STATUS = {"unread": "Unread", "reading": "In Progress", "finished": "Finished"}
@@ -27,6 +27,18 @@ STATUS_NAME = {v: k for k, v in STATUS.items()}
 FilenameArg = Annotated[
     str, Field(description="The book's filename, as library_search_books or library_list_books give it.")
 ]
+
+
+BookLines = Annotated[
+    list[Annotated[str, Field(min_length=1)]],
+    Field(min_length=1, max_length=BOOKS_PER_CALL, description="Each as 'Title | Author', or just 'Title'."),
+]
+
+
+def _pair(line: str) -> tuple[str, str]:
+    """The two sides of 'this | that'; the second is '' without a bar."""
+    first, _, second = line.rpartition("|") if "|" in line else (line, "", "")
+    return first.strip(), second.strip()
 
 
 def _f(filename: str) -> str:
@@ -160,20 +172,26 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="library_search_books",
         annotations=READ,
         description=(
-            "Find particular books by title and/or author, e.g. to check whether the user owns one. "
+            "Find particular books by title and/or author, e.g. to check which of a list the user owns. "
             "Matches loosely (subtitles, editions, name order) and returns the closest books, best "
             "first, with their filenames. To browse by status, tag or reading dates, use "
             "library_list_books."
         ),
     )
-    async def library_search_books(title: str = "", author: str = "") -> str:
-        res = await call("GET", "/books", params={"title": title or None, "author": author or None})
-        if not res["matches"]:
-            return "No book in the library matches."
-        return "\n".join(
-            f"{m['title']} · {m['author']} · filename={m['filename']} · match {m['score']}"
-            for m in res["matches"]
-        )
+    async def library_search_books(
+        books: Annotated[list[Annotated[str, Field(min_length=1)]], Field(
+            min_length=1, max_length=BOOKS_PER_SEARCH, description="Each as 'Title | Author', 'Title', or '| Author'.")],
+    ) -> str:
+        async def search(line: str) -> str:
+            title, author = _pair(line)
+            res = await call("GET", "/books", params={"title": title or None, "author": author or None})
+            if not res["matches"]:
+                return f"'{line}': no book in the library matches."
+            return "\n".join([f"'{line}':"] + [
+                f"{m['title']} · {m['author']} · filename={m['filename']} · match {m['score']}" for m in res["matches"]
+            ])
+
+        return await each(books, search, BOOKS_AT_ONCE, between="\n\n")
 
     @server.tool(
         name="library_list_books",
@@ -201,7 +219,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         offset = (page - 1) * BOOKS_PER_PAGE
         books, headers = await call(
             "GET", f"/load_more/{offset}",
-            params={"q": query or None, "view": status, "tag": tag or None, "read_from": from_date or None,
+            params={"limit": BOOKS_PER_PAGE, "q": query or None, "view": status, "tag": tag or None, "read_from": from_date or None,
                     "read_to": to_date or None, "tz": deps.config.timezone if (from_date or to_date) else None},
             with_headers=True,
         )
@@ -300,27 +318,39 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="library_set_cover",
         annotations=FETCH,
         description=(
-            f"Give a book a new cover, replacing the one it has. `image` is {picture}; JPG, PNG, WebP or GIF, "
-            "ideally upright. It's saved inside the book's EPUB. Only admins can do this, and whoever added the book."
+            f"Give books new covers, replacing the ones they have. Each picture is {picture}; JPG, PNG, WebP or GIF, "
+            "ideally upright. It's saved inside the book's EPUB. Only admins can do this, and whoever added the book. "
+            "Give every cover in one call; reports on each."
         ),
     )
-    async def library_set_cover(filename: FilenameArg, image: Annotated[str, Field(min_length=1)]) -> str:
+    async def library_set_cover(
+        covers: Annotated[list[Annotated[str, Field(min_length=1)]], Field(
+            min_length=1, max_length=BOOKS_PER_CALL, description="Each as 'filename | picture', the book's filename first.")],
+    ) -> str:
         too_big = f"That picture is over {MAX_COVER_BYTES // 1_000_000} MB, too big for a cover."
-        image = image.strip()
-        if image.startswith(("http://", "https://")):
-            data = (await get(image, max_bytes=MAX_COVER_BYTES, too_big=too_big)).data
-        elif not deps.local_files:
-            raise AppError("Give a link to the picture: this server can't see the user's files.")
-        else:
+
+        async def picture_data(image: str) -> bytes:
+            if image.startswith(("http://", "https://")):
+                return (await get(image, max_bytes=MAX_COVER_BYTES, too_big=too_big)).data
+            if not deps.local_files:
+                raise AppError("Give a link to the picture: this server can't see the user's files.")
             path = pathlib.Path(downloads, os.path.expanduser(image))
             try:
                 if path.stat().st_size > MAX_COVER_BYTES:
                     raise AppError(too_big)
-                data = await asyncio.to_thread(path.read_bytes)
+                return await asyncio.to_thread(path.read_bytes)
             except OSError as e:
                 raise AppError(f"Couldn't read {path} ({e.strerror or e}).") from None
-        await call("POST", "/update_cover", files={"cover": ("cover", data), "filename": (None, filename.strip())})
-        return f"Changed the cover of {filename.strip()}."
+
+        async def change(line: str) -> str:
+            filename, image = _pair(line)
+            if not filename or not image:
+                raise AppError("Give the book's filename and its picture, as 'filename | picture'.")
+            data = await picture_data(image)
+            await call("POST", "/update_cover", files={"cover": ("cover", data), "filename": (None, filename)})
+            return f"Changed the cover of {filename}."
+
+        return await each(covers, change, BOOKS_AT_ONCE)
 
     @server.tool(
         name="library_import_books",
@@ -366,29 +396,30 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="library_download_book",
         annotations=WRITE,
         description=(
-            "Ask the home server for a book the library doesn't have. It finds the book on Open "
-            "Library and puts it on the wanted list; the server then searches your indexers for an "
+            "Ask the home server for books the library doesn't have, all of them in one call. It finds each on "
+            "Open Library and puts it on the wanted list; the server then searches your indexers for an "
             "EPUB by itself, downloads the best match and shelves it, which takes minutes. "
             "library_list_downloads shows how it's going. If you already have the EPUB file or a "
             "link to it, use library_import_books instead. If the library already has the book it "
-            "says which one; pass even_if_owned if that's a different book, or for another copy."
+            "says which one; pass even_if_owned if that's a different book, or for another copy. "
+            "Reports on each book."
         ),
     )
-    async def library_download_book(
-        title: Annotated[str, Field(min_length=1, description="The book's title.")],
-        author: Annotated[str, Field(description="The author's name, or ''.")] = "",
-        even_if_owned: bool = False,
-    ) -> str:
-        request = {"title": title, "author": author, "even_if_owned": even_if_owned}
-        answer = await call("POST", "/api/get/books/by-title", json=request)
-        if answer["status"] == "have":
-            owned = answer["owned"]
-            return f"Already on the shelves: {_title(owned)} (filename={owned['filename']})."
-        if answer["status"] == "snatched":
-            return f"Already downloading: {_title(answer)}. library_list_downloads shows its progress."
-        if not answer["can_search"]:
-            return f"{_title(answer)} is on the wanted list, but there's no indexer to search yet: an admin adds one in the library's Settings."
-        return f"Asked for {_title(answer)}. The server is searching for it now; library_list_downloads shows what it finds."
+    async def library_download_book(books: BookLines, even_if_owned: bool = False) -> str:
+        async def ask(line: str) -> str:
+            title, author = _pair(line)
+            request = {"title": title, "author": author, "even_if_owned": even_if_owned}
+            answer = await call("POST", "/api/get/books/by-title", json=request)
+            if answer["status"] == "have":
+                owned = answer["owned"]
+                return f"Already on the shelves: {_title(owned)} (filename={owned['filename']})."
+            if answer["status"] == "snatched":
+                return f"Already downloading: {_title(answer)}. library_list_downloads shows its progress."
+            if not answer["can_search"]:
+                return f"{_title(answer)} is on the wanted list, but there's no indexer to search yet: an admin adds one in the library's Settings."
+            return f"Asked for {_title(answer)}. The server is searching for it now; library_list_downloads shows what it finds."
+
+        return await each(books, ask, BOOKS_AT_ONCE)
 
     @server.tool(
         name="library_list_downloads",

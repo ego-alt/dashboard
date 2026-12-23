@@ -4,7 +4,6 @@ music from links, and podcasts."""
 
 from __future__ import annotations
 
-import asyncio
 from datetime import datetime
 from typing import Annotated, Literal
 
@@ -13,7 +12,7 @@ from pydantic import Field
 from mcp.server.mcpserver import MCPServer
 
 from ..backend import AppError
-from ..common import FETCH, IDEMPOTENT, READ, SEARCH, WRITE, Deps, capped, ago, duration, page_count, parse_date
+from ..common import FETCH, IDEMPOTENT, READ, SEARCH, WRITE, Deps, ago, capped, duration, each, page_count, parse_date
 from ..constants import TAPES_SHOWN, TAPES_SUGGESTED, YOUTUBE_SEARCHES_AT_ONCE
 
 
@@ -408,19 +407,13 @@ def register(server: MCPServer, deps: Deps) -> None:
         queries: Annotated[list[Annotated[str, Field(min_length=1)]], Field(min_length=1, max_length=20)],
         limit: Annotated[int, Field(ge=1, le=20, description="Results per search.")] = 5,
     ) -> str:
-        turns = asyncio.Semaphore(YOUTUBE_SEARCHES_AT_ONCE)
-
         async def search(query: str) -> str:
-            async with turns:
-                try:
-                    results = await call("GET", "/api/youtube/search", params={"q": query, "limit": limit})
-                except AppError as e:
-                    return f"'{query}': {e}"
+            results = await call("GET", "/api/youtube/search", params={"q": query, "limit": limit})
             if not results:
                 return f"'{query}': nothing found."
             return "\n".join([f"'{query}':", *map(_video, results)])
 
-        return "\n\n".join(await asyncio.gather(*map(search, dict.fromkeys(queries))))
+        return await each(queries, search, YOUTUBE_SEARCHES_AT_ONCE, between="\n\n")
 
     @server.tool(
         name="tapes_list_podcasts",

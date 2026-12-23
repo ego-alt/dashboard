@@ -313,7 +313,7 @@ async def test_tapes_search_youtube_for_many_songs_keeps_their_order(config, bac
     err, text = await run(config, backend, "tapes_search_youtube", queries=["a", "zzzz", "down", "b", "a"])
     assert not err, text
     assert text.split("\n\n") == ["'a':\nA · 1:00 · https://www.youtube.com/watch?v=a", "'zzzz': nothing found.",
-                                  "'down': Couldn't search YouTube.", "'b':\nB · 1:00 · https://www.youtube.com/watch?v=b"]
+                                  "down: Couldn't search YouTube.", "'b':\nB · 1:00 · https://www.youtube.com/watch?v=b"]
 
 
 async def test_list_books_shows_each_books_status(config, backend, fake):
@@ -324,7 +324,7 @@ async def test_list_books_shows_each_books_status(config, backend, fake):
     err, text = await run(config, backend, "library_list_books", query="noir")
     assert text.splitlines() == ["Page 1 of 1 (3 books)", "A · X · filename=a.epub · finished",
                                  "B · Y · filename=b.epub · reading, 42%", "C · Z · filename=c.epub"]
-    assert dict(fake.last().url.params) == {"q": "noir", "view": "all"}
+    assert dict(fake.last().url.params) == {"limit": "100", "q": "noir", "view": "all"}
 
 
 async def test_search_songs_newest_first_or_by_words(config, backend, fake):
@@ -398,7 +398,7 @@ async def test_list_books_read_in_a_year(config, backend, fake):
         {"title": "A", "author": "X", "filename": "a.epub", "finished": True, "progress": None, "last_read": "2026-03-01T12:00:00+00:00"}]))
     err, text = await run(config, backend, "library_list_books", status="finished", tag="Noir", from_date="2026-01-01", to_date="2026-12-31")
     assert text.splitlines()[1] == "A · X · filename=a.epub · finished, last read 2026-03-01"
-    assert dict(fake.last().url.params) == {"view": "finished", "tag": "Noir", "read_from": "2026-01-01", "read_to": "2026-12-31", "tz": "Europe/London"}
+    assert dict(fake.last().url.params) == {"limit": "100", "view": "finished", "tag": "Noir", "read_from": "2026-01-01", "read_to": "2026-12-31", "tz": "Europe/London"}
     err, text = await run(config, backend, "library_list_books", from_date="last year")
     assert err and "YYYY-MM-DD" in text
 
@@ -547,7 +547,7 @@ DUNE = {"title": "Dune", "author": "Frank Herbert"}
 ])
 async def test_download_book_says_what_the_library_did(config, backend, fake, answer, says):
     fake.on("POST", "library", r"/api/get/books/by-title")(lambda r, m: httpx.Response(200, json={**DUNE, **answer}))
-    err, text = await run(config, backend, "library_download_book", title="dune", author="Herbert")
+    err, text = await run(config, backend, "library_download_book", books=["dune | Herbert"])
     assert not err and says in text
     assert body(fake.last()) == {"title": "dune", "author": "Herbert", "even_if_owned": False} and len(fake.requests) == 1
 
@@ -555,8 +555,35 @@ async def test_download_book_says_what_the_library_did(config, backend, fake, an
 async def test_download_book_passes_on_the_near_misses(config, backend, fake):
     fake.on("POST", "library", r"/api/get/books/by-title")(
         lambda r, m: httpx.Response(404, json={"error": "No clear match, so nothing was asked for. Open Library has: Dune Messiah."}))
-    err, text = await run(config, backend, "library_download_book", title="Dune")
+    err, text = await run(config, backend, "library_download_book", books=["Dune"])
     assert err and "Open Library has: Dune Messiah" in text
+
+
+async def test_download_book_asks_for_many_and_reports_each(config, backend, fake):
+    @fake.on("POST", "library", r"/api/get/books/by-title")
+    def ask(request, m):
+        asked = body(request)
+        if asked["title"] == "Nope":
+            return httpx.Response(404, json={"error": "No clear match."})
+        return httpx.Response(200, json={**asked, "status": "wanted", "can_search": True})
+
+    err, text = await run(config, backend, "library_download_book", books=["Emma | Jane Austen", "Nope", "Stand by Me"])
+    lines = text.splitlines()
+    assert not err and len(lines) == 3
+    assert lines[0].startswith("Asked for Emma by Jane Austen.") and lines[1] == "Nope: No clear match."
+    assert lines[2].startswith("Asked for Stand by Me.")
+
+
+async def test_search_books_says_which_of_a_list_are_owned(config, backend, fake):
+    @fake.on("GET", "library", r"/books")
+    def search(request, m):
+        owned = request.url.params.get("title") == "Emma"
+        return httpx.Response(200, json={"matches": [{"title": "Emma", "author": "Jane Austen", "filename": "emma.epub", "score": 100}] if owned else []})
+
+    err, text = await run(config, backend, "library_search_books", books=["Emma | Austen", "| Le Guin"])
+    assert not err and text.split("\n\n") == [
+        "'Emma | Austen':\nEmma · Jane Austen · filename=emma.epub · match 100", "'| Le Guin': no book in the library matches."]
+    assert {tuple(r.url.params.items()) for r in fake.requests} == {(("title", "Emma"), ("author", "Austen")), (("author", "Le Guin"),)}
 
 
 async def test_list_downloads_shows_progress_wanted_and_trouble(config, backend, fake):
@@ -580,18 +607,18 @@ async def test_set_cover_sends_a_picture_from_downloads(config, backend, fake, t
     config = replace(config, downloads_dir=str(tmp_path))
     (tmp_path / "dune.png").write_bytes(b"PNG-dune")
     fake.on("POST", "library", r"/update_cover")(lambda r, m: httpx.Response(200, json={"cover": "/c", "thumb": "/t"}))
-    err, text = await run(config, backend, "library_set_cover", filename="Dune.epub", image="dune.png")
+    err, text = await run(config, backend, "library_set_cover", covers=["Dune.epub | dune.png"])
     assert not err and text == "Changed the cover of Dune.epub."
     sent = fake.last().content
     assert b"PNG-dune" in sent and b'name="filename"\r\n\r\nDune.epub' in sent
-    err, text = await run(config, backend, "library_set_cover", filename="Dune.epub", image="gone.png")
+    err, text = await run(config, backend, "library_set_cover", covers=["Dune.epub | gone.png"])
     assert err and "Couldn't read" in text and len(fake.requests) == 1
 
 
 async def test_set_cover_refuses_private_links_and_passes_on_the_apps_answer(config, backend, fake, tmp_path):
-    err, text = await run(config, backend, "library_set_cover", filename="Dune.epub", image="https://127.0.0.1/c.png")
+    err, text = await run(config, backend, "library_set_cover", covers=["Dune.epub | https://127.0.0.1/c.png"])
     assert err and "private network" in text and fake.requests == []
     (tmp_path / "page.png").write_bytes(b"<html>")
     fake.on("POST", "library", r"/update_cover")(lambda r, m: httpx.Response(400, json={"error": "That isn't a picture."}))
-    err, text = await run(config, backend, "library_set_cover", filename="Dune.epub", image=str(tmp_path / "page.png"))
+    err, text = await run(config, backend, "library_set_cover", covers=[f"Dune.epub | {tmp_path / 'page.png'}"])
     assert err and "That isn't a picture." in text

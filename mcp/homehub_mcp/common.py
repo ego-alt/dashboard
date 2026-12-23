@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import asyncio
 from collections.abc import Awaitable, Callable
 from dataclasses import dataclass
 from datetime import UTC, date, datetime, tzinfo
@@ -91,6 +92,26 @@ def shorten(text: str, limit: int) -> str:
     """The text on one line, cut at `limit` characters."""
     text = " ".join(text.split())
     return text if len(text) <= limit else text[:limit] + "…"
+
+
+async def each(items: list[str], work: Callable[[str], Awaitable[str]], at_once: int, between: str = "\n") -> str:
+    """What `work` says of every item (once each), in order. One that fails says why; it's an error only if all do."""
+    turns = asyncio.Semaphore(at_once)
+    failed = []
+
+    async def report(item: str) -> str:
+        async with turns:
+            try:
+                return await work(item)
+            except AppError as e:
+                failed.append(item)
+                return f"{item}: {e}"
+
+    items = list(dict.fromkeys(items))
+    said = between.join(await asyncio.gather(*map(report, items)))
+    if len(failed) == len(items):
+        raise AppError(said)
+    return said
 
 
 def capped(lines: list[str], limit: int, hint: str = "") -> str:
