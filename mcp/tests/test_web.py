@@ -82,13 +82,29 @@ async def test_read_page_in_parts_and_after_a_redirect(config, backend, pages):
     ("https://router.home/", "private network"), ("https://hop.test/", "private network"), ("file:///etc/passwd", "must start with"),
     ("https://a.test:8443/", "usual web ports"), ("https://a.test/pdf", "application/pdf"), ("https://a.test/empty", "no readable text"),
     ("https://a.test/gone", "404"), ("https://[bad", "isn't a link")])
-async def test_read_page_refuses(config, backend, pages, url, why):
+async def test_read_page_refuses(config, backend, pages, monkeypatch, url, why):
+    monkeypatch.setattr(web, "browser_path", lambda: None)
     pages["https://hop.test/"] = httpx.Response(302, headers={"location": "https://router.home/admin"})
     pages["https://a.test/pdf"] = httpx.Response(200, headers={"content-type": "application/pdf"}, content=b"%PDF")
     pages["https://a.test/empty"] = httpx.Response(200, headers={"content-type": "text/html"}, content=b"<div id=app></div>")
     pages["https://a.test/gone"] = httpx.Response(404)
     err, text = await run(config, backend, "web_read_page", url=url)
     assert err and why in text
+
+
+async def test_read_page_opens_a_browser_when_scripts_write_the_page(config, backend, pages, monkeypatch):
+    opened = []
+
+    async def render(url):
+        opened.append(url)
+        return "<title>App</title><main><p>Written by a script, once the browser has run it.</p></main>"
+
+    monkeypatch.setattr(web, "browser_path", lambda: "/browser")
+    monkeypatch.setattr(web, "render", render)
+    pages["https://a.test/app"] = httpx.Response(200, headers={"content-type": "text/html"}, text="<div id=app></div>")
+    err, text = await run(config, backend, "web_read_page", url="https://a.test/app")
+    assert not err and "App\nhttps://a.test/app" in text and "Written by a script" in text
+    assert opened == ["https://a.test/app"]
 
 
 @pytest.mark.parametrize("host", ["127.0.0.1", "192.168.1.1", "100.64.0.1", "::1", "169.254.169.254"])

@@ -142,7 +142,7 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
 - **Situation:** read-only: the news as it stands, a day's Dispatch, and one
   country's card with its stories.
 - **The web:** `web_search` asks the stack's SearXNG; `web_read_page` gives a public
-  page's text, in parts. `web_open` lists a page's links and controls, or those a
+  page's text, in parts, opening it in the browser if it's empty without its scripts. `web_open` lists a page's links and controls, or those a
   selector picks. `web_fetch_file` downloads a file from its link or from the page
   that offers it, into the library (EPUB) or Downloads (local mode). For links that
   scripts add, both open the page in a headless Chromium if there's one at

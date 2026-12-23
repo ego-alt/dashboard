@@ -25,9 +25,11 @@ from ..constants import (
     MAX_FILE_BYTES,
     MAX_FILE_HOPS,
     MAX_PAGE_BYTES,
+    MIN_PAGE_CHARS,
     OPEN_PAGE_TIMEOUT,
     PAGE_CHARS,
     READ_PAGE_TIMEOUT,
+    RENDER_PAGE_TIMEOUT,
 )
 from ..fetch import Fetched, get
 from ..files import TYPES, Link, file_name, links, same_file, save, sniff
@@ -137,14 +139,16 @@ def register(server: MCPServer, deps: Deps) -> None:
         annotations=SEARCH,
         description=(
             "Read a web page as plain text, from a link web_search gave or the user sent. Long pages "
-            "come in parts. Can't sign in, run a page's scripts or read PDFs."
+            "come in parts. A page that's empty until its scripts run is opened in a browser. Can't sign in or read PDFs. "
+            "For a page's links and controls, use web_open."
         ),
     )
     async def web_read_page(
         url: Annotated[str, Field(min_length=1, max_length=2000)],
         part: Annotated[int, Field(ge=1)] = 1,
     ) -> str:
-        page = await _within(READ_PAGE_TIMEOUT, _page(url), "That page took too long to answer.")
+        late = "That page took too long to answer."
+        page = await _within(READ_PAGE_TIMEOUT, _page(url), late)
         kind = page.headers.get("content-type", "")
         if kind and not re.match(r"(text/|application/(xhtml|json|xml))", kind):
             raise AppError(f"That link is a file ({kind.split(';')[0]}), not a page to read.")
@@ -152,8 +156,10 @@ def register(server: MCPServer, deps: Deps) -> None:
         title = ""
         if "html" in kind or not kind:
             title, text = await asyncio.to_thread(page_text, text)
-        if len(text) < 40:
-            raise AppError("There's no readable text on that page; it may need a browser. Try another result.")
+            if len(text) < MIN_PAGE_CHARS and browser_path():
+                title, text = await asyncio.to_thread(page_text, await _within(RENDER_PAGE_TIMEOUT, render(page.url), late))
+        if len(text) < MIN_PAGE_CHARS:
+            raise AppError("There's no readable text on that page. Try another result.")
         parts = page_count(len(text), PAGE_CHARS)
         if part > parts:
             raise AppError(f"That page has only {parts} part(s).")
@@ -164,8 +170,8 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="web_open",
         annotations=SEARCH,
         description=(
-            "Open a web page in a browser and report its title, text, and the links and controls on it — for pages "
-            "whose links a plain read can't see because scripts add them. Give a selector (such as 'main a[href]' or "
+            "Open a web page in a browser and report its title, text, and the links and controls on it — to "
+            "find a link or a button on it; web_read_page is better for reading. Give a selector (such as 'main a[href]' or "
             "'a.download') to list just those elements."
         ),
     )
