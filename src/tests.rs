@@ -726,6 +726,7 @@ async fn a_device_reports_itself() {
 async fn apps_report_their_own_calls() {
     let home = Home::new().await;
     let mut root = home.admin().await;
+    home.docker.put("/containers/json", json!([container("library", "running", "Up", json!({"homehub.name": "Library"}))]));
     let call = json!({"app": "library", "input": 100, "cached": 80, "output": 10});
     assert_eq!(home.visitor().json("/models/calls", call.clone()).await.status, 401);
     assert_eq!(home.visitor().with("x-internal-auth", "no").json("/models/calls", call.clone()).await.status, 401);
@@ -733,7 +734,21 @@ async fn apps_report_their_own_calls() {
         assert_eq!(home.visitor().with("x-internal-auth", "s3cret").json("/models/calls", call.clone()).await.status, 200);
     }
     let usage = root.get("/models/usage?days=1").await.json();
-    assert_eq!(usage["apps"], json!([{"app": "library", "calls": 2, "input": 200, "cached": 160, "output": 20}]));
+    assert_eq!(usage["apps"], json!([{"app": "Library", "calls": 2, "input": 200, "cached": 160, "output": 20}]));
+
+    // What was called before the first app reported isn't held against the apps.
+    home.app
+        .db
+        .run("INSERT INTO devices (id, name, key_hash, created_at, report) VALUES (1, 'mac', 'x', ?, '{}')", [Stamp::now()])
+        .unwrap();
+    let now = Stamp::now().hour();
+    for (hour, calls) in [(now - TimeDelta::hours(1), 7000), (now, 5)] {
+        let sql = "INSERT INTO model_hours (device_id, model, hour, calls, input, cached, output) VALUES (1, 'qwen', ?, ?, 900, 300, 50)";
+        home.app.db.run(sql, params![hour, calls]).unwrap();
+    }
+    let usage = root.get("/models/usage?days=7").await.json();
+    assert_eq!(usage["other"], json!({"calls": 3, "input": 700, "cached": 140, "output": 30}));
+    assert_eq!(usage["since"], json!(now.iso()));
     assert_eq!(usage["prices"].as_array().unwrap().len(), 3);
 }
 

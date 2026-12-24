@@ -91,6 +91,8 @@ struct Period {
 }
 
 /// Calls and tokens for each of the viewer's own days (`tz` minutes east), and each app's part.
+/// The parts, and `other` (calls no app reported), count from when apps began reporting:
+/// before that there's no telling who called.
 async fn usage(State(app): Ctx, _: Admin, Query(period): Query<Period>) -> Result<impl IntoResponse> {
     let (days, tz) = (period.days.clamp(1, 90), period.tz.clamp(-1440, 1440));
     let offset = TimeDelta::minutes(tz);
@@ -118,6 +120,20 @@ async fn usage(State(app): Ctx, _: Admin, Query(period): Query<Period>) -> Resul
             Day { date, counts }
         })
         .collect();
+    let began = app.db.get("SELECT min(hour) FROM app_hours", [], |r| r.get::<_, Option<Stamp>>(0))?.flatten();
+    let since = began.map_or(start, |b| b.max(start));
+    let counts = |r: &Row| Ok(Counts { calls: r.get(0)?, input: r.get(1)?, cached: r.get(2)?, output: r.get(3)? });
+    let mut other = app
+        .db
+        .get(
+            "SELECT ifnull(sum(calls), 0), ifnull(sum(input), 0), ifnull(sum(cached), 0), ifnull(sum(output), 0)
+             FROM model_hours WHERE hour >= ?",
+            [since],
+            counts,
+        )?
+        .unwrap_or_default();
+    let containers = app.docker.list().await.unwrap_or_default();
+    let title = |name: String| containers.iter().find(|c| c.name() == name).map_or(name.clone(), |c| c.title().into());
     let apps: Vec<_> = app
         .db
         .all(
@@ -126,7 +142,13 @@ async fn usage(State(app): Ctx, _: Admin, Query(period): Query<Period>) -> Resul
             named,
         )?
         .into_iter()
-        .map(|(app, counts)| AppShare { app, counts })
+        .map(|(app, counts)| {
+            other.calls -= counts.calls;
+            other.input -= counts.input;
+            other.cached -= counts.cached;
+            other.output -= counts.output;
+            AppShare { app: title(app), counts }
+        })
         .collect();
-    Ok(Json(json!({"days": days, "apps": apps, "prices": PRICES})))
+    Ok(Json(json!({"days": days, "apps": apps, "other": other, "since": (since > start).then_some(since), "prices": PRICES})))
 }
