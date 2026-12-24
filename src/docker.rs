@@ -89,8 +89,6 @@ pub struct Stats {
     online_cpus: u64,
     mem_used_mb: f64,
     mem_percent: f64,
-    network_rx_bytes: u64,
-    network_tx_bytes: u64,
 }
 
 #[derive(Serialize)]
@@ -145,7 +143,6 @@ impl Docker {
     async fn stats(&self, id: &str) -> Option<Stats> {
         let s: Value = self.get(&format!("/containers/{id}/stats?stream=false&one-shot=true")).await.ok()?.json().await.ok()?;
         let (cpu, memory) = (&s["cpu_stats"], &s["memory_stats"]);
-        let network = |key: &str| s["networks"].as_object().map_or(0, |n| n.values().filter_map(|i| i[key].as_u64()).sum());
         // What the container needs, without the file cache the kernel would give back.
         let used = memory["usage"].as_u64()?.saturating_sub(memory["stats"]["inactive_file"].as_u64().unwrap_or(0)) as f64;
         let limit = memory["limit"].as_f64().filter(|l| *l > 0.0);
@@ -155,8 +152,6 @@ impl Docker {
             online_cpus: cpu["online_cpus"].as_u64().unwrap_or(1),
             mem_used_mb: round(used / MB, 1),
             mem_percent: limit.map_or(0.0, |l| round(100.0 * used / l, 1)),
-            network_rx_bytes: network("rx_bytes"),
-            network_tx_bytes: network("tx_bytes"),
         })
     }
 

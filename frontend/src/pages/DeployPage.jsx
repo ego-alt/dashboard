@@ -104,13 +104,13 @@ function Name({ a }) {
 function AppTable({ rows }) {
   return (
     <div className="@container">
-      <table className="hidden min-w-full text-sm @3xl:table">
+      <table className="hidden w-full table-fixed text-sm @4xl:table">
         <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
           <tr>
-            <th className="px-4 py-2 font-medium">App</th>
-            <th className="px-3 py-2 font-medium">Running</th>
-            <th className="px-3 py-2 font-medium">Latest on GitHub</th>
-            <th className="px-3 py-2 font-medium">Status</th>
+            <th className="w-[22%] px-4 py-2 font-medium">App</th>
+            <th className="w-[17%] px-3 py-2 font-medium">Running</th>
+            <th className="w-[19%] px-3 py-2 font-medium">Latest on GitHub</th>
+            <th className="w-[18%] px-3 py-2 font-medium">Status</th>
             <th className="px-4 py-2"></th>
           </tr>
         </thead>
@@ -131,7 +131,7 @@ function AppTable({ rows }) {
           ))}
         </tbody>
       </table>
-      <ul className="divide-y divide-[var(--color-border)] @3xl:hidden">
+      <ul className="divide-y divide-[var(--color-border)] @4xl:hidden">
         {rows.map(({ a, s, props }) => (
           <li key={a.name} className="space-y-1.5 px-4 py-3">
             <div className="flex items-center gap-2">
@@ -194,7 +194,6 @@ function AddApp({ onAdded, onClose }) {
       title="Add an app"
       description={`Any repo under ${owner || 'your account'} with a Dockerfile, a homestack.toml and a CI workflow. It's served at /<repo name>/ behind your sign-in. A phone app (kind = "android") needs no Dockerfile and is installed from Services.`}
       aside={<button className="btn btn-ghost" onClick={onClose} aria-label="Close" title="Close">×</button>}
-      className="mb-6"
     >
       {error && <p className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
       {repos === null ? (
@@ -349,6 +348,7 @@ export default function DeployPage() {
         }
       />
 
+      <div className="space-y-6">
       {adding && (
         <AddApp
           onClose={() => setAdding(false)}
@@ -376,10 +376,11 @@ export default function DeployPage() {
       </Panel>
 
       {[...new Set((apps || []).filter((a) => a.device).map((a) => a.device.name))].map((name) => (
-        <Panel key={name} flush className="mt-6" title={name} description="Deploys only when you ask: it pulls the latest commit and restarts the app.">
+        <Panel key={name} flush title={name} description="Deploys only when you ask: it pulls the latest commit and restarts the app.">
           <AppTable rows={apps.filter((a) => a.device?.name === name).map(row)} />
         </Panel>
       ))}
+      </div>
 
       {logFor && (
         <LogsDrawer title={`deploy · ${logFor}`} fetchText={fetchLog} onClose={() => setLogFor(null)} />

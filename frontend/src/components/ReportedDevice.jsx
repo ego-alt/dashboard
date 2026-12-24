@@ -1,9 +1,9 @@
 import { useState } from 'preact/hooks';
 import { deviceAction, removeDevice } from '../api';
 import { age, ago, secondsSince, sentence } from '../lib/format';
-import { PROBLEM_RANK, STATE } from '../lib/state';
+import { PROBLEM_RANK } from '../lib/state';
 import DeviceCard from './DeviceCard.jsx';
-import { StateDot, UptimeStrip } from './Status.jsx';
+import ServiceTable from './ServiceTable.jsx';
 
 /** A device that reports itself (device/reporter.py), and does what its apps'
  * homestack.toml allow when asked. */
@@ -39,6 +39,14 @@ export default function ReportedDevice({ device: d, uptime, now, startOpen, onCh
     }
   }
 
+  const row = (s) => ({
+    name: `${d.name}/${s.name}`, title: s.name, state: d.online ? s.state : 'unknown',
+    pending: restarting === s.name && 'restarting…',
+    uptime: d.online && s.since && `up ${age(secondsSince(s.since, now))}`,
+    onLogs: d.online && s.actions.includes('logs') ? () => onLogs(d, s) : null,
+    actions: d.online && s.actions.includes('restart') ? [['Restart', () => restart(s), !!restarting]] : [],
+  });
+
   return (
     <DeviceCard
       name={d.name}
@@ -49,33 +57,8 @@ export default function ReportedDevice({ device: d, uptime, now, startOpen, onCh
       startOpen={startOpen || !d.online || (worst && worst.state !== 'up')}
     >
       {notice && <p className="px-4 pt-3 text-sm text-[var(--color-text-secondary)]" aria-live="polite">{notice}</p>}
-      <ul className="divide-y divide-[var(--color-border)] border-b border-[var(--color-border)] empty:hidden">
-        {d.services.map((s) => {
-          const state = d.online ? s.state : 'unknown';
-          return (
-            <li key={s.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-sm">
-              <span className="min-w-0 flex-1 truncate font-mono lowercase sm:w-32 sm:flex-none text-[var(--color-text-primary)]">{s.name}</span>
-              <span className={`flex items-center gap-1.5 text-xs sm:w-24 ${STATE[state].text}`}>
-                <StateDot state={state} />
-                {restarting === s.name ? 'restarting…' : STATE[state].label}
-              </span>
-              <span className="whitespace-nowrap text-xs sm:w-20 text-[var(--color-text-secondary)]">
-                {d.online && s.since && `up ${age(secondsSince(s.since, now))}`}
-              </span>
-              <UptimeStrip data={uptime} name={`${d.name}/${s.name}`} className="w-full sm:w-64" />
-              {d.online && (
-                <span className="ml-auto flex items-center gap-3 text-xs sm:text-sm">
-                  {s.actions.includes('logs') && <button className="btn-link text-xs" onClick={() => onLogs(d, s)}>Logs</button>}
-                  {s.actions.includes('restart') && (
-                    <button className="btn-link text-xs" disabled={!!restarting} onClick={() => restart(s)}>Restart</button>
-                  )}
-                </span>
-              )}
-            </li>
-          );
-        })}
-      </ul>
-      <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-xs text-[var(--color-text-secondary)]">
+      {d.services.length > 0 && <ServiceTable rows={d.services.map(row)} uptime={uptime} />}
+      <div className="flex items-center justify-between gap-4 border-t border-[var(--color-border)] px-4 py-2.5 text-xs text-[var(--color-text-secondary)]">
         <span>{[d.online && heard, d.backed_up && `data backed up ${ago(d.backed_up, now)}`].filter(Boolean).join(' · ')}</span>
         <button onClick={remove} className="btn-link btn-link-danger">
           Remove

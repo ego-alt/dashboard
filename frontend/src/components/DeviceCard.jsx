@@ -54,20 +54,20 @@ function Metrics({ m }) {
 export default function DeviceCard({ name, state, note, metrics, message, stale = false, startOpen = true, children }) {
   const [open, setOpen] = useState(startOpen);
   return (
-    <section className="bp-card mb-4 overflow-hidden">
+    <section className="bp-card overflow-hidden">
       <div className="@container px-4 py-3">
-        <div className="flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-6">
+        <div className="relative flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-6 @2xl:pr-9">
           <button
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            className="flex min-h-11 shrink-0 cursor-pointer items-center gap-3 text-left @2xl:w-48"
+            className="flex min-h-11 shrink-0 cursor-pointer items-center gap-3 text-left after:absolute after:inset-0 @2xl:w-48"
           >
             <StateDot state={state} />
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold text-[var(--color-text-primary)]">{name}</span>
               <span className="block text-xs text-[var(--color-text-secondary)]">{note}</span>
             </span>
-            <svg viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 text-[var(--color-text-muted)] ${open ? 'rotate-180' : ''}`} aria-hidden>
+            <svg viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 text-[var(--color-text-muted)] @2xl:absolute @2xl:right-0 @2xl:top-1/2 @2xl:-mt-1.5 ${open ? 'rotate-180' : ''}`} aria-hidden>
               <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
             </svg>
           </button>

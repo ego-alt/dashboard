@@ -3,7 +3,7 @@ import { listDevices, modelUsage } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
 import Panel from '../components/Panel.jsx';
 import { StateDot } from '../components/Status.jsx';
-import { clock, day } from '../lib/format';
+import { day } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
 
 const POLL_MS = 60_000;
@@ -118,7 +118,7 @@ function ModelServers({ devices }) {
   const servers = devices.flatMap((d) => d.models.map((m) => ({ ...m, device: d.name, state: d.online ? m.state : 'unknown' })));
   if (!servers.length) return null;
   return (
-    <Panel flush title="Model servers" className="mt-4">
+    <Panel flush title="Model servers">
       <ul className="divide-y divide-[var(--color-border)]">
         {servers.map((m) => (
           <li key={`${m.device}/${m.name}`} className="flex items-center gap-3 px-4 py-2.5 text-sm">
@@ -188,7 +188,8 @@ export default function ModelsPage() {
           </select>
         )}
       </div>
-      {error && <p className="mb-4 text-sm text-[var(--color-danger)]">{error}</p>}
+      <div className="space-y-6">
+      {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
       {!usage ? (
         !error && <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
       ) : !busy.length ? (
@@ -203,17 +204,17 @@ export default function ModelsPage() {
               <CostChart days={days} />
             </div>
           </Panel>
-          <dl className="mt-4 grid grid-cols-3 gap-3 sm:gap-4">
+          <dl className="grid grid-cols-3 gap-3 sm:gap-4">
             <Tile label="Calls" value={count(sum('calls'))} note="answered" />
             <Tile label="Input tokens" value={tokens(sum('input'))} note={`${share(sum('cached'), sum('input'))} cached`} />
             <Tile label="Output tokens" value={tokens(sum('output'))} note="written" />
           </dl>
           {(usage.apps.length > 0 || usage.other.calls > 0) && (
-            <Panel flush title="By app" description={usage.since && `Since ${clock(usage.since)}, when apps began saying who they are.`} className="mt-4">
+            <Panel flush title="By app">
               <Table head={['App', 'Calls', 'Cost']} rows={appRows(usage, price)} />
             </Panel>
           )}
-          <Panel flush title="By day" className="mt-4">
+          <Panel flush title="By day">
             <Table
               head={['Day', 'Calls', 'Input', 'Cached', 'Output']}
               rows={[...busy].reverse().map((d) => [localDay(d.date), count(d.calls), tokens(d.input), share(d.cached, d.input), tokens(d.output)])}
@@ -222,6 +223,7 @@ export default function ModelsPage() {
         </>
       )}
       <ModelServers devices={devices} />
+      </div>
     </div>
   );
 }

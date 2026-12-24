@@ -7,15 +7,14 @@ import AddDevice from '../components/AddDevice.jsx';
 import DeviceCard from '../components/DeviceCard.jsx';
 import MonitorHeader from '../components/MonitorHeader.jsx';
 import ReportedDevice from '../components/ReportedDevice.jsx';
-import { StateDot, UptimeStrip } from '../components/Status.jsx';
-import { PROBLEM_RANK, STATE } from '../lib/state';
+import ServiceTable from '../components/ServiceTable.jsx';
+import { PROBLEM_RANK } from '../lib/state';
 import { age, secondsSince, sentence } from '../lib/format';
 import { useNow, usePoll } from '../lib/usePoll';
 
 const POLL_MS = 5000;
-// On first load, take a second sample this soon after the first so CPU% and
-// rates (which need a delta between two reads) populate immediately instead of
-// waiting a full poll interval.
+// On first load, take a second sample this soon after the first so CPU%
+// (which needs two reads) shows at once instead of after a full poll interval.
 const WARM_MS = 1000;
 // Data older than this many poll intervals is shown as stale.
 const STALE_AFTER = 3;
@@ -23,14 +22,8 @@ const UPTIME_POLL_MS = 60_000;
 // Devices report once a minute.
 const DEVICES_POLL_MS = 15_000;
 
-function fmtRate(kbs) {
-  if (kbs == null) return '—';
-  if (kbs >= 1024) return `${(kbs / 1024).toFixed(1)} MB/s`;
-  return `${kbs.toFixed(kbs < 10 ? 1 : 0)} KB/s`;
-}
-
 function fmtMem(c) {
-  if (c.mem_used_mb == null) return '—';
+  if (c.state === 'down' || c.mem_used_mb == null) return null;
   const used =
     c.mem_used_mb >= 1024
       ? `${(c.mem_used_mb / 1024).toFixed(1)} GB`
@@ -59,9 +52,6 @@ function sortContainers(rows) {
   );
 }
 
-/** Your apps in full, the stack's own parts a shade lighter. */
-const nameTone = (c) => (c.hub ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)]');
-
 function uptimeText(c, now) {
   const s = secondsSince(c.since, now);
   const word = c.state === 'down' ? 'down' : 'up';
@@ -69,59 +59,15 @@ function uptimeText(c, now) {
 }
 
 function cpuText(c) {
-  if (c.cpu_percent == null) return '—';
+  if (c.state === 'down' || c.cpu_percent == null) return null;
   if (c.cpu_percent > 0 && c.cpu_percent < 0.1) return '<0.1 %';
   return `${c.cpu_percent.toFixed(1)} %`;
-}
-
-function netText(c) {
-  if (c.state === 'down' || c.rx_rate_kbs == null) return '—';
-  return `↓ ${fmtRate(c.rx_rate_kbs)}  ↑ ${fmtRate(c.tx_rate_kbs)}`;
-}
-
-function StateCell({ c, pending }) {
-  if (pending)
-    return <span className="text-xs text-[var(--color-text-secondary)]">{VERBS[pending].pending}</span>;
-  const s = STATE[c.state] || STATE.unknown;
-  return (
-    <span className={`flex items-center gap-1.5 text-xs ${s.text}`} title={`docker: ${c.status}`}>
-      <StateDot state={c.state} />
-      {s.label}
-    </span>
-  );
-}
-
-function Actions({ c, isAdmin, pending, onAction, onLogs }) {
-  const logs = (
-    <button onClick={() => onLogs(c)} className="btn-link text-xs">
-      Logs
-    </button>
-  );
-  if (!isAdmin) return logs;
-  const busy = !!pending;
-  const btn = (verb, label) => (
-    <button onClick={() => onAction(c, verb)} disabled={busy} className="btn-link text-xs">
-      {label}
-    </button>
-  );
-  return (
-    <span className="flex items-center justify-end gap-3">
-      {logs}
-      {c.status === 'running' ? (
-        <>
-          {c.hub && btn('stop', 'Stop')}
-          {btn('restart', 'Restart')}
-        </>
-      ) : (
-        btn('start', 'Start')
-      )}
-    </span>
-  );
 }
 
 export default function MonitorPage() {
   const { user } = useAuth();
   const isAdmin = !!user?.is_admin;
+  const [adding, setAdding] = useState(false);
   const { pathname, searchParams } = useAddress();
   const [containers, setContainers] = useState(null);
   const [error, setError] = useState('');
@@ -136,7 +82,7 @@ export default function MonitorPage() {
   const [devicesError, setDevicesError] = useState('');
   const now = useNow(1000);
   // Previous stats snapshot ({ ts, byId }) — successive reads are diffed into
-  // CPU% and network rate (the backend returns raw cumulative counters).
+  // CPU% (the backend returns raw cumulative counters).
   const prevRef = useRef(null);
 
   // One stats read → diff against the previous snapshot → update rows.
@@ -155,12 +101,7 @@ export default function MonitorPage() {
           const sysDelta = c.system_cpu - p.sys;
           const cpuPct =
             sysDelta > 0 && cpuDelta > 0 ? (cpuDelta / sysDelta) * (c.online_cpus || 1) * 100 : 0;
-          return {
-            ...c,
-            cpu_percent: cpuPct,
-            rx_rate_kbs: Math.max(0, (c.network_rx_bytes - p.rx) / 1024 / dt),
-            tx_rate_kbs: Math.max(0, (c.network_tx_bytes - p.tx) / 1024 / dt),
-          };
+          return { ...c, cpu_percent: cpuPct };
         }
         return c;
       });
@@ -171,7 +112,7 @@ export default function MonitorPage() {
             .filter((c) => c.cpu_total != null)
             .map((c) => [
               c.id,
-              { rx: c.network_rx_bytes, tx: c.network_tx_bytes, cpu: c.cpu_total, sys: c.system_cpu },
+              { cpu: c.cpu_total, sys: c.system_cpu },
             ]),
         ),
       };
@@ -184,7 +125,7 @@ export default function MonitorPage() {
   }, []);
 
   // Fast first paint: metadata before the per-container stats, then a warm
-  // second read so CPU% and rates show within a second, not after 5 s.
+  // second read so CPU% shows within a second, not after 5 s.
   useEffect(() => {
     apiJson('/containers')
       .then((rows) => setContainers((cur) => cur ?? rows))
@@ -279,13 +220,18 @@ export default function MonitorPage() {
   const upCount = sorted.filter((c) => c.state === 'up').length;
   const piState = error ? 'unknown' : (sorted[0]?.state ?? 'unknown');
 
-  const rowProps = (c) => ({
-    c,
-    isAdmin,
-    pending: pending[c.id],
-    onAction: action,
-    onLogs: openLogs,
-  });
+  const row = (c) => {
+    const act = (verb, label) => [label, () => action(c, verb), !!pending[c.id]];
+    const running = [c.hub && act('stop', 'Stop'), act('restart', 'Restart')].filter(Boolean);
+    return {
+      name: c.name, title: c.title, minor: !c.hub, state: c.state, detail: `docker: ${c.status}`,
+      pending: pending[c.id] && VERBS[pending[c.id]].pending,
+      uptime: uptimeText(c, now), restarts: c.restart_count,
+      cpu: cpuText(c), memory: fmtMem(c),
+      onLogs: () => openLogs(c),
+      actions: !isAdmin ? [] : c.status === 'running' ? running : [act('start', 'Start')],
+    };
+  };
 
   return (
     <div>
@@ -293,7 +239,7 @@ export default function MonitorPage() {
         aside={
           <>
             <span
-              className={`text-xs ${stale ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}
+              className={`hidden text-xs sm:inline ${stale ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}
               aria-live="polite"
             >
               {freshness}
@@ -316,10 +262,13 @@ export default function MonitorPage() {
               />
               {stale ? 'Stale' : live ? 'Live' : 'Paused'}
             </button>
+            {isAdmin && !adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add a device</button>}
           </>
         }
       />
 
+      <div className="space-y-6">
+      {adding && <AddDevice onAdded={loadDevices} onClose={() => setAdding(false)} />}
       <DeviceCard
         name="Raspberry Pi"
         state={piState}
@@ -335,103 +284,17 @@ export default function MonitorPage() {
         ) : sorted.length === 0 ? (
           <p className="px-4 py-6 text-center text-[var(--color-text-muted)]">No containers</p>
         ) : (
-          <div className={`@container transition-opacity ${stale ? 'opacity-50' : ''}`}>
-            {/* Wide card: one table row per container. Chosen by the card's
-                width, not the screen's, so it also switches when the logs
-                pane takes room. */}
-            <table className="hidden min-w-full text-sm @4xl:table">
-              <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
-                <tr>
-                  <th className="px-4 py-2 font-medium">Name</th>
-                  <th className="px-3 py-2 font-medium">State</th>
-                  <th className="px-3 py-2 font-medium">Uptime</th>
-                  <th className="w-44 px-3 py-2 font-medium">Last 24 h</th>
-                  <th className="px-3 py-2 text-right font-medium">CPU</th>
-                  <th className="px-3 py-2 text-right font-medium">Memory</th>
-                  <th className="hidden px-3 py-2 text-right font-medium @5xl:table-cell">Network</th>
-                  <th className="px-4 py-2"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
-                {sorted.map((c) => (
-                  <tr key={c.id} className="hover:bg-[var(--color-highlight-soft)]">
-                    <td className="whitespace-nowrap px-4 py-2">
-                      <button
-                        onClick={() => openLogs(c)}
-                        className={`font-mono lowercase hover:underline ${nameTone(c)}`}
-                        title="Show logs"
-                      >
-                        {c.title}
-                      </button>
-                    </td>
-                    <td className="px-3 py-2">
-                      <StateCell c={c} pending={pending[c.id]} />
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-[var(--color-text-secondary)]">
-                      {uptimeText(c, now)}
-                      {c.restart_count > 0 && (
-                        <span className="ml-2 text-xs text-[var(--color-text-muted)]" title={`Restarted ${c.restart_count} times by Docker`}>
-                          ↻{c.restart_count}
-                        </span>
-                      )}
-                    </td>
-                    <td className="px-3 py-2">
-                      <UptimeStrip data={uptime24} name={c.name} />
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs text-[var(--color-text-secondary)]">
-                      {c.state === 'down' ? '—' : cpuText(c)}
-                    </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs text-[var(--color-text-secondary)]">
-                      {c.state === 'down' ? '—' : fmtMem(c)}
-                    </td>
-                    <td className="hidden whitespace-pre px-3 py-2 text-right font-mono text-xs text-[var(--color-text-secondary)] @5xl:table-cell">
-                      {netText(c)}
-                    </td>
-                    <td className="whitespace-nowrap px-4 py-2 text-right">
-                      <Actions {...rowProps(c)} />
-                    </td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-
-            {/* Narrow card (phones, or beside the logs pane): one compact card per container. */}
-            <ul className="divide-y divide-[var(--color-border)] @4xl:hidden">
-              {sorted.map((c) => (
-                <li key={c.id} className="space-y-2 px-4 py-3">
-                  <div className="flex items-center gap-3">
-                    <button onClick={() => openLogs(c)} className={`font-mono text-sm lowercase ${nameTone(c)}`}>
-                      {c.title}
-                    </button>
-                    <StateCell c={c} pending={pending[c.id]} />
-                    <span className="ml-auto text-xs text-[var(--color-text-muted)]">
-                      {uptimeText(c, now)}
-                      {c.restart_count > 0 && ` · ↻${c.restart_count}`}
-                    </span>
-                  </div>
-                  <UptimeStrip data={uptime24} name={c.name} />
-                  <div className="flex items-center gap-3 font-mono text-xs text-[var(--color-text-secondary)]">
-                    {c.state !== 'down' && (
-                      <span>
-                        {cpuText(c)} · {fmtMem(c)}
-                      </span>
-                    )}
-                    <span className="ml-auto font-sans">
-                      <Actions {...rowProps(c)} />
-                    </span>
-                  </div>
-                </li>
-              ))}
-            </ul>
+          <div className={`transition-opacity ${stale ? 'opacity-50' : ''}`}>
+            <ServiceTable rows={sorted.map(row)} uptime={uptime24} />
           </div>
         )}
       </DeviceCard>
 
-      {devicesError && <p className="mb-4 text-sm text-[var(--color-danger)]">{devicesError}</p>}
+      {devicesError && <p className="text-sm text-[var(--color-danger)]">{devicesError}</p>}
       {devices.map((d) => (
         <ReportedDevice key={d.id} device={d} uptime={uptime24} now={now} startOpen={devices.length < 4} onChange={loadDevices} onLogs={openDeviceLogs} />
       ))}
-      <AddDevice onAdded={loadDevices} />
+      </div>
 
       {logsFor && <LogsDrawer container={logsFor} onClose={closeLogs} />}
       {deviceApp && <LogsDrawer title={deviceApp.name} fetchText={fetchDeviceLogs} onClose={() => setDeviceApp(null)} />}

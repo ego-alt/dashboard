@@ -150,5 +150,5 @@ async fn usage(State(app): Ctx, _: Admin, Query(period): Query<Period>) -> Resul
             AppShare { app: title(app), counts }
         })
         .collect();
-    Ok(Json(json!({"days": days, "apps": apps, "other": other, "since": (since > start).then_some(since), "prices": PRICES})))
+    Ok(Json(json!({"days": days, "apps": apps, "other": other, "prices": PRICES})))
 }

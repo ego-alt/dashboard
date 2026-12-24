@@ -605,14 +605,13 @@ async fn containers_come_with_their_readings() {
         json!({
             "cpu_stats": {"cpu_usage": {"total_usage": 5}, "system_cpu_usage": 100, "online_cpus": 4},
             "memory_stats": {"usage": 3 << 20, "limit": 8 << 20, "stats": {"inactive_file": 1 << 20}},
-            "networks": {"eth0": {"rx_bytes": 10, "tx_bytes": 1}, "eth1": {"rx_bytes": 5, "tx_bytes": 2}},
         }),
     );
     let mut root = home.admin().await;
     let rows = root.get("/containers?stats=1").await.json();
     let wanted = json!({
         "name": "tapes", "state": "up", "restart_count": 2, "cpu_total": 5, "system_cpu": 100, "online_cpus": 4,
-        "mem_used_mb": 2.0, "mem_percent": 25.0, "network_rx_bytes": 15, "network_tx_bytes": 3,
+        "mem_used_mb": 2.0, "mem_percent": 25.0,
     });
     for (key, value) in wanted.as_object().unwrap() {
         assert_eq!(&rows[0][key], value, "{key}");
@@ -833,7 +832,6 @@ async fn apps_report_their_own_calls() {
     }
     let usage = root.get("/models/usage?days=7").await.json();
     assert_eq!(usage["other"], json!({"calls": 3, "input": 700, "cached": 140, "output": 30}));
-    assert_eq!(usage["since"], json!(now.iso()));
     assert_eq!(usage["prices"].as_array().unwrap().len(), 3);
 }
 

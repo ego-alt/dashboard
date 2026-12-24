@@ -5,19 +5,11 @@ import { sentence } from '../lib/format';
 import Panel from './Panel.jsx';
 
 /** Name a device, then get its key and the one command to run on it. */
-export default function AddDevice({ onAdded }) {
-  const [open, setOpen] = useState(false);
+export default function AddDevice({ onAdded, onClose }) {
   const [name, setName] = useState('');
   const [added, setAdded] = useState(null);
   const [error, setError] = useState('');
   const url = window.location.origin;
-
-  function close() {
-    setOpen(false);
-    setName('');
-    setAdded(null);
-    setError('');
-  }
 
   async function submit(e) {
     e.preventDefault();
@@ -30,21 +22,12 @@ export default function AddDevice({ onAdded }) {
     }
   }
 
-  if (!open)
-    return (
-      <button onClick={() => setOpen(true)} className="btn btn-secondary text-sm">
-        Add a device
-      </button>
-    );
-
   const code = 'mt-1 block rounded break-all bg-[var(--color-bg-inset)] p-3 font-mono text-xs text-[var(--color-text-primary)] select-all';
   return (
     <Panel
       title={added ? `Set up ${added.name}` : 'Add a device'}
       aside={
-        <button onClick={close} className="btn-link">
-          {added ? 'Done' : 'Cancel'}
-        </button>
+        <button onClick={onClose} className="btn btn-ghost" aria-label="Close" title="Close">×</button>
       }
     >
       {added ? (
