@@ -12,7 +12,7 @@ The front door and control room of the home stack: one sign-in for Library, Cale
 
 ## Features
 
-- **Services**: a tile per app with its state (up, starting, degraded, down) and a 30-day uptime strip, plus one status line saying whether anything needs you. Tiles open the app in a new tab; admins can start a down service or read its logs from the tile.
+- **Services**: a tile per app with its state (up, starting, not answering, down) and a 30-day uptime strip. Tiles open the app in a new tab; admins can start a down service or read its logs from the tile.
 - **Monitor** (admins), in three tabs:
   - **Devices**: a row per device with its CPU, memory and disk, opening to its services. The Pi's are its containers, with uptime, restarts, a 24-hour strip, Start, Stop, Restart and a logs pane. Other devices report themselves and are view only; see [Devices](#devices).
   - **Models**: the calls and tokens the home's own models took, by day and by app, and what Claude would have charged for them.

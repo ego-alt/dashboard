@@ -1,8 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { Link } from '../lib/router.jsx';
-import { apiJson, backupStatus, containerAction, phoneApps, uptime } from '../api';
+import { apiJson, containerAction, phoneApps, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
+import Notice from '../components/Notice.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import Problem from '../components/Problem.jsx';
 import ServiceIcon from '../components/ServiceIcon.jsx';
 import { StateDot, UptimeStrip } from '../components/Status.jsx';
 import { age, ago, clock, secondsSince } from '../lib/format';
@@ -13,55 +15,11 @@ const SERVICES_POLL_MS = 30_000;
 const UPTIME_POLL_MS = 5 * 60_000;
 const UPTIME_DAYS = 30;
 
+/** How long it's been up or down. Docker doesn't say since when an app hasn't answered. */
 function sinceText(s) {
   const label = STATE[s.state]?.label ?? s.state;
-  if (!s.since) return label;
-  if (s.state === 'up') return `up ${age(secondsSince(s.since))}`;
-  return `${label} since ${clock(s.since)}`;
-}
-
-/** One line under the heading: everything fine, or what needs you. Admins
- * also see the last backup and the disk. */
-function StatusLine({ services, dockerDown, host, backup }) {
-  const problems = services.filter((s) => s.state === 'down' || s.state === 'degraded');
-  const parts = [];
-  let bad = dockerDown || problems.length > 0;
-
-  if (dockerDown) parts.push('can’t reach Docker on the Pi; service links still work');
-  else if (problems.length === 0) parts.push(`all ${services.length} services up`);
-  else
-    for (const s of problems)
-      parts.push(`${s.title} ${s.state}${s.since ? ` since ${clock(s.since)}` : ''}`);
-
-  if (backup) {
-    const line = !backup.available
-      ? 'no backup yet'
-      : {
-          running: 'backup running',
-          interrupted: 'last backup was cut off',
-          failed: 'last backup failed',
-          stale: `backup stale (${age(backup.age_seconds)} ago)`,
-          healthy: `backup ${age(backup.age_seconds)} ago`,
-        }[backup.state];
-    parts.push(line);
-    if (['interrupted', 'failed', 'stale'].includes(backup.state)) bad = true;
-  }
-  if (host) {
-    if (host.disk_percent >= 90) bad = true;
-    if (host.disk_percent != null) parts.push(`disk ${Math.round(host.disk_percent)}\u00a0%`);
-  }
-
-  return (
-    <p
-      className={`flex items-center gap-2 text-sm ${
-        bad ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'
-      }`}
-      aria-live="polite"
-    >
-      <StateDot state={bad ? 'down' : 'up'} />
-      <span>{parts.join(' · ')}</span>
-    </p>
-  );
+  if (!s.since || !['up', 'down'].includes(s.state)) return label;
+  return s.state === 'up' ? `up ${age(secondsSince(s.since))}` : `down since ${clock(s.since)}`;
 }
 
 function Tile({ s, uptime30, isAdmin, onStart, busy }) {
@@ -71,8 +29,7 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
   const actions = isAdmin && problem && s.state !== 'unknown';
   return (
     <div
-      className={`bp-card bp-ticks relative flex h-full min-h-[var(--tile-h)] flex-col gap-5 px-5 py-5 ${down ? '' : 'bp-card-link'}`}
-      title={down ? `${s.title} is down` : undefined}
+      className={`bp-card bp-ticks relative flex h-full flex-col gap-2.5 px-4 py-3 sm:min-h-[var(--tile-h)] sm:gap-5 sm:p-5 ${down ? '' : 'bp-card-link'}`}
     >
       {/* The whole tile opens the app in a new tab, unless the app is down. */}
       {!down && (
@@ -88,16 +45,19 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
         <span className={down ? 'opacity-60' : ''}>
           <ServiceIcon icon={s.icon} iconUrl={s.icon_url} accent={s.accent} name={s.title} slug={s.name} />
         </span>
-        <div className={`min-w-0 flex-1 ${down ? 'opacity-60' : ''}`}>
+        <div className={`min-w-0 flex-1`}>
           <div className="flex items-center justify-between gap-3">
-            <span className="truncate font-medium text-[var(--color-text-primary)]">{s.title}</span>
+            <span className="truncate font-medium text-[var(--color-text-primary)]">
+              {s.title}
+              {!down && <span className="ml-1.5 font-normal text-[var(--color-text-muted)]" aria-hidden>↗</span>}
+            </span>
             <span className={`flex shrink-0 items-center gap-1.5 text-xs ${problem ? st.text : 'text-[var(--color-text-muted)]'}`}>
               <StateDot state={s.state} />
               {sinceText(s)}
             </span>
           </div>
           {s.description && (
-            <div className="mt-0.5 truncate text-sm text-[var(--color-text-muted)]" title={s.description}>
+            <div className="mt-0.5 truncate text-sm text-[var(--color-text-muted)]">
               {s.description}
             </div>
           )}
@@ -178,8 +138,9 @@ function PhoneTile({ a, onOpen }) {
       <span className="w-full truncate text-sm font-medium text-[var(--color-text-primary)]">{a.title}</span>
       <span className={`text-xs ${state === 'update' ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'}`}>
         {a.latest
-          ? state === 'update' ? `Update · ${a.latest.version_name}` : [a.latest.version_name, megabytes(a.latest.size)].filter(Boolean).join(' · ')
+          ? state === 'update' ? 'Update' : a.latest.version_name
           : 'No release yet'}
+        {a.latest && <span className="max-sm:hidden"> · {state === 'update' ? a.latest.version_name : megabytes(a.latest.size)}</span>}
       </span>
     </button>
   );
@@ -240,7 +201,7 @@ function PhoneSheet({ a, onClose }) {
         {latest?.notes && (
           <div>
             <h3 className="mb-1 text-xs font-medium text-[var(--color-text-secondary)]">What’s new</h3>
-            <p className="max-h-48 overflow-y-auto whitespace-pre-line text-sm text-[var(--color-text-secondary)]">{latest.notes}</p>
+            <p className="max-h-48 overflow-y-auto whitespace-pre-line text-sm text-[var(--color-text-secondary)]">{latest.notes.replace(/^- (tiny|small|medium|large)\//gm, '- ')}</p>
           </div>
         )}
         <PhoneAction a={a} />
@@ -261,9 +222,9 @@ function PhoneApps({ apps }) {
   if (!apps?.length) return null;
   const current = open && apps.find((a) => a.name === open);
   return (
-    <section className="mt-10" aria-labelledby="phone-apps">
+    <section className="mt-6 sm:mt-10" aria-labelledby="phone-apps">
       <h2 id="phone-apps" className="mb-3 text-sm font-medium text-[var(--color-text-secondary)]">Phone apps</h2>
-      <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
+      <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
         {apps.map((a) => <PhoneTile key={a.name} a={a} onOpen={(x) => setOpen(x.name)} />)}
       </div>
       {current && <PhoneSheet a={current} onClose={() => setOpen(null)} />}
@@ -278,10 +239,10 @@ export default function HomePage() {
   const [dockerDown, setDockerDown] = useState(false);
   const [error, setError] = useState('');
   const [uptime30, setUptime30] = useState(null);
-  const [host, setHost] = useState(null);
-  const [backup, setBackup] = useState(null);
   const [starting, setStarting] = useState(null);
   const [phone, setPhone] = useState(null);
+  const [notice, setNotice] = useState(null);
+  const dismiss = useCallback(() => setNotice(null), []);
 
   const loadServices = useCallback(async () => {
     // Asked alongside the services, not after them: neither waits on the other.
@@ -300,11 +261,7 @@ export default function HomePage() {
         setServices((cur) => cur ?? []);
       }
     }
-    if (isAdmin) {
-      apiJson('/stats/system').then(setHost).catch(() => {});
-      backupStatus().then(setBackup).catch(() => {});
-    }
-  }, [isAdmin]);
+  }, []);
 
   usePoll(loadServices, SERVICES_POLL_MS);
   usePoll(
@@ -316,9 +273,9 @@ export default function HomePage() {
     setStarting(s.name);
     try {
       await containerAction(s.name, 'start');
-      setError('');
+      setNotice({ text: `${s.title} started.` });
     } catch (e) {
-      setError(`Couldn’t start ${s.title}: ${e.body?.detail || 'no response'}`);
+      setNotice({ text: `Couldn’t start ${s.title}: ${e.body?.detail || 'no response'}`, bad: true });
     } finally {
       await loadServices();
       setStarting(null);
@@ -326,25 +283,28 @@ export default function HomePage() {
   }
 
   if (services === null)
-    return <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>;
+    return (
+      <PageHeader title="Services">
+        <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+      </PageHeader>
+    );
 
   return (
     <div>
-      <PageHeader title="Services">
-        {(services.length > 0 || dockerDown) && (
-          <StatusLine services={services} dockerDown={dockerDown} host={host} backup={backup} />
-        )}
-      </PageHeader>
-      {error && <p className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
+      <PageHeader title="Services" />
+      {dockerDown && !error && (
+        <Problem onRetry={loadServices} className="mb-3">Can’t check the services right now. Their links may still work.</Problem>
+      )}
+      {error && <Problem onRetry={loadServices} className="mb-3">{error}</Problem>}
       {services.length === 0 ? (
-        !dockerDown && (
-          <p className="text-sm text-[var(--color-text-muted)]">
-            No services discovered. Add <code className="bp-code">homehub.*</code>{' '}
-            labels to a container in <code className="bp-code">docker-compose.yml</code>.
+        !dockerDown && !error && (
+          <p className="text-sm text-[var(--color-text-secondary)]">
+            No services yet. An app shows here once its container has <code className="bp-code">homehub.*</code>{' '}
+            labels.
           </p>
         )
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
+        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
           {services.map((s) => (
             <Tile
               key={s.name}
@@ -358,6 +318,7 @@ export default function HomePage() {
         </div>
       )}
       <PhoneApps apps={phone} />
+      <Notice notice={notice} onClose={dismiss} />
     </div>
   );
 }
