@@ -2,6 +2,14 @@
 
 What's left to do for the dashboard, the stack around it and the MCP server.
 
+**One framework for every device** ([ECOSYSTEM.md](ECOSYSTEM.md)), in order
+1. **Splash in git**, so it can be deployed like the rest.
+2. **Safe deploys on a Mac**: wait for the checks, test its health after the restart, roll back.
+3. **An address book**, starting with the model's address and settings.
+4. **The Pi under the same agent** as every other device.
+5. **Tailscale**: device names instead of IP addresses, and access by role.
+6. **A third device**, added with one command, to test it all.
+
 **Apps and the stack** ([the contract](APPS.md#the-contract))
 - **Tapes lets anyone in when it runs on its own.** Without `AUTH_PROXY_HEADER` there's one local user and no sign-in.
 - **Which apps each person may open**, decided in `/auth/verify`, which already knows which app a request is for.

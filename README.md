@@ -101,6 +101,7 @@ It starts without apps: those come from the Deploy tab, once the [deploy script 
 
 | | |
 |---|---|
+| [ECOSYSTEM.md](docs/ECOSYSTEM.md) | How devices and apps fit together, and the rules for adding more |
 | [APPS.md](docs/APPS.md) | How an app joins, and what the stack and the app owe each other |
 | [DEVICES.md](docs/DEVICES.md) | Other devices, and the apps on them |
 | [DEPLOYS.md](docs/DEPLOYS.md) | How a commit reaches the Pi |
