@@ -36,8 +36,6 @@ A trusted Tailscale certificate was tried and reverted in October 2026: the stac
 - Service descriptions in `docker-compose.yml` labels are out of date ("Mood tracker + events" for what is now a diary).
 - Add-user form: show the rules (username characters, 8+ character password) and check them as you type.
 
-**Users**
-- Run `scripts/sync_household_users.py` automatically after adding or deleting someone, rather than by hand (apps already create accounts on first visit, so this is only about having them ready).
 
 **Blueprint look** (set aside for now)
 - One vocabulary everywhere: small monospace annotation labels, title-block card headings, corner ticks on every card, the Login page on the grid.

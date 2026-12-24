@@ -15,24 +15,37 @@ concurrency:
   cancel-in-progress: true
 
 jobs:
-  python:
+  server:
     runs-on: ubuntu-latest
     timeout-minutes: 15
     steps:
       - uses: actions/checkout@v4
+      - uses: actions/cache@v4
+        with:
+          path: |
+            ~/.cargo/registry
+            target
+          key: cargo-${{ hashFiles('Cargo.lock', 'Dockerfile') }}
+      - name: Use the image's Rust
+        run: rustup default "$(sed -n 's/^FROM rust:\([0-9.]*\).*/\1/p' Dockerfile)" && rustup component add clippy rustfmt
+      - name: Tests
+        run: cargo test --locked
+      - name: Lint
+        run: cargo fmt --check && cargo clippy --locked --all-targets -- -D warnings
+
+  # What runs on the Pi and on the other devices, with their own python3.
+  scripts:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
       - uses: astral-sh/setup-uv@v6
         with:
-          python-version: "3.11"   # matches the Dockerfile's base image
-          enable-cache: true
-      - name: Install dependencies
-        run: uv sync --frozen --all-groups
+          python-version: "3.11"
       - name: Tests
-        run: uv run pytest -q
-      # Advisory until the existing warnings are cleaned up: shows issues
-      # inline on the PR without failing the build.
-      - name: Lint (advisory)
-        continue-on-error: true
-        run: uvx ruff@0.9.7 check . --output-format github
+        run: uvx pytest -q tests
+      - name: Lint
+        run: uvx ruff@0.9.7 check device scripts tests
 
   mcp:
     runs-on: ubuntu-latest
@@ -70,16 +83,16 @@ jobs:
       - run: npm ci
       - name: Build
         run: npm run build
-      - name: Lint (advisory)
-        continue-on-error: true
+      - name: Lint
         run: npm run lint
 
   # The Pi runs this image instead of building it (dashboard/scripts/deploy.sh
-  # pulls the one tagged with the commit whose CI passed). Only for pushes to
-  # master, never pull requests, and only once the checks above pass.
+  # pulls the one tagged with the commit whose CI passed). A pull request only
+  # tries the build; pushes to master publish it, once the checks above pass.
   image:
-    if: github.event_name == 'push' && github.ref == 'refs/heads/master'
-    needs: [python, mcp, frontend]
+    needs: [server, scripts, mcp, frontend]
+    env:
+      PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04-arm
     timeout-minutes: 30
     permissions:
@@ -88,7 +101,8 @@ jobs:
     steps:
       - uses: actions/checkout@11d5960a326750d5838078e36cf38b85af677262  # v4
       - uses: docker/setup-buildx-action@8d2750c68a42422c14e847fe6c8ac0403b4cbd6f  # v3
-      - uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # v3
+      - if: env.PUBLISH == 'true'
+        uses: docker/login-action@c94ce9fb468520275223c153574b00df6fe4bcc9  # v3
         with:
           registry: ghcr.io
           username: ${{ github.actor }}
@@ -98,7 +112,7 @@ jobs:
         with:
           context: .
           platforms: linux/arm64
-          push: true
+          push: ${{ env.PUBLISH }}
           tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha,scope=dashboard
@@ -108,7 +122,7 @@ jobs:
         with:
           context: ./mcp
           platforms: linux/arm64
-          push: true
+          push: ${{ env.PUBLISH }}
           tags: ghcr.io/${{ github.repository }}-mcp:${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
           cache-from: type=gha,scope=mcp

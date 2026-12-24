@@ -1,32 +1,13 @@
-# Source control
-.git
-.gitignore
-
-# Local virtualenvs and tooling caches
-.venv
-venv
-__pycache__
-*.pyc
-*.pyo
-.pytest_cache
-.ruff_cache
-.mypy_cache
-
-# Local dev artifacts
-*.db
-.env
-*.log
-tls/
-node_modules
-frontend/node_modules
-frontend/dist
-
-# Tests + docs aren't needed at runtime
+.*
+data
+docs
+images
+mcp
+nginx
+scripts
+searxng
+target
 tests
-PLAN.md
-README.md
-
-# Editor / OS noise
-.DS_Store
-.vscode
-.idea
+tls
+frontend/dist
+frontend/node_modules

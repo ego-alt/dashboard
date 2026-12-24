@@ -2,7 +2,7 @@
 
 Everything the dashboard serves, for the SPA, nginx, native apps and the MCP server. "user" means any signed-in session cookie; "admin" an admin's.
 
-Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show it in the viewer's zone. Timestamp columns use `UtcDateTime` (`app/db.py`), which stores UTC and reads it back with the zone, and a test fails if a column uses plain `DateTime`.
+Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show it in the viewer's zone. `Stamp` (`src/stamp.rs`) stores them in UTC.
 
 | Route | Method | Auth | Purpose |
 |---|---|---|---|
@@ -19,20 +19,17 @@ Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show
 | `/auth/totp/{setup,enable,disable}` | POST | user | Enrol and manage TOTP 2FA (`enable` returns recovery codes) |
 | `/auth/totp/recovery-codes` | POST | user | New recovery codes (needs a current authenticator code) |
 | `/auth/totp/verify` | POST | pending | Second-factor step during login |
-| `/auth/webauthn/register/*`, `/credentials` | varies | user | Register, list, remove passkeys |
-| `/auth/webauthn/login/{begin,finish}` | POST | public | Passkey login |
 | `/auth/tokens` | GET / POST | user | List your API tokens (no raw values) / mint one (`name`; the raw token is returned **once**) |
 | `/auth/tokens/{id}` | DELETE | user | Revoke an API token |
-| `/users` | GET / POST | admin | List / create users (a browser visit redirects to the page) |
+| `/users` | GET / POST | admin | List / create users |
 | `/users/{id}/{password,admin,reset-2fa}` | POST | admin | Set a password (ends that user's sessions), toggle admin, clear 2FA |
-| `/users/{id}` | DELETE | admin | Delete a user (purges their sessions, tokens, passkeys) |
-| `/services` | GET | user | Hub tiles from `homehub.*` Docker labels, with state (up/starting/degraded/down, from `container_state`) and since when; 503 with the last known tiles when Docker is unreachable |
-| `/containers` | GET | admin | Containers with state, health, start time and restart count (`?stats=1` adds CPU, memory, network) |
+| `/users/{id}` | DELETE | admin | Delete a user (purges their sessions and tokens) |
+| `/services` | GET | user | Hub tiles from `homehub.*` Docker labels, with state (up/starting/degraded/down) and since when; 503 with the last known tiles when Docker is unreachable |
+| `/containers` | GET | admin | Containers with their state, since when, and restart count (`?stats=1` adds CPU, memory, network) |
 | `/containers/{id}/start\|stop\|restart` | POST | admin | Container lifecycle (refuses the protected gateway containers with 409) |
 | `/containers/{id}/logs` | GET | admin | Recent log lines (`?tail=`) |
 | `/uptime` | GET | user | Uptime strips: `days=1` → 24 hourly buckets, else daily; `tz` = the viewer's UTC offset in minutes |
 | `/stats/system` | GET | admin | Host CPU, memory, disk, temperature |
-| `/stats/containers/{id}` | GET | admin | One container's CPU, memory, network |
 | `/devices` | GET / POST | admin | The other devices with their latest report and whether they're online / add one (`name`; its key is returned **once**) |
 | `/devices/{id}` | DELETE | admin | Forget a device, its key and its history |
 | `/devices/report` | POST | device key | A device's report: readings, services, models, and its models' calls by hour (totals, so a repeat is harmless) |
@@ -52,6 +49,8 @@ Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show
 | `/phone-apps/{name}/latest` | GET | user or token | The app's update check (`installed`, `installed_name`): records the version you have, says whether to update |
 | `/phone-apps/{name}/download` | GET | user or token | The latest APK |
 | `/phone-apps/{name}/icon.svg` | GET | user | Its icon |
+
+Signing in, changing your password and 2FA codes each allow five tries a minute, then answer 429. Errors are `{"detail": "…"}`. Any other address answers with the page.
 
 `/auth/verify` is `internal` in nginx, so outside clients get a 404; only nginx's own subrequests reach it.
 

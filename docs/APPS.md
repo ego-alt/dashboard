@@ -28,7 +28,7 @@ data = "/app/instance"           # a folder kept across deploys, at <stack>/<nam
 FETCH_EVERY_MINUTES = "15"
 ```
 
-The rules live in `app/stack_manifest.py`; the Deploy tab and the Pi both use them.
+The rules live in `src/manifest.rs` for the Deploy tab and `scripts/stack_manifest.py` for the Pi; `tests/manifests.json` holds both to them.
 
 ## The contract
 
@@ -96,7 +96,7 @@ accent = "#2ba88c"
 - **Services** offers Install, Update to 1.0.12, or Up to date. A web page can't see what a phone has installed, so the app says so itself when it checks for updates.
 - **The app checks for updates** with `GET /phone-apps/<name>/latest?installed=<versionCode>&installed_name=<versionName>` and downloads from `GET /phone-apps/<name>/download`. Both take the dashboard API token the app already holds (`Authorization: Bearer …`); a token reaches nothing else in the dashboard but an admin's read-only `/stack/status`.
 
-The code is `app/routes/phone_apps.py`. How Capture hands what it captures to the apps that own it is in [capture.md](capture.md).
+The code is `src/routes/phone_apps.rs`. How Capture hands what it captures to the apps that own it is in [capture.md](capture.md).
 
 ## How deploys work
 
@@ -105,7 +105,7 @@ All the repos sit side by side on the Pi, and each runs CI on GitHub on every pu
 The Pi **pulls** its deploys; nothing pushes to it. A systemd timer runs `scripts/deploy.sh` every 5 minutes, and a path unit runs it at once when the dashboard asks ("Deploy now"). For each repo it:
 
 1. fetches the deploy branch (`main` for tapes and situation, `master` for the rest);
-2. stops unless there's a new commit **and** that commit's CI run passed (`app/ci.py` decides, the same rule the Deploy tab uses: a run cancelled by a newer push doesn't count). A repo that matches GitHub but whose container runs another commit's image (after a reset by hand) is redeployed;
+2. stops unless there's a new commit **and** that commit's CI run passed (`scripts/ci.py` decides, by the same rule the Deploy tab uses: a run cancelled by a newer push doesn't count). A repo that matches GitHub but whose container runs another commit's image (after a reset by hand) is redeployed;
 3. fast-forwards, pulls the image CI published for that commit (tagged as the service's local `<service>:dev`) and restarts only that service; a repo with no image for the commit is built on the Pi instead. The last two pulled images of each repo are kept, for a rollback. A dashboard change also re-applies `docker-compose.yml` to the other services, reloads nginx (waiting for it if recreating its dependencies restarted it), and rebuilds the `mcp` container. Every run ends by starting nginx if it's found stopped, since it's the way in to everything. That last step is best-effort: a broken `mcp` shows as failed and never rolls the dashboard back, and "Deploy now" on its row starts just it again;
 4. waits for the container's health check. If it doesn't come up healthy, it rolls back to the previous commit (pulling that commit's image), and won't retry the bad commit until a newer one lands. If the rollback doesn't come up either, it tries the rollback again every 30 minutes.
 
@@ -113,7 +113,7 @@ Each repo's place in this is written to `status.json` as one explicit state, wit
 
 It skips any repo with local edits or a branch that has diverged from GitHub, so hand-made changes on the Pi are never overwritten. Database migrations run when containers start (`flask db upgrade` in the Flask apps; the dashboard adds new tables and columns itself).
 
-The pieces: the dashboard (`app/routes/deploy.py`) records enabled apps in `apps/<name>.json` and "deploy now" requests in `requests/<name>`, in the deploy state folder (`/var/lib/home-stack-deploy` on the Pi), and reads `status.json` and `logs/` from it; it never builds or starts anything itself. `scripts/deploy.sh` does the cloning, building, health checks and rollbacks, and `scripts/stack_render.py` writes the generated compose file and nginx routes into `generated/`.
+The pieces: the dashboard (`src/routes/deploy.rs`) records enabled apps in `apps/<name>.json` and "deploy now" requests in `requests/<name>`, in the deploy state folder (`/var/lib/home-stack-deploy` on the Pi), and reads `status.json` and `logs/` from it; it never builds or starts anything itself. `scripts/deploy.sh` does the cloning, building, health checks and rollbacks, and `scripts/stack_render.py` writes the generated compose file and nginx routes into `generated/`.
 
 A change to `deploy.sh` itself is rolled out by hand with the timer stopped: bash reads a script as it runs, so a run that pulls a new `deploy.sh` would continue partway into the new file.
 

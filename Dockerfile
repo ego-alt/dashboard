@@ -1,52 +1,33 @@
-ARG PYTHON_VERSION=3.11
-
-# ---- frontend: Vite production build ----
-FROM node:22-alpine AS frontend
-
+# The pages
+FROM node:22-alpine AS pages
 WORKDIR /build
 COPY frontend/package.json frontend/package-lock.json ./
 RUN npm ci
-
 COPY frontend/ ./
 RUN npm run build
 
-# ---- builder: resolve deps into a venv with uv ----
-FROM python:${PYTHON_VERSION}-slim AS builder
+# The server, as one file that needs nothing else
+FROM rust:1.100-alpine AS server
+RUN apk add --no-cache build-base cmake perl
+WORKDIR /build
+# The libraries first, against an empty program: they're built again only when they change.
+COPY Cargo.toml Cargo.lock ./
+RUN mkdir src && echo 'fn main() {}' > src/main.rs && cargo build --release --locked && rm -r src
+COPY src src
+COPY device device
+RUN touch src/main.rs && cargo build --release --locked && mkdir /data
 
-COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
-
-WORKDIR /app
-ENV UV_LINK_MODE=copy \
-    UV_PROJECT_ENVIRONMENT=/app/.venv
-
-COPY pyproject.toml uv.lock ./
-RUN uv sync --frozen --no-dev --no-install-project
-
-# ---- runtime: slim image with the venv copied in ----
-FROM python:${PYTHON_VERSION}-slim AS runtime
-
-RUN apt-get update \
-    && apt-get install -y --no-install-recommends ca-certificates curl \
-    && rm -rf /var/lib/apt/lists/* \
-    && useradd --create-home --shell /bin/bash --uid 10001 app \
-    && mkdir -p /data \
-    && chown app:app /data
-
-WORKDIR /app
-COPY --from=builder /app/.venv /app/.venv
-ENV PATH="/app/.venv/bin:${PATH}" \
-    PYTHONUNBUFFERED=1 \
-    PYTHONDONTWRITEBYTECODE=1 \
-    DATABASE_URL=sqlite:////data/dashboard.db
-
-COPY --from=frontend /build/dist /app/app/static
-COPY --chown=app:app app /app/app
-
-USER app
+FROM gcr.io/distroless/static-debian12
+COPY --from=server /build/target/release/dashboard /usr/local/bin/dashboard
+COPY --from=server --chown=10001:10001 /data /data
+COPY --from=pages /build/dist /pages
+ENV DATABASE=/data/dashboard.db \
+    PHONE_APPS_DIR=/data/phone-apps \
+    DEPLOY_STATE_DIR=/deploy \
+    BACKUP_STATUS_FILE=/backups/status.json \
+    PAGES_DIR=/pages
+USER 10001:10001
 EXPOSE 8000
-
-# Healthcheck targets the public /ping (no auth, no DB).
-HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD curl -fsS http://127.0.0.1:8000/ping || exit 1
-
-CMD ["uvicorn", "app.main:app", "--host", "0.0.0.0", "--port", "8000"]
+HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --start-interval=1s --retries=3 CMD ["dashboard", "healthcheck"]
+ENTRYPOINT ["dashboard"]
+CMD ["serve"]
