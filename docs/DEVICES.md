@@ -45,4 +45,4 @@ backup = ["chats", "data/*.db"]           # what to send to the Pi
 
 ## Counting model calls
 
-Monitor → Models takes its totals from the model server's log, which doesn't say who called. Apps report their own calls to `/models/calls`: those using `llm-caller` do it by themselves, others post after each answer. Claude's prices for the comparison are in `src/routes/models.rs`, with the date they were read.
+Monitor → Models takes its totals from the model server's log, which doesn't say who called. Apps report their own calls to `/models/calls`: those using `llm-caller` do it by themselves, others post after each answer. Calls no app reported, including all those from before apps began reporting, show as `other`. Claude's prices for the comparison are in `src/routes/models.rs`, with the date they were read.

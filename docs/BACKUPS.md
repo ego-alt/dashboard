@@ -19,7 +19,7 @@ Data is found by convention, so a new app is covered without editing anything: e
 
 ## Checking on it
 
-**Monitor → Backups** shows the last run: healthy, running, failed, interrupted (cut off before it finished), stale (older than 36 hours) or late (another device hasn't sent its data for a day). Below it is every app, with when its data was last saved, or sent to the Pi if it runs on another device. The script writes that status to `/var/lib/home-stack-backup-status/`, which the dashboard reads; it never holds the bucket's credentials.
+**Monitor → Backups** shows the last run's state, when it ran, how many snapshots are kept and the space they take. The state is healthy, running, failed, cut off (it stopped before it finished), stale (older than 36 hours) or late (another device hasn't sent its data for a day). Under it is every app, with when its data was last saved, or sent to the Pi if it runs on another device. The script writes that status to `/var/lib/home-stack-backup-status/`, which the dashboard reads; it never holds the bucket's credentials.
 
 On the Pi:
 

@@ -6,6 +6,8 @@ The front door and control room of the home stack. It signs you in once for ever
 
 ![Monitor](images/monitor.png)
 
+![Models](images/models.png)
+
 ![Deploy](images/deploy.png)
 
 ![On a phone: Services, Monitor, Deploy](images/phone.png)
@@ -65,8 +67,8 @@ A part of the stack itself (nginx, search, the downloaders) is a service in `doc
 - **Services**: a tile for each web app, with its state and 30 days of uptime, and the phone apps under them.
 - **Monitor** (admins):
   - **Devices**: a card for each device, with its load and what runs on it. Apps come first, then the stack's own parts in a lighter shade. Every row has Logs and Restart; web apps can also be stopped.
-  - **Models**: the calls and tokens the home's own model took, by day and by app, and what Claude would have charged.
-  - **Backups**: the last nightly run.
+  - **Models**: the calls and tokens the home's own models took, and what Claude would have charged, for each day and app. Filter by period, metric, app and Claude model.
+  - **Backups**: how the last nightly run went, and when each app's data was last saved.
 - **Deploy** (admins): on each device, the commit each app runs beside the latest on GitHub. **Deploy now** ships it; **Remove** takes a web app off and keeps its data.
 - **Users** (admins): add people, change roles, set passwords, reset two-factor sign-in.
 - **Settings**: your password, two-factor sign-in, where you're signed in, and API tokens for phone apps and assistants.
