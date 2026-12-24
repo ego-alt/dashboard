@@ -3,6 +3,7 @@ import { listDevices, modelUsage } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
 import Panel from '../components/Panel.jsx';
 import { StateDot } from '../components/Status.jsx';
+import UsageChart from '../components/UsageChart.jsx';
 import { day } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
 
@@ -20,70 +21,14 @@ function cost(d, price) {
   return ((d.input - d.cached) * price.input + d.cached * price.cached + d.output * price.output) / 1e6;
 }
 
-/** A small square on phones, so the three sit side by side. */
-function Tile({ label, value, note }) {
-  return (
-    <div className="bp-card flex aspect-square min-w-0 flex-col justify-center p-3 sm:aspect-auto sm:p-4">
-      <dt className="text-xs text-[var(--color-text-muted)] sm:text-sm">{label}</dt>
-      <dd className="mt-1 text-lg font-semibold text-[var(--color-text-primary)]">{value}</dd>
-      <dd className="text-xs text-[var(--color-text-muted)]">{note}</dd>
-    </div>
-  );
-}
-
-/** One column a day; hover or focus one for its numbers. */
-function CostChart({ days }) {
-  const [at, setAt] = useState(null);
-  const max = Math.max(...days.map((d) => d.cost), 0.01);
-  const peak = days.findIndex((d) => d.cost === max);
-  const every = Math.ceil(days.length / 7);
-  const shown = days[at];
-  return (
-    <div className="min-w-0 flex-[2_1_22rem]">
-      <div className="flex min-h-5 justify-between gap-3 text-sm text-[var(--color-text-muted)]">
-        <span>Cost per day</span>
-        <span>{shown && `${localDay(shown.date)}: ${dollars(shown.cost)}, ${count(shown.calls)} calls`}</span>
-      </div>
-      <div className="mt-6 flex h-36 items-stretch border-b border-[var(--color-border)]" onMouseLeave={() => setAt(null)}>
-        {days.map((d, i) => (
-          <button
-            key={d.date}
-            onMouseEnter={() => setAt(i)}
-            onFocus={() => setAt(i)}
-            onBlur={() => setAt(null)}
-            aria-label={`${localDay(d.date)}: ${dollars(d.cost)}, ${d.calls} calls`}
-            className="flex min-w-0 flex-1 cursor-default items-end justify-center px-px"
-          >
-            <span
-              className={`relative w-full max-w-6 rounded-t ${at === i ? 'bg-[var(--color-accent-hover)]' : 'bg-[var(--color-accent)]'}`}
-              style={{ height: d.cost ? `max(2px, ${(100 * d.cost) / max}%)` : 0 }}
-            >
-              {i === peak && (
-                <span className="absolute bottom-full left-1/2 -translate-x-1/2 pb-1 text-xs text-[var(--color-text-primary)]">{dollars(d.cost)}</span>
-              )}
-            </span>
-          </button>
-        ))}
-      </div>
-      <div className="mt-1.5 flex text-xs text-[var(--color-text-muted)]">
-        {days.map((d, i) => (
-          <span key={d.date} className="flex min-w-0 flex-1 justify-center">
-            {(days.length - 1 - i) % every === 0 && <span className="whitespace-nowrap">{localDay(d.date)}</span>}
-          </span>
-        ))}
-      </div>
-    </div>
-  );
-}
-
 /** Rows of a name and its numbers. */
 function Table({ head, rows }) {
   return (
-    <table className="w-full text-sm">
+    <table className="w-full text-sm sm:table-fixed">
       <thead className="bg-[var(--color-bg-inset)] text-right text-[var(--color-text-muted)]">
         <tr>
           {head.map((h) => (
-            <th key={h} scope="col" className="px-2 py-2 font-medium first:pl-4 first:text-left last:pr-4 sm:px-3">
+            <th key={h} scope="col" className="px-2 py-2 font-medium sm:first:w-2/5 first:pl-4 first:text-left last:pr-4 sm:px-3">
               {h}
             </th>
           ))}
@@ -92,7 +37,7 @@ function Table({ head, rows }) {
       <tbody className="divide-y divide-[var(--color-border)]">
         {rows.map(([name, ...numbers]) => (
           <tr key={name} className="hover:bg-[var(--color-highlight-soft)]">
-            <th scope="row" className="py-2 pl-4 pr-2 text-left font-normal text-[var(--color-text-primary)]">
+            <th scope="row" className="py-2 pl-4 pr-2 text-left font-mono font-normal lowercase text-[var(--color-text-primary)]">
               {name}
             </th>
             {numbers.map((n, i) => (
@@ -109,9 +54,9 @@ function Table({ head, rows }) {
 
 /** Each app's part, as the apps report it, then whatever else called the models. */
 function appRows({ apps, other }, price) {
-  const row = (name, a) => [name, count(a.calls), dollars(Math.max(0, cost(a, price)))];
+  const row = (name, a) => [name, count(a.calls), tokens(a.input), tokens(a.output), dollars(Math.max(0, cost(a, price)))];
   const rows = [...apps].sort((a, b) => cost(b, price) - cost(a, price)).map((a) => row(a.app, a));
-  return other.calls > 0 ? [...rows, row('Everything else', other)] : rows;
+  return other.calls > 0 ? [...rows, row('everything else', other)] : rows;
 }
 
 function ModelServers({ devices }) {
@@ -163,10 +108,8 @@ export default function ModelsPage() {
   }
 
   const price = usage?.prices.find((p) => p.id === against);
-  const days = usage?.days.map((d) => ({ ...d, cost: cost(d, price) })) ?? [];
-  const busy = days.filter((d) => d.calls);
+  const days = usage?.days.map((d) => ({ ...d, label: localDay(d.date), cost: cost(d, price) })) ?? [];
   const sum = (key) => total(days, key);
-
   return (
     <div>
       <MonitorHeader />
@@ -192,34 +135,26 @@ export default function ModelsPage() {
       {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
       {!usage ? (
         !error && <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
-      ) : !busy.length ? (
+      ) : !sum('calls') ? (
         <Panel>
           <p className="text-sm text-[var(--color-text-muted)]">No model calls in this period.</p>
         </Panel>
       ) : (
         <>
-          <Panel title="Would have cost" description={`On ${price.name} at list prices, roughly: Claude counts tokens a little differently.`}>
-            <div className="flex flex-wrap gap-x-10 gap-y-4">
-              <div className="flex-[1_1_10rem] text-3xl font-semibold text-[var(--color-text-primary)]">{dollars(sum('cost'))}</div>
-              <CostChart days={days} />
-            </div>
-          </Panel>
-          <dl className="grid grid-cols-3 gap-3 sm:gap-4">
-            <Tile label="Calls" value={count(sum('calls'))} note="answered" />
-            <Tile label="Input tokens" value={tokens(sum('input'))} note={`${share(sum('cached'), sum('input'))} cached`} />
-            <Tile label="Output tokens" value={tokens(sum('output'))} note="written" />
-          </dl>
+          <UsageChart
+            days={days}
+            metrics={[
+              { key: 'cost', label: 'Would have cost', total: sum('cost'), note: `roughly, on ${price.name.replace('Claude ', '')}`, show: dollars },
+              { key: 'calls', label: 'Calls', total: sum('calls'), note: 'answered', show: count, whole: true },
+              { key: 'input', label: 'Input tokens', total: sum('input'), note: `${share(sum('cached'), sum('input'))} cached`, show: tokens, whole: true },
+              { key: 'output', label: 'Output tokens', total: sum('output'), note: 'written', show: tokens, whole: true },
+            ]}
+          />
           {(usage.apps.length > 0 || usage.other.calls > 0) && (
             <Panel flush title="By app">
-              <Table head={['App', 'Calls', 'Cost']} rows={appRows(usage, price)} />
+              <Table head={['App', 'Calls', 'Input', 'Output', 'Cost']} rows={appRows(usage, price)} />
             </Panel>
           )}
-          <Panel flush title="By day">
-            <Table
-              head={['Day', 'Calls', 'Input', 'Cached', 'Output']}
-              rows={[...busy].reverse().map((d) => [localDay(d.date), count(d.calls), tokens(d.input), share(d.cached, d.input), tokens(d.output)])}
-            />
-          </Panel>
         </>
       )}
       <ModelServers devices={devices} />
