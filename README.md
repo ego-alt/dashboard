@@ -1,115 +1,127 @@
 # Dashboard
 
-The front door and control room of the home stack: one sign-in for Library, Calendar, Music and any app added from GitHub, and one place to see whether everything is up, has stayed up, was backed up last night, and is running the latest code.
+The front door and control room of the home stack. It signs you in once for every app, shows whether everything is up and backed up, and runs the latest code of each app from GitHub.
 
-![Services](images/dashboard-services-2026-10.png)
+![Services](images/services.png)
 
-![Monitor](images/dashboard-monitor-2026-10.png)
+![Monitor](images/monitor.png)
 
-![Deploy](images/dashboard-deploy-2026-10.png)
+![Deploy](images/deploy.png)
 
-![On a phone: services, monitor, logs and settings](images/dashboard-phone-2026-10.png)
+![On a phone: Services, Monitor, Deploy](images/phone.png)
 
-## Features
+## Architecture
 
-- **Services**: a tile per app with its state (up, starting, degraded, down) and a 30-day uptime strip, plus one status line saying whether anything needs you. Tiles open the app in a new tab; admins can start a down service or read its logs from the tile.
-- **Monitor** (admins), in three tabs:
-  - **Devices**: a row per device with its CPU, memory and disk, opening to its services. The Pi's are its containers, with uptime, restarts, a 24-hour strip, Restart and a logs pane; apps also stop and start. Your apps come first, then the stack's own parts, a shade lighter. Other devices report themselves, with Logs and Restart for their apps; see [Devices](#devices).
-  - **Models**: the calls and tokens the home's own models took, by day and by app, and what Claude would have charged for them.
-  - **Backups**: the last backup.
-- **Deploy** (admins): each app's running commit beside the latest on GitHub with its CI result, and its deploy log; apps first, then the stack itself, a shade lighter. **Deploy now** ships the latest commit, and **Remove** takes any app off, keeping its data. **Add an app** lists your GitHub repos, checks that one has what the stack needs (and the Pi the shared folders it needs), and deploys it at `/<repo>/` behind the sign-in, in any language or framework; see [`docs/APPS.md`](docs/APPS.md).
-- **Phone apps**: Android apps from your repos under Services, with Install, Update or Up to date. Their CI publishes signed builds, the dashboard keeps the APKs, and the apps offer their own updates. Added under Deploy, removed (by an admin) from the app's own panel; see [`docs/APPS.md`](docs/APPS.md#phone-apps).
-- **Uptime history**: a sampler records each container once a minute (Docker's state plus its healthcheck) into hourly rows kept for 90 days.
-- **One sign-in**: passwords (breach-checked), TOTP 2FA with recovery codes, and API tokens for native apps. nginx asks the dashboard who you are before serving any app.
-- **Your account**: change your password, see where you're signed in and sign other devices out, review recent sign-ins.
-- **Users** (admins): add people, set passwords (which signs them out everywhere), change roles with Undo, reset 2FA.
-- **Web search**: [SearXNG](https://docs.searxng.org) for the assistants, at `/searxng/search` once signed in ([`searxng/settings.yml`](searxng/settings.yml)).
-- **AI assistants**: an MCP server in [`mcp/`](mcp/) lets any MCP client use the apps as the signed-in user.
+```
+ browser · phone app · AI assistant
+        │ https
+        ▼
+ ┌─ Raspberry Pi (Docker Compose) ─────────────────────────────┐
+ │  nginx ──"who is this?"──► dashboard ──► Docker, GitHub     │
+ │    ├─► /calendar/ /library/ /music/ /situation/   the apps  │
+ │    ├─► /mcp                   MCP server, for assistants    │
+ │    └─► /searxng/search        web search, for assistants    │
+ │  jackett · qbittorrent        the library's downloads       │
+ │                                                             │
+ │  outside Docker: deploy.sh (every 5 min) · restic (nightly) │
+ └────────▲────────────────────────────────────────────────────┘
+          │ reports, asks for work, sends data to back up
+ ┌─ Mac mini (launchd) ─────────────────┐
+ │  reporter.py ──► 大鵰 · Splash        │
+ └──────────────────────────────────────┘
+```
+
+- **nginx** is the only way in. It asks the dashboard who you are before passing a request to an app, and tells the app your username.
+- **The dashboard** is one Rust program with SQLite, serving its own pages (Preact). It watches containers through Docker's socket, but builds and deploys nothing itself: it leaves requests in a folder.
+- **The deploy script** runs on the Pi outside Docker. It picks those requests up, pulls commits that passed CI, checks they start, and rolls back those that don't.
+- **Each app describes itself** in a `homestack.toml` in its own repo. Its container, route, tile and Deploy row are all made from that file, so nothing in this repo is edited to add one.
+- **Other devices** are never connected to. Each runs a reporter, which calls the Pi.
+
+| Part of the stack | Defined in |
+|---|---|
+| Containers of the stack itself | `docker-compose.yml` |
+| Containers and routes of the apps | generated on the Pi by `scripts/stack_render.py` |
+| Sign-in and routing | `nginx/`, `src/auth.rs` |
+| Deploys | `scripts/deploy.sh` |
+| Backups | `scripts/restic-backup.sh` |
+| Devices | `device/reporter.py`, `src/routes/devices.rs` |
+
+## Registering things
+
+| To add | Do | Details |
+|---|---|---|
+| **A web app** | Give its repo a `Dockerfile`, a `homestack.toml` and a CI workflow, then **Deploy → Add an app** | [APPS.md](docs/APPS.md) |
+| **An Android app** | The same, with `kind = "android"` and no `Dockerfile`; phones install it from Services | [APPS.md](docs/APPS.md#phone-apps) |
+| **A device** | **Monitor → Add a device** gives a key and one command to run there | [DEVICES.md](docs/DEVICES.md) |
+| **An app on a device** | Put a `homestack.toml` in its folder and name the folder to the reporter | [DEVICES.md](docs/DEVICES.md#apps-on-a-device) |
+| **A shared folder** | Add `FOLDER_<NAME>=/path` to the Pi's `.env`; apps ask for it by name | [APPS.md](docs/APPS.md#homestacktoml) |
+| **A person** | **Users → Add user**; each app makes their account on their first visit | |
+| **An assistant** | Point any MCP client at `/mcp` | [mcp/README.md](mcp/README.md) |
+
+A part of the stack itself (nginx, search, the downloaders) is a service in `docker-compose.yml`.
+
+## Pages
+
+- **Services**: a tile for each web app, with its state and 30 days of uptime, and the phone apps under them.
+- **Monitor** (admins):
+  - **Devices**: a card for each device, with its load and what runs on it. Apps come first, then the stack's own parts in a lighter shade. Every row has Logs and Restart; web apps can also be stopped.
+  - **Models**: the calls and tokens the home's own model took, by day and by app, and what Claude would have charged.
+  - **Backups**: the last nightly run.
+- **Deploy** (admins): on each device, the commit each app runs beside the latest on GitHub. **Deploy now** ships it; **Remove** takes a web app off and keeps its data.
+- **Users** (admins): add people, change roles, set passwords, reset two-factor sign-in.
+- **Settings**: your password, two-factor sign-in, where you're signed in, and API tokens for phone apps and assistants.
 
 ## Run it
-
-The whole stack, with nginx in front:
-
-```sh
-scripts/dev-certs.sh                                   # one-time TLS for home.local + localhost
-docker compose up -d --build
-docker compose exec dashboard dashboard create-admin <username>
-open https://localhost
-```
 
 Just the dashboard, for development:
 
 ```sh
 cargo run -- create-admin <username>
-cd frontend && npm install && npm run dev              # the server on :8000, the pages on :5173
+cargo run -- serve                                     # :8000
+cd frontend && npm install && npm run dev              # :5173, in another terminal
 ```
 
-If something else has port 8000, set `PORT` and `DASHBOARD_API_TARGET=http://localhost:<port>`.
+If something else has port 8000, set `PORT` for the server and `DASHBOARD_API_TARGET=http://localhost:<port>` for the pages.
 
-| | Tests | Lint |
-|---|---|---|
-| The server (`src/`) | `cargo test` | `cargo clippy --all-targets` |
-| The pages (`frontend/`) | | `npm run lint` |
-| What runs on the Pi and the devices (`scripts/`, `device/`) | `uvx pytest tests` | `uvx ruff check device scripts tests` |
-
-## How it's built
-
-One Rust program with SQLite inside it serves the endpoints and the built pages (Preact), in a container that holds nothing else.
-
-- `src/server.rs` puts it together, `src/routes/` has a module for each area, and `src/auth.rs` decides who's asking: a handler says who it's for by what it takes (`SignedIn`, `Admin`, `Device`…).
-- It asks Docker over its socket: one call a minute covers every container's uptime.
-- `src/tests.rs` meets the server as a browser does, with stand-ins for Docker and GitHub.
-- The Pi's deploy script reads some of the same files in Python. Where both decide something (whether CI passed, what a manifest may say), `tests/*.json` holds them to one answer.
-
-## Home stack
-
-- **New apps**: push a repo with a `Dockerfile`, a `homestack.toml` and CI, then add it in the **Deploy** tab; the Pi clones, builds and routes it. See [`docs/APPS.md`](docs/APPS.md).
-- **Services are discovered, not registered.** A container with `homehub.enable=true` and `homehub.route` labels (plus optional `name`, `icon`, `description`) becomes a tile; see the `labels:` blocks in `docker-compose.yml`.
-- **Data**: the dashboard's database is `./data/dashboard.db`. The container runs as uid 10001, so after using the CLI on the host run `sudo chown -R 10001:10001 data/`.
-- **Users**: apps create a user's account on their first visit.
-- **Docker access**: set `DOCKER_GID` to the GID of `/var/run/docker.sock` (Pi/Debian: usually 999).
-- **Deploys**: commits to `master` that pass CI deploy to the Pi on their own; see [`docs/APPS.md`](docs/APPS.md#how-deploys-work).
-- **Away from home**: the Pi is on Tailscale, so any device on the tailnet reaches the stack at the Pi's Tailscale IP or MagicDNS name. Every address gets the self-signed `home.local` certificate, so browsers warn unless the device trusts it.
-- **Backups**: a nightly restic backup of every app to Google Cloud Storage; the Monitor shows its last run. Setup and restores: [`docs/BACKUPS.md`](docs/BACKUPS.md).
-
-## Devices
-
-The dashboard never connects to another device; a device asks it for work. Each one runs [`device/reporter.py`](device/reporter.py) (one file, no dependencies, macOS or Linux), which posts a report every minute with a key that's good for that, its own jobs and its apps' backups. A device that stops reporting shows as offline after three minutes.
-
-- **Add one**: Monitor → Devices → **Add a device** gives its key and the command to run. `--app <folder>` adds an app by its `homestack.toml`, with Logs, Restart, Deploy and backup ([`docs/APPS.md`](docs/APPS.md#apps-on-a-mac)); `--service name=url` only watches an address; `--splash <folder>` counts a Splash server's calls from its log, whichever app made them.
-- **Update one**: run the same command again with the same key, or copy the new file over `~/.config/home-reporter/reporter.py` and restart it. Its log is beside it on macOS, and in the journal on Linux.
-- **By app**: the totals come from the model server's log, which doesn't say who called. Apps report their own calls to `/models/calls`: those using `llm-caller` do it by themselves, others post it after each answer.
-- **Prices** for the comparison with Claude are in [`src/routes/models.rs`](src/routes/models.rs), with the date they were read.
-
-## Settings
-
-Copy [`.env.example`](.env.example) to `.env`; it also holds the other apps' settings.
-
-| Variable | Does |
-|---|---|
-| `DOCKER_GID` | GID of the Docker socket |
-| `ALLOWED_ORIGINS` | Other addresses the stack is reached by, allowed to sign in and save |
-| `INTERNAL_AUTH_SECRET` | Proves to an app that a request came through nginx |
-| `GITHUB_OWNER`, `DEPLOY_GITHUB_TOKEN` | Whose repos the Deploy tab lists, and a read-only token for private ones |
-
-The container's own paths are set in the `Dockerfile`; `src/config.rs` lists them all.
-
-## Commands
+The stack, with nginx in front:
 
 ```sh
-dashboard create-admin <user>
-dashboard create-user <user>
-dashboard passwd <user>          # ends their sessions
-dashboard list-users
+cp .env.example .env
+scripts/dev-certs.sh                                   # a certificate for home.local and localhost
+docker compose up -d --build
+docker compose exec dashboard dashboard create-admin <username>
 ```
 
-In compose, `docker compose exec dashboard dashboard <command>`; in the repo, `cargo run -- <command>`.
+It starts without apps: those come from the Deploy tab, once the [deploy script is installed](docs/DEPLOYS.md#install).
 
-## More
+| Code | Tests | Lint |
+|---|---|---|
+| Server, `src/` | `cargo test` | `cargo clippy --all-targets`, `cargo fmt --check` |
+| Pages, `frontend/` | | `npm run lint` |
+| Scripts, `scripts/` and `device/` | `uvx pytest tests` | `uvx ruff check device scripts tests` |
+| MCP server, `mcp/` | `uv run pytest` | `uvx ruff check .` |
 
-- [`docs/APPS.md`](docs/APPS.md): how an app joins the stack, what the stack and the app owe each other, and how the Pi deploys it.
-- [`docs/API.md`](docs/API.md): every endpoint, and how API tokens work.
-- [`docs/BACKUPS.md`](docs/BACKUPS.md): backups and restores.
-- [`docs/design.md`](docs/design.md): the design principles and stylesheet rules every app follows, and each app's theme.
-- [`mcp/README.md`](mcp/README.md): the MCP server.
-- [`docs/roadmap.md`](docs/roadmap.md): what's left to do, for the dashboard, the stack and the MCP server.
+- `src/routes/` has a module for each area. A handler says who may call it by what it takes: `SignedIn`, `Admin`, `Device`.
+- `src/tests.rs` meets the server as a browser does, with stand-ins for Docker and GitHub.
+- The server and the scripts both read manifests and CI results. `tests/manifests.json` and `tests/ci.json` hold the two to the same answers.
+
+## Operating
+
+- **Settings** are in `.env`; [`.env.example`](.env.example) explains each. `src/config.rs` lists the paths the container sets.
+- **Data** is in `data/`, owned by uid 10001. The database is `data/dashboard.db`.
+- **Accounts from the command line:** `docker compose exec dashboard dashboard <command>`, with `create-admin`, `create-user`, `passwd` (each followed by a username) or `list-users`.
+- **Away from home:** the Pi is on Tailscale. Its certificate is self-signed, so browsers warn unless the device trusts it.
+
+## Documents
+
+| | |
+|---|---|
+| [APPS.md](docs/APPS.md) | How an app joins, and what the stack and the app owe each other |
+| [DEVICES.md](docs/DEVICES.md) | Other devices, and the apps on them |
+| [DEPLOYS.md](docs/DEPLOYS.md) | How a commit reaches the Pi |
+| [BACKUPS.md](docs/BACKUPS.md) | What's backed up, and how to restore it |
+| [API.md](docs/API.md) | Every endpoint |
+| [design.md](docs/design.md) | The design rules every app follows |
+| [capture.md](docs/capture.md) | How things get from the phone into the stack |
+| [mcp/README.md](mcp/README.md) | The MCP server |
+| [roadmap.md](docs/roadmap.md) | What's left to do |

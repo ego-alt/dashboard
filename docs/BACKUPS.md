@@ -1,193 +1,115 @@
-# Off-site backups (restic → Google Cloud Storage)
+# Backups
 
-The home stack is backed up nightly with [restic](https://restic.net) to a
-Google Cloud Storage bucket. restic deduplicates and **encrypts client-side**,
-so the bucket never sees plaintext.
+Every night at 03:30 the Pi sends an encrypted snapshot of the home stack to a Google Cloud Storage bucket with [restic](https://restic.net). It's encrypted on the Pi, so the bucket never holds anything readable. Seven daily, four weekly and six monthly snapshots are kept.
 
-**What's in it is found by convention, not listed** ([APPS.md](APPS.md#the-contract), rule 7): every stack app keeps its data in `<repo>/instance/` (git-ignored; the dashboard in `data/`), so the backup takes each such folder whole, and a new app is covered without editing the script. A snapshot contains:
+## What's in it
 
-| What | Source | Notes |
-|------|--------|-------|
-| SQLite DBs | every `*.db` in those folders (today: dashboard, mcp, library, calendar, tapes, situation) | Copied with SQLite's online-backup API + `integrity_check` before upload — a corrupt DB **aborts** the run. The live files are excluded; the copies are stored as `db/<app>.db`. |
-| App data | each app's `instance/` (and the dashboard's `data/`) | Calendar attachments, Situation's saved news and labels, the MCP server's grants, and whatever a new app keeps. |
-| App config | each app's `.env` | Secrets; safe because the repo is encrypted. |
-| Phone app signing keys | `~/keys/` on the Pi | Each phone app's release key and its password. Lose one and phones refuse every update to that app. |
-| Apps on other devices | the dashboard's `data/devices/<device>/<app>.tar` | What an app's `homestack.toml` names (大鵰: chats, reminders, tickets), sent every 6 hours with its databases copied and checked the same way. Monitor shows when. To restore, stop the app and unpack the tar in its folder. |
-| Books | `/mnt/backup/books` | EPUB library. |
-| Music | `/mnt/backup/tapes` | MP3s. |
+Data is found by convention, so a new app is covered without editing anything: every app keeps its data in `<repo>/instance/`, ignored by git, and the dashboard in `data/` ([APPS.md](APPS.md#the-contract), rule 7).
 
-**Excluded** (regenerable / transient): folders named `cache`, `thumbs` or `covers`
-(rebuilt: library thumbnails, tapes covers via `flask scan`), the dashboard's
-`phone-apps/` (APKs, fetched again from GitHub), `_downloads/`, `*.bak` /
-`*.corrupt-*` sidecars, `.git`, `__pycache__`, `node_modules`, `.venv`. Comics
-(`/mnt/backup/comics`) are not backed up, by choice (December 2026).
+| What | Where on the Pi |
+|---|---|
+| Each app's data | `<repo>/instance/`, and the dashboard's `data/` |
+| Every SQLite database in those folders | copied while the app runs and checked, then stored as `db/<app>.db` in place of the live file. A corrupt one stops the backup |
+| Each app's private settings | `<repo>/.env` |
+| Apps on other devices | `data/devices/<device>/<app>.tar`, which the device sends every 6 hours ([DEVICES.md](DEVICES.md#apps-on-a-device)) |
+| The phone apps' signing keys | `~/keys/`: without them, phones refuse every update |
+| Books and music | `/mnt/backup/books`, `/mnt/backup/tapes` |
 
-The pieces live in `dashboard/scripts/`:
+**Left out:** comics, by choice; folders named `cache`, `thumbs` or `covers`, and the phone apps' APKs, which can all be made or fetched again.
 
-- `restic-backup.sh` — the backup job (snapshot DBs → restic backup → forget/prune).
-- `restic-restore.sh` — convenience wrapper around `restic restore`.
-- `restic-backup.env.example` — template for `/etc/restic/home-stack.env`.
-- `systemd/restic-backup.{service,timer}` — the daily schedule.
+## Checking on it
 
----
+**Monitor → Backups** shows the last run: healthy, running, failed, interrupted (cut off before it finished) or stale (older than 36 hours). The script writes that status to `/var/lib/home-stack-backup-status/`, which the dashboard reads; it never holds the bucket's credentials.
 
-## One-time setup
-
-Assumes the four repos sit side by side in `~/Projects` on the Pi (so the
-dashboard is at `/home/<you>/Projects/dashboard`). Adjust the paths below,
-including `ExecStart=` in the service unit, if yours live elsewhere.
-
-### 1. Install restic
+On the Pi:
 
 ```sh
-sudo apt install restic        # Debian/Raspberry Pi OS
-restic version                 # need >= 0.14 for the gs: backend niceties
+systemctl list-timers restic-backup.timer      # when it runs next
+journalctl -u restic-backup -n 50              # the last run's log
+sudo systemctl start restic-backup             # run it now
 ```
 
-### 2. Create the GCS bucket + service account
+To use `restic` itself, open a root shell with its settings loaded:
 
 ```sh
-gcloud storage buckets create gs://YOUR_BUCKET_NAME --location=US --uniform-bucket-level-access
-# Service account restricted to this one bucket:
-gcloud iam service-accounts create restic-home --display-name "restic home backup"
-gcloud storage buckets add-iam-policy-binding gs://YOUR_BUCKET_NAME \
-  --member="serviceAccount:restic-home@YOUR_PROJECT.iam.gserviceaccount.com" \
-  --role=roles/storage.objectAdmin
-gcloud iam service-accounts keys create gcs-sa.json \
-  --iam-account=restic-home@YOUR_PROJECT.iam.gserviceaccount.com
-```
-
-Optional but recommended: a bucket lifecycle rule to drop objects restic has
-already deleted after N days, and Object Versioning **off** (restic manages its
-own history; versioning just inflates cost).
-
-### 3. Place credentials (root-only, never in git)
-
-```sh
-sudo mkdir -p /etc/restic
-sudo mv gcs-sa.json /etc/restic/gcs-sa.json
-openssl rand -base64 32 | sudo tee /etc/restic/password >/dev/null   # repo password
-sudo cp /home/<you>/Projects/dashboard/scripts/restic-backup.env.example /etc/restic/home-stack.env
-sudo nano /etc/restic/home-stack.env                                 # fill in bucket + project
-sudo chmod 600 /etc/restic/password /etc/restic/gcs-sa.json /etc/restic/home-stack.env
-```
-
-> **Back up the repo password offline** (password manager / paper). Lose it and
-> the encrypted bucket is unrecoverable — there is no reset.
-
-### 4. Initialise the repository (once)
-
-```sh
-set -a; . /etc/restic/home-stack.env; set +a
-restic init
-```
-
-### 5. First run + install the timer
-
-```sh
-# manual first backup to confirm everything works (sources the env as root):
-sudo bash -c 'set -a; . /etc/restic/home-stack.env; set +a; \
-  /home/<you>/Projects/dashboard/scripts/restic-backup.sh'
-
-# install + enable the schedule:
-sudo cp /home/<you>/Projects/dashboard/scripts/systemd/restic-backup.* /etc/systemd/system/
-sudo systemctl daemon-reload
-sudo systemctl enable --now restic-backup.timer
-```
-
-(The unit loads the env file itself, so day-to-day runs don't need the manual
-env sourcing above — that's only for the ad-hoc first run.)
-
----
-
-## Operating it
-
-```sh
-systemctl status restic-backup.timer       # next scheduled run
-systemctl list-timers restic-backup.timer
-journalctl -u restic-backup.service -n 50   # last run's log
-sudo systemctl start restic-backup.service  # run now, on demand
-```
-
-Inspect the repo (loads env first):
-
-```sh
+sudo bash
 set -a; . /etc/restic/home-stack.env; set +a
 restic snapshots
-restic stats latest
+restic check --read-data-subset=5%             # verify the bucket, reading a sample back
 ```
 
-### Weekly integrity check
-
-A nightly `restic check` adds GCS egress; once a week is plenty. Either set
-`RUN_CHECK=1` in the env file, or add a second timer that runs:
-
-```sh
-restic check --read-data-subset=5%   # also re-reads a sample of actual data
-```
-
-### Status in the dashboard
-
-Each run marks the JSON status file as running when it starts, and writes it
-in full when it exits (outcome, time, duration, per-DB integrity, snapshot
-count, repo size). The dashboard reads it read-only and gives it one state
-(`src/routes/backups.rs`): running, interrupted (still marked running after 6
-hours: cut off before it could write), failed, stale (older than ~36h) or
-healthy. The **Monitor → Backups** card and the Services status line both show
-that state, so a silent failure surfaces in the UI. The dashboard never gets
-restic creds.
-
-No config needed: the script writes to `/var/lib/home-stack-backup-status/` by
-default (a **dedicated** dir, not the staging dir — so the read-only mount can't
-see staged DBs), and `docker-compose.yml` already mounts that dir into the
-dashboard at `/backups:ro`. Override both with `BACKUP_STATUS_FILE` (env file)
-and `BACKUP_STATUS_DIR` (compose) only if you relocate it. Tune staleness with
-`BACKUP_STALE_AFTER_HOURS` on the dashboard service.
-
----
+`RUN_CHECK=1` in that file checks the repository's structure after every backup.
 
 ## Restoring
 
-List, then restore into a scratch dir (never straight over the live stack):
+Restores go to a scratch folder, never over the live stack. From the dashboard's folder:
 
 ```sh
 sudo scripts/restic-restore.sh --list
-sudo scripts/restic-restore.sh                       # latest -> /var/tmp/restore
-sudo scripts/restic-restore.sh --snapshot ab12cd34   # a specific one
+sudo scripts/restic-restore.sh                        # the latest, into /var/tmp/restore
+sudo scripts/restic-restore.sh --snapshot ab12cd34    # another one
+sudo scripts/restic-restore.sh --db library           # one database
 ```
 
-### Recover a single database
+### One database
+
+Stop the app first, and remove the files SQLite keeps beside the old database, or it may apply them to the restored one.
 
 ```sh
-sudo scripts/restic-restore.sh --db library          # -> /var/tmp/restore/.../db/library.db
-# then put it back and fix ownership + restart the container:
-sudo cp /var/tmp/restore/**/db/library.db /home/<you>/Projects/library/instance/library.db
-sudo chown 10001:10001 /home/<you>/Projects/library/instance/library.db   # dashboard.db too; apps run as uid 10001
-docker compose restart library
+docker compose stop library
+sudo find /var/tmp/restore -name library.db           # where it was restored to
+sudo rm -f ../library/instance/library.db-wal ../library/instance/library.db-shm
+sudo cp <that path> ../library/instance/library.db
+sudo chown 10001:10001 ../library/instance/library.db
+docker compose start library
 ```
 
-### Browse the whole repo as a filesystem
+### An app on another device
 
-```sh
-set -a; . /etc/restic/home-stack.env; set +a
-mkdir -p /mnt/restic && restic mount /mnt/restic    # Ctrl-C to unmount
-```
+Stop the app there, unpack its tar in the app's folder, and start it again.
 
----
+### A new Pi
 
-## Disaster recovery (Pi died)
+Two things aren't in the bucket and must come from your own offline copy: the **restic password** and the **Google service account key**.
 
-On a fresh machine: install restic, restore `/etc/restic/*` from your offline
-copy (or recreate `home-stack.env` + drop the **saved** repo password and the
-GCS service-account key back in place), then:
+1. Clone the repos side by side, and follow [Setting up](#setting-up) with the saved password and key. Skip `restic init`.
+2. Restore the latest snapshot.
+3. Copy the databases, data folders, `.env` files, `~/keys`, books and music into place, and give the data to the apps: `sudo chown -R 10001:10001 <repo>/instance`.
+4. Install the [deploy script](DEPLOYS.md#install) and start the stack.
 
-```sh
-set -a; . /etc/restic/home-stack.env; set +a
-restic snapshots                       # confirm access
-restic restore latest --target /var/tmp/home-stack-restore
-```
+## Setting up
 
-Copy the DBs, `.env` files, attachments, books and music back into the rebuilt
-stack, fix ownership (`chown 10001:10001` for the app data), and bring compose
-up. The two things that are NOT in the bucket and must come from your offline
-copy: the **restic repo password** and the **GCS service-account key**.
+1. **Install restic:** `sudo apt install restic` (0.14 or later).
+2. **Make a bucket**, and a service account that can reach only that bucket:
+
+   ```sh
+   gcloud storage buckets create gs://BUCKET --uniform-bucket-level-access
+   gcloud iam service-accounts create restic-home
+   gcloud storage buckets add-iam-policy-binding gs://BUCKET \
+     --member="serviceAccount:restic-home@PROJECT.iam.gserviceaccount.com" --role=roles/storage.objectAdmin
+   gcloud iam service-accounts keys create gcs-sa.json \
+     --iam-account=restic-home@PROJECT.iam.gserviceaccount.com
+   ```
+
+   Leave the bucket's object versioning off: restic keeps its own history.
+3. **Put the credentials in place**, readable only by root:
+
+   ```sh
+   sudo mkdir -p /etc/restic
+   sudo mv gcs-sa.json /etc/restic/
+   openssl rand -base64 32 | sudo tee /etc/restic/password >/dev/null
+   sudo cp scripts/restic-backup.env.example /etc/restic/home-stack.env
+   sudo nano /etc/restic/home-stack.env                # the bucket, the project, the folders
+   sudo chmod 600 /etc/restic/*
+   ```
+
+   **Keep a copy of the password and the key somewhere else.** Without the password the backups can't be read, and there's no reset.
+4. **Create the repository**, in a root shell as above: `restic init`.
+5. **Schedule it.** Set `ExecStart=` in `restic-backup.service` to where the dashboard is, then:
+
+   ```sh
+   sudo cp scripts/systemd/restic-backup.* /etc/systemd/system/
+   sudo systemctl daemon-reload
+   sudo systemctl enable --now restic-backup.timer
+   sudo systemctl start restic-backup
+   ```

@@ -1,43 +1,36 @@
 # Dashboard roadmap
 
-What's left to do for the dashboard, the stack around it and the MCP server. The audits it came from (October 2026) are in git history; everything else from them is done.
+What's left to do for the dashboard, the stack around it and the MCP server.
 
-No push alerts, for the stack or any app: decided in December 2026. The Monitor page is where a down service shows.
-
-A trusted Tailscale certificate was tried and reverted in October 2026: the stack is reached by IP address, which no public certificate can cover, and the ts.net name is too clunky to use instead.
-
-**The stack contract** ([APPS.md](APPS.md#the-contract))
-- **Tapes doesn't fail safe on its own.** Without `AUTH_PROXY_HEADER` it lets anyone in as one local user. (Situation refuses requests without the stack's secret since December 2026.)
-- **Which apps each user may open,** decided in `/auth/verify` (it already knows which app a request is for), so the apps never need to know.
+**Apps and the stack** ([the contract](APPS.md#the-contract))
+- **Tapes lets anyone in when it runs on its own.** Without `AUTH_PROXY_HEADER` there's one local user and no sign-in.
+- **Which apps each person may open**, decided in `/auth/verify`, which already knows which app a request is for.
+- **The backup has its own copy of where books and music are** (`/etc/restic/home-stack.env`). It could read the stack's `FOLDER_*` settings.
+- **Add an app to a device from the dashboard**, once there's something to run there that isn't set up by hand.
 
 **Security**
-- **What yt-dlp follows.** Tapes checks a rip's link before queueing it (`netguard.py`), but yt-dlp fetches what that page leads to itself; and a host that resolves differently between the check and the fetch (DNS rebinding) isn't caught.
-- **API tokens never expire and can do everything.** Add an optional expiry and a read-only scope, and link Settings to `/oauth/connections`.
-- **One call can queue up to 500 rips** (a playlist link). Cap it per call, around 100, and say so.
+- **What yt-dlp follows.** Tapes checks a link before queueing it (`netguard.py`), but not what that page leads to, nor a host that resolves differently a moment later.
+- **API tokens never expire and can do everything.** An optional expiry and a read-only kind.
+- **One playlist link can queue 500 rips.** Cap it around 100, and say so.
 
 **MCP**
-- **More tools from endpoints that exist:** mark podcast episodes played or hidden, calendar photos and receipts with their captions (read-only), answer the Dispatch's forecast question.
-- **A book recap:** a chapter's text, stopping at your bookmark so there are no spoilers (needs a Library endpoint).
-- **"Finished in 2026" by the day you finished,** not the day you last opened the book (Library would record when a book is finished).
-- **A "no notes" read mode** per connection, if diary text shouldn't reach a model vendor.
-- Not rechecked since the October audit: removing a tag from its last book may leave the tag offered in autocomplete.
+- **More tools from endpoints that exist:** mark episodes played or hidden, see the calendar's photos and receipts, answer Dispatch's question.
+- **A book recap**: a chapter's text, stopping at your bookmark. Needs a Library endpoint.
+- **"Finished in 2026" by the day you finished**, not the day you last opened the book. Library would record it.
+- **A "no notes" connection**, if diary text shouldn't reach a model vendor.
 
 **Capture** ([capture.md](capture.md))
-- **A recordings app** on the stack: upload from Capture, list, play, trash, backups (recordings can't be fetched again).
-- **Transcription on the Mac mini**, once it's set up: the final transcript with speakers, then rename, merge and reassign speakers, and search.
-- **Apps declare what they accept** in `homestack.toml`, and Capture's outbox uploads to them until each confirms.
+- **A recordings app**: upload from Capture, list, play, trash.
+- **Transcription on the Mac mini**, with speakers to rename and merge, and search.
+- **Apps say what they accept** in `homestack.toml`, and Capture uploads to them, retrying until each confirms.
 
-**Feel**
-- **Loading skeletons**: each card drawn straight away with placeholder lines, instead of "Loading…".
-- **Keyboard shortcuts** like the other apps: `g s` / `g m` / `g u` to switch pages, `r` refresh, `l` live, `?` for the list.
+**Pages**
+- Placeholder lines while a card loads, instead of "Loading…".
+- Keyboard shortcuts like the other apps' (`?` for the list).
+- The add-user form shows its rules and checks them as you type.
+- A favicon of its own, and each page's name in the tab.
 
-**Copy**
-- The backup card: `241s` → `4 min 1 s`, and the time of day next to "9 h ago".
-- Service descriptions in `docker-compose.yml` labels are out of date ("Mood tracker + events" for what is now a diary).
-- Add-user form: show the rules (username characters, 8+ character password) and check them as you type.
+## Decided against
 
-
-**Blueprint look** (set aside for now)
-- One vocabulary everywhere: small monospace annotation labels, title-block card headings, corner ticks on every card, the Login page on the grid.
-- Status colours as tokens (`--color-ok`, `--color-warn`) instead of Tailwind's green, amber and red.
-- A real favicon (it's still Vite's) and per-page tab titles ("Monitor · Home").
+- **Push alerts**, for the stack or any app. Monitor is where a down service shows.
+- **A trusted certificate for the everyday address.** The stack is reached by IP address, which no public certificate covers. Tailscale's HTTPS address is there for installing apps on a phone.

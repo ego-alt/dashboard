@@ -2,7 +2,7 @@
 
 A [Model Context Protocol](https://modelcontextprotocol.io) server for the home
 stack. It lets any MCP-capable assistant use the **calendar**, **tapes**
-(music) and **library** as you: Claude, ChatGPT, Gemini, Cursor, VS Code, or a
+(music), **library** and **situation** (news) as you: Claude, ChatGPT, Gemini, Cursor, VS Code, or a
 local model in LM Studio, Goose or Open WebUI.
 
 > "Log dinner with Sam on Friday at 7:30", "how was my mood in March?",
@@ -17,7 +17,7 @@ vendor. Open items are in the dashboard's [roadmap](../docs/roadmap.md).
 |---|---|---|
 | Runs | on your laptop, launched by the client | in the `mcp` container on the Pi |
 | Reaches the apps | through nginx, with your API token | directly on the compose network |
-| You sign in with | a dashboard API token | the dashboard login (+ TOTP / passkey), in the browser |
+| You sign in with | a dashboard API token | the dashboard login, in the browser |
 | Good for | Claude Desktop / Code, Cursor, VS Code, Gemini CLI, local models | clients that take a URL; anything on the LAN |
 
 ### Local (stdio)
@@ -78,16 +78,14 @@ Two caveats:
   `NODE_EXTRA_CA_CERTS=/path/to/home.crt`. Others need a trusted cert (e.g.
   Tailscale's) or stdio.
 - **Cloud clients** (claude.ai connectors, ChatGPT) connect from the vendor's
-  servers, so they can't reach `home.local`. Decided (October 2026): the stack
-  stays on the LAN and Tailscale, and desktop or local clients are used. Over
-  Tailscale, set `MCP_PUBLIC_URL` to the Pi's MagicDNS name so the OAuth issuer
-  matches the address clients use. Exposing only the OAuth and `/mcp` paths
-  through a tunnel would make cloud clients work; keep the dashboard and apps
-  off it.
+  servers, so they can't reach `home.local`: the stack stays on the LAN and
+  Tailscale, for desktop and local clients. Over Tailscale, set
+  `MCP_PUBLIC_URL` to the Pi's MagicDNS name, so the OAuth issuer matches the
+  address clients use.
 
-## Tools (42)
+## Tools
 
-The day marker is intentionally absent: it is never read, shown or set.
+The calendar's private day marker is left out on purpose: it is never read, shown or set.
 
 | Area | Tools |
 |---|---|
@@ -204,7 +202,7 @@ nginx with your own API token, which `/auth/verify` accepts.
   only to localhost; app schemes (`cursor://`) are fine.
 - The dashboard stays the identity source. `/authorize` sends the browser to
   `/oauth/consent`, which asks the dashboard who is signed in (and sends you
-  through the normal login, TOTP or passkey, if needed). Arriving from another
+  through the normal login if needed). Arriving from another
   site, the browser withholds the `SameSite=strict` cookie, so the page reloads
   itself once, same-site. It shows the client's name and where it will
   redirect, has a CSRF token and can't be framed. Only approve connections you
@@ -239,7 +237,7 @@ shows what ran.
 | `HOMEHUB_DOWNLOADS` | stdio | `~/Downloads`: where `library_import_books` and `library_import_comics` look for a bare file name |
 | `MCP_PUBLIC_URL` | http | (required) How clients reach nginx; sets the OAuth issuer. |
 | `DASHBOARD_URL` | http | `http://dashboard:8000` |
-| `CALENDAR_URL`, `TAPES_URL`, `LIBRARY_URL` | http | the compose service names |
+| `CALENDAR_URL`, `TAPES_URL`, `LIBRARY_URL`, `SITUATION_URL`, `SEARXNG_URL` | http | the compose service names |
 | `INTERNAL_AUTH_SECRET` | http | (none) Sent as `X-Internal-Auth`, without which the apps ignore `X-Forwarded-User`. |
 | `MCP_DB` | http | `/data/mcp.db` (OAuth grants + activity log) |
 | `TZ` | both | `Europe/London`. Calendar times are local. |

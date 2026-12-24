@@ -1,6 +1,6 @@
 # API
 
-Everything the dashboard serves, for the SPA, nginx, native apps and the MCP server. "user" means any signed-in session cookie; "admin" an admin's.
+Everything the dashboard serves, for its own pages, nginx, phone apps, devices and the MCP server. "user" means any signed-in session cookie; "admin" an admin's.
 
 Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show it in the viewer's zone. `Stamp` (`src/stamp.rs`) stores them in UTC.
 
@@ -24,13 +24,14 @@ Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show
 | `/users` | GET / POST | admin | List / create users |
 | `/users/{id}/{password,admin,reset-2fa}` | POST | admin | Set a password (ends that user's sessions), toggle admin, clear 2FA |
 | `/users/{id}` | DELETE | admin | Delete a user (purges their sessions and tokens) |
-| `/services` | GET | user | Hub tiles from `homehub.*` Docker labels, with state (up/starting/degraded/down) and since when; 503 with the last known tiles when Docker is unreachable |
+| `/services` | GET | user | The apps' tiles, from their containers' `homehub.*` labels, with state (up/starting/degraded/down) and since when; 503 with the last known tiles when Docker is unreachable |
+| `/services/{name}/icon.svg` | GET | user | An app's icon |
 | `/containers` | GET | admin | Containers with their state, since when, and restart count (`?stats=1` adds CPU, memory, network) |
 | `/containers/{id}/start\|stop\|restart` | POST | admin | Container lifecycle. Only apps stop; a part of the stack answers 409 |
 | `/containers/{id}/logs` | GET | admin | Recent log lines (`?tail=`) |
 | `/uptime` | GET | user | Uptime strips: `days=1` → 24 hourly buckets, else daily; `tz` = the viewer's UTC offset in minutes |
 | `/stats/system` | GET | admin | Host CPU, memory, disk, temperature |
-| `/devices` | GET / POST | admin | The other devices with their latest report and whether they're online / add one (`name`; its key is returned **once**) |
+| `/devices` | GET / POST | admin | The other devices with their latest report, whether they're online, and when each app's data was last sent (`backed_up`) / add one (`name`; its key is returned **once**) |
 | `/devices/{id}` | DELETE | admin | Forget a device, its key and its history |
 | `/devices/report` | POST | device key | A device's report: readings, services, models, and its models' calls by hour (totals, so a repeat is harmless) |
 | `/devices/reporter.py` | GET | public | The script a device runs |
@@ -42,10 +43,10 @@ Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show
 | `/models/usage` | GET | admin | Calls and tokens per local day (`days`, `tz`), each app's part and what no app reported (`other`) since the apps began reporting, and Claude's prices |
 | `/backups/status` | GET | admin | Last backup run (reads the status file the backup script writes), with its `state`: running, interrupted, failed, stale or healthy |
 | `/stack/status` | GET | admin (session, API token or the mcp container) | Read-only summary for assistants: each app's deploy state and container, uptime over 24 hours, the last backup, the Pi's load. No logs |
-| `/deploy/apps` | GET / POST | admin | The stack's apps with the commit the Pi has checked out (`running`) and the deploy script's recorded state (`pi`: state, sha, at) / add an app from GitHub (`name`); a phone app joins `/phone-apps` instead |
+| `/deploy/apps` | GET / POST | admin | The stack's apps with the commit the Pi has checked out (`running`) and the deploy script's recorded state (`pi`: state, sha, at), and the apps on other devices that Deploy covers (`kind: device`) / add an app from GitHub (`name`); a phone app joins `/phone-apps` instead |
 | `/deploy/apps/latest` | GET | admin | Each app's latest commit on GitHub with its CI result |
 | `/deploy/apps/{name}/deploy` | POST | admin | Deploy the latest commit now (it still has to pass CI); for `mcp`, start it again on the dashboard's commit |
-| `/deploy/apps/{name}` | DELETE | admin | Take an added app off the stack |
+| `/deploy/apps/{name}` | DELETE | admin | Take an app off the stack, or a phone app off Services |
 | `/deploy/apps/{name}/log` | GET | admin | The deploy script's log for it (`?tail=`) |
 | `/deploy/repos`, `/deploy/repos/{name}/check` | GET | admin | Your GitHub repos not on the stack / whether one can join, as a checklist |
 | `/system/shutdown` | POST | admin | Power the Pi off (scripts/power.sh acts on it); it stays off until it's unplugged and plugged back in |
@@ -58,8 +59,8 @@ Signing in, changing your password and 2FA codes each allow five tries a minute,
 
 `/auth/verify` is `internal` in nginx, so outside clients get a 404; only nginx's own subrequests reach it.
 
-## API tokens (native apps)
+## API tokens
 
-Native clients (e.g. Capture, the phone app, uploading a scan to the calendar) can't hold a session cookie, so they use a long-lived API token, made in **Settings → API tokens** (shown once; only its SHA-256 hash is stored). The client sends `Authorization: Bearer <token>`; nginx passes it on the `auth_request` to `/auth/verify`, which resolves it to its owner and returns `X-User`, so the token works for the proxied apps exactly like a browser session.
+Phone apps (Capture, sending a receipt to the calendar) and assistants can't hold a session cookie, so they use a long-lived API token, made in **Settings → API tokens** (shown once; only its SHA-256 hash is stored). The client sends `Authorization: Bearer <token>`; nginx passes it on the `auth_request` to `/auth/verify`, which resolves it to its owner and returns `X-User`, so the token works for the apps exactly like a browser session.
 
 A token reaches the apps, plus the two endpoints a phone app needs to update itself (`/phone-apps/{name}/latest` and `/download`), and an admin's token can read `/stack/status` (for the MCP server's `homehub_status`). Everything else in the dashboard (`/containers`, `/me`, token management) stays cookie-only. Revoke it from the same screen.

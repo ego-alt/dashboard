@@ -15,7 +15,7 @@ Until a destination exists, an item leaves through the phone's share sheet, as s
 
 ## Conversations
 
-| Step | Where | Now | Later |
+| Step | Where | Built | Planned |
 |---|---|---|---|
 | Record | Capture (foreground service: screen off is fine) | ✓ | |
 | Live text while talking | The phone's own speech recogniser, offline when the language is on the phone | ✓ (Android 13+, English / Cantonese / Mandarin) | |

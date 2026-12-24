@@ -23,7 +23,7 @@ Everything else serves it (see [each app](#each-app)).
 Details are small and exact; nothing is added for effect.
 
 - Effects stay subtle. A loud texture, a blinking cursor or a theme laid over the controls gets cut.
-- Nothing is there only for show: the bookshelf view and the deck's speaker went.
+- Nothing is there only for show.
 - Prefer the plain option: a plain font, a plain circle icon, a plain header.
 - A small touch is fine when it's quiet and fits, like placeholder covers for books without art.
 - Don't dim part of a text to steer the eye: the context matters as much as the point.
@@ -58,9 +58,9 @@ Pick one existing version as the model and match it; never build a second.
 
 ### 6. Remove before adding
 
-- Cut what isn't used: the Today button, full screen, logout, the sleep timer, keyboard shortcuts in a phone-first app.
+- Cut what isn't used: a Today button, a sleep timer, keyboard shortcuts in a phone-first app.
 - Choose a good default instead of offering a setting nobody will change: Tapes always levels volume and keeps playing.
-- Remove the path that creates an awkward state rather than designing a screen to manage it. Nothing should produce a comic without a series, so "Needs a series" went.
+- Remove the path that creates an awkward state rather than designing a screen to manage it. Nothing should produce a comic without a series, so there's no "Needs a series" screen.
 - No screens, settings or features that one part of an app has and its model doesn't.
 
 ### 7. Show only what applies
@@ -132,7 +132,7 @@ Pick one existing version as the model and match it; never build a second.
 - **Tapes**: Gruvbox with an orange accent. The cassette's label is printed in a fixed retro palette (red, orange, mustard, brown on cream). The library borrows the cassette's construction: bars meet at seams, and lists, search and forms open as recessed slots, each level in a step darker.
 - **Calendar**: a terminal logbook in Inter and IBM Plex Mono. Square corners, a tmux-style bottom bar, and messages printed as grey monospace log lines (`!` a problem, `›` news), with no colour and no boxes. Red is only for buttons that destroy something.
 - **Library**: a gallery wall in warm light, with a glow, paper grain and frosted panels by day and night. Covers hang with square corners; buttons are outlines, never filled. The reader drops the light for a flat, plain page.
-- **Dashboard**: an engineering blueprint in slate. Every page opens with `PageHeader.jsx`, cards share `Panel.jsx`, and row actions use `.btn-link`. Status colours are still Tailwind's green, amber and red rather than tokens.
+- **Dashboard**: an engineering blueprint in slate. Every page opens with `PageHeader.jsx`, cards share `Panel.jsx`, and row actions use `.btn-link`. Status colours are Tailwind's green, amber and red.
 - **Situation**: a newsroom wall: graphite glass, a frameless world map in the Patterson projection filling its panel, facts in Plex Mono and headlines in Inter. Countries in the news are tinted in their tier's colour, with no pins. Dispatch is a weekly issue in the same glass and type, set as a front page of sections.
 
 ---
