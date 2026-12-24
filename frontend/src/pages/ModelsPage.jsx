@@ -11,7 +11,7 @@ const POLL_MS = 60_000;
 const PERIODS = [7, 30, 90];
 
 const dollars = (n) => `$${n.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
-const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(0)}K` : `${n}`);
+const tokens = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 }).format;
 const count = (n) => n.toLocaleString('en');
 const share = (part, whole) => (whole ? `${Math.round((100 * part) / whole)}%` : '—');
 const total = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
@@ -110,6 +110,7 @@ export default function ModelsPage() {
   const price = usage?.prices.find((p) => p.id === against);
   const days = usage?.days.map((d) => ({ ...d, label: localDay(d.date), cost: cost(d, price) })) ?? [];
   const sum = (key) => total(days, key);
+
   return (
     <div>
       <MonitorHeader />
@@ -132,32 +133,32 @@ export default function ModelsPage() {
         )}
       </div>
       <div className="space-y-6">
-      {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
-      {!usage ? (
-        !error && <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
-      ) : !sum('calls') ? (
-        <Panel>
-          <p className="text-sm text-[var(--color-text-muted)]">No model calls in this period.</p>
-        </Panel>
-      ) : (
-        <>
-          <UsageChart
-            days={days}
-            metrics={[
-              { key: 'cost', label: 'Would have cost', total: sum('cost'), note: `roughly, on ${price.name.replace('Claude ', '')}`, show: dollars },
-              { key: 'calls', label: 'Calls', total: sum('calls'), note: 'answered', show: count, whole: true },
-              { key: 'input', label: 'Input tokens', total: sum('input'), note: `${share(sum('cached'), sum('input'))} cached`, show: tokens, whole: true },
-              { key: 'output', label: 'Output tokens', total: sum('output'), note: 'written', show: tokens, whole: true },
-            ]}
-          />
-          {(usage.apps.length > 0 || usage.other.calls > 0) && (
-            <Panel flush title="By app">
-              <Table head={['App', 'Calls', 'Input', 'Output', 'Cost']} rows={appRows(usage, price)} />
-            </Panel>
-          )}
-        </>
-      )}
-      <ModelServers devices={devices} />
+        {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
+        {!usage ? (
+          !error && <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+        ) : !sum('calls') ? (
+          <Panel>
+            <p className="text-sm text-[var(--color-text-muted)]">No model calls in this period.</p>
+          </Panel>
+        ) : (
+          <>
+            <UsageChart
+              days={days}
+              metrics={[
+                { key: 'cost', label: 'Cost', total: sum('cost'), note: `if run on ${price.name.replace('Claude ', '')}`, show: dollars, least: 0.01 },
+                { key: 'calls', label: 'Calls', total: sum('calls'), note: 'answered', show: count, least: 1 },
+                { key: 'input', label: 'Input', total: sum('input'), note: `tokens, ${share(sum('cached'), sum('input'))} cached`, show: tokens, least: 1 },
+                { key: 'output', label: 'Output', total: sum('output'), note: 'tokens', show: tokens, least: 1 },
+              ]}
+            />
+            {(usage.apps.length > 0 || usage.other.calls > 0) && (
+              <Panel flush title="By app">
+                <Table head={['App', 'Calls', 'Input', 'Output', 'Cost']} rows={appRows(usage, price)} />
+              </Panel>
+            )}
+          </>
+        )}
+        <ModelServers devices={devices} />
       </div>
     </div>
   );

@@ -1,24 +1,24 @@
 import { useState } from 'preact/hooks';
 
-/** Round steps (1, 2 or 5 times a power of ten) from zero to just over `max`. */
-function scale(max, whole) {
+/** Round steps (1, 2 or 5 times a power of ten, `least` or more) from zero to `max` or just over. */
+function scale(max, least) {
   const rough = (max || 1) / 4;
   const ten = 10 ** Math.floor(Math.log10(rough));
-  const step = Math.max(whole ? 1 : 0, ten * [1, 2, 5, 10].find((n) => n * ten >= rough));
+  const step = Math.max(least, ten * [1, 2, 5, 10].find((n) => n * ten >= rough));
   return Array.from({ length: Math.max(1, Math.ceil((max || 1) / step - 1e-9)) + 1 }, (_, i) => i * step);
 }
 
 /**
  * Totals for the period, one of them drawn day by day: choose a total to see its
  * trend. A day's column shows all its numbers when it's hovered, tapped or focused.
- * `metrics` are `{ key, label, total, note, show, whole }`, `days` are
+ * `metrics` are `{ key, label, total, note, show, least }`, `days` are
  * `{ label, [key]: number }`.
  */
 export default function UsageChart({ metrics, days }) {
   const [chosen, setChosen] = useState(metrics[0].key);
   const [at, setAt] = useState(null);
   const metric = metrics.find((m) => m.key === chosen);
-  const ticks = scale(Math.max(...days.map((d) => d[chosen])), metric.whole);
+  const ticks = scale(Math.max(...days.map((d) => d[chosen])), metric.least);
   const top = ticks[ticks.length - 1];
   const every = Math.ceil(days.length / 7);
   const shown = days[at];
@@ -29,19 +29,19 @@ export default function UsageChart({ metrics, days }) {
 
   return (
     <section className="bp-card">
-      <div className="grid grid-cols-2 border-b border-[var(--color-border)] sm:grid-cols-4" role="group" aria-label="Show">
+      <div className="grid grid-cols-4 border-b border-[var(--color-border)]" role="group" aria-label="Show">
         {metrics.map((m) => (
           <button
             key={m.key}
             onClick={() => setChosen(m.key)}
             aria-pressed={m.key === chosen}
-            className={`cursor-pointer border-b-2 px-4 py-3 text-left ${
+            className={`min-w-0 cursor-pointer border-b-2 px-2 py-2 text-left first:pl-4 sm:px-4 sm:py-3 ${
               m.key === chosen ? 'border-[var(--color-accent)]' : 'border-transparent hover:bg-[var(--color-highlight-soft)]'
             }`}
           >
-            <span className={`block text-sm ${m.key === chosen ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)]'}`}>{m.label}</span>
-            <span className="mt-1 block text-2xl font-semibold text-[var(--color-text-primary)]">{m.show(m.total)}</span>
-            <span className="block text-xs text-[var(--color-text-muted)]">{m.note}</span>
+            <span className={`block text-xs sm:text-sm ${m.key === chosen ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)]'}`}>{m.label}</span>
+            <span className="block text-base font-semibold sm:mt-1 sm:text-2xl text-[var(--color-text-primary)]">{m.show(m.total)}</span>
+            <span className="hidden text-xs text-[var(--color-text-muted)] sm:block">{m.note}</span>
           </button>
         ))}
       </div>
