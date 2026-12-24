@@ -6,6 +6,7 @@ One file, standard library only (Python 3.9+), for macOS and Linux. Get the
 install command from the dashboard: Monitor → Devices → Add a device.
 
     reporter.py install --url https://<dashboard> [--service NAME=URL ...] [--splash DIR]
+    reporter.py start       start it at boot (the end of install, on its own; asks for your password)
     reporter.py once        send one report now
     reporter.py run         report every minute (what the installed service does)
 
@@ -287,8 +288,12 @@ def install(args):
         shutil.copyfile(__file__, script)
     report_once()
     print("The dashboard has this device's first report.")
-    if args.no_service:
-        return
+    if not args.no_service:
+        start()
+
+
+def start():
+    script = FOLDER / "reporter.py"
     python, user = os.path.realpath(sys.executable), getpass.getuser()
     if MAC:
         text, target = plist(python, script, user), f"/Library/LaunchDaemons/{LABEL}.plist"
@@ -313,11 +318,14 @@ def main():
     setup.add_argument("--service", action="append", default=[], metavar="NAME=URL")
     setup.add_argument("--splash", metavar="DIR")
     setup.add_argument("--no-service", action="store_true", help="set it up and send one report, but don't keep it running")
+    commands.add_parser("start")
     commands.add_parser("once")
     commands.add_parser("run")
     args = parser.parse_args()
     if args.command == "install":
         install(args)
+    elif args.command == "start":
+        start()
     elif args.command == "once":
         report_once()
     else:

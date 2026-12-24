@@ -84,6 +84,14 @@ def reporting_device(request: Request, db: DbSession = Depends(get_db)) -> Devic
     return device
 
 
+def new_device(db: DbSession, name: str) -> tuple[Device, str]:
+    key = secrets.token_urlsafe(32)
+    device = Device(name=name, key_hash=_hash_api_token(key))
+    db.add(device)
+    db.commit()
+    return device, key
+
+
 @router.get("/devices/reporter.py", response_class=PlainTextResponse)
 def reporter():
     """The script a new device runs. Public: it holds no secrets."""
@@ -113,10 +121,7 @@ def add_device(body: NewDevice, _: User = Depends(current_admin), db: DbSession 
         raise HTTPException(422, "The device needs a name.")
     if db.query(Device).filter(Device.name == name).first():
         raise HTTPException(409, "There's already a device with that name.")
-    key = secrets.token_urlsafe(32)
-    device = Device(name=name, key_hash=_hash_api_token(key))
-    db.add(device)
-    db.commit()
+    device, key = new_device(db, name)
     return {"id": device.id, "name": name, "key": key}
 
 
