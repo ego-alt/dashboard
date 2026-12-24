@@ -15,7 +15,7 @@ DEPLOY = {
     "waiting-for-ci": "waiting for CI", "no-ci": "no CI run, not deployed", "rolled-back": "ROLLED BACK after a failed start",
     "rollback-failed": "ROLLBACK FAILED",
 }
-BACKUP = {"healthy": "ok", "running": "running now", "interrupted": "INTERRUPTED", "failed": "FAILED", "stale": "STALE (no recent run)"}
+BACKUP = {"healthy": "ok", "running": "running now", "interrupted": "INTERRUPTED", "failed": "FAILED", "stale": "STALE (no recent run)", "late": "OUT OF DATE for another device, which has stopped sending its data"}
 
 
 def _app(a: dict[str, Any], uptime: dict[str, float | None]) -> str:

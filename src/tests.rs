@@ -794,8 +794,17 @@ async fn a_device_does_what_its_apps_allow() {
     assert_eq!(root.put("/devices/backup/dadiao", "x").await.status, 401);
     assert_eq!(mac.put("/devices/backup/dadiao", "tar").await.status, 200);
     let kept = home.app.config.database.with_file_name("devices").join("1-mac-mini/dadiao.tar");
-    assert_eq!(std::fs::read_to_string(kept).unwrap(), "tar");
+    assert_eq!(std::fs::read_to_string(&kept).unwrap(), "tar");
     assert!(root.get("/devices").await.json()[0]["backed_up"].is_string());
+
+    let run = json!({"ok": true, "finished_at": Stamp::now().iso()});
+    std::fs::write(&home.app.config.backup_status, run.to_string()).unwrap();
+    let backups = root.get("/backups/status").await.json();
+    assert_eq!((&backups["state"], &backups["late"]), (&json!("healthy"), &json!([])));
+    let old = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600);
+    std::fs::File::options().write(true).open(kept).unwrap().set_modified(old).unwrap();
+    let backups = root.get("/backups/status").await.json();
+    assert_eq!((&backups["state"], &backups["late"]), (&json!("late"), &json!(["Mac mini"])));
 }
 
 #[tokio::test]

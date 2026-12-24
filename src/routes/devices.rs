@@ -29,6 +29,8 @@ use crate::stamp::Stamp;
 use crate::uptime::record;
 
 /// Reports come every minute; this many without one and it's offline.
+/// Devices send their data every 6 hours.
+const LATE_HOURS: i64 = 24;
 const OFFLINE_MINUTES: i64 = 3;
 /// How long a device's question for work is held. Under Docker's 10 s to stop, so none is cut off.
 const HOLD: Duration = Duration::from_secs(8);
@@ -345,6 +347,12 @@ fn oldest_backup(app: &App, id: i64, name: &str) -> Option<Stamp> {
     let files = std::fs::read_dir(backups(app, id, name)).ok()?.flatten();
     let tars = files.filter(|f| f.path().extension().is_some_and(|e| e == "tar"));
     tars.filter_map(|f| f.metadata().ok()?.modified().ok()).min().map(|t| Stamp(t.into()))
+}
+
+/// The devices whose apps' data hasn't come for a day, so the nightly backup holds an old copy.
+pub fn late(app: &App) -> Result<Vec<String>> {
+    let late = |d: &Shown| d.backed_up.is_some_and(|b| b.ago() > TimeDelta::hours(LATE_HOURS));
+    Ok(devices(app)?.into_iter().filter(late).map(|d| d.name).collect())
 }
 
 async fn back_up(State(app): Ctx, device: Device, Path(name): Path<String>, data: Bytes) -> Result<impl IntoResponse> {

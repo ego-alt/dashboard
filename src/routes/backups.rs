@@ -9,7 +9,7 @@ use axum::routing::get;
 use axum::{Json, Router};
 use serde_json::{Value, json};
 
-use super::Ctx;
+use super::{Ctx, devices};
 use crate::App;
 use crate::auth::Admin;
 use crate::error::{Result, refuse};
@@ -40,7 +40,12 @@ pub fn read(app: &App) -> Result<Value> {
     let Ok(text) = std::fs::read_to_string(&app.config.backup_status) else { return Ok(json!({"available": false})) };
     let mut run: Value = serde_json::from_str(&text).map_err(|_| refuse(500, "backup status file unreadable"))?;
     let age = seconds_since(run["finished_at"].as_str());
-    (run["state"], run["age_seconds"], run["available"]) = (json!(state(&run, age)), json!(age), json!(true));
+    let (mut state, late) = (state(&run, age), devices::late(app)?);
+    if state == "healthy" && !late.is_empty() {
+        state = "late";
+    }
+    (run["state"], run["age_seconds"], run["available"]) = (json!(state), json!(age), json!(true));
+    run["late"] = json!(late);
     Ok(run)
 }
 

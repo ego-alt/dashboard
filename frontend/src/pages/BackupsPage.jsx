@@ -99,6 +99,11 @@ export default function BackupsPage() {
           <dd className="text-[var(--color-text-primary)]">{fmtBytes(s.repo_bytes)}</dd>
         </div>
       </dl>
+      {s.late?.map((name) => (
+        <p key={name} className="mt-3 text-sm text-[var(--color-danger)]">
+          {name} hasn’t sent its data for over a day.
+        </p>
+      ))}
       {problem && <p className="mt-3 text-sm text-[var(--color-danger)]">{problem}</p>}
     </>,
     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${pill}`}>{s.state}</span>,
