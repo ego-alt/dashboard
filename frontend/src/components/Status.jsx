@@ -6,6 +6,17 @@ export function StateDot({ state, className = '' }) {
   return <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${s.dot} ${className}`} />;
 }
 
+/** A state's dot and word, or a `label` that says it better. */
+export function StateLabel({ state, label, title }) {
+  const s = STATE[state] || STATE.unknown;
+  return (
+    <span className={`flex items-center gap-1.5 text-xs ${s.text}`} title={title}>
+      <StateDot state={state} />
+      {label ?? s.label}
+    </span>
+  );
+}
+
 function bucketTone(b) {
   if (!b) return null;
   const [, degraded, down] = b;

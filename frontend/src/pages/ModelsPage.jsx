@@ -2,7 +2,8 @@ import { useState } from 'preact/hooks';
 import { listDevices, modelUsage } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
 import Panel from '../components/Panel.jsx';
-import { StateDot } from '../components/Status.jsx';
+import { StateLabel } from '../components/Status.jsx';
+import Table from '../components/Table.jsx';
 import UsageChart from '../components/UsageChart.jsx';
 import { day } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
@@ -21,57 +22,66 @@ function cost(d, price) {
   return ((d.input - d.cached) * price.input + d.cached * price.cached + d.output * price.output) / 1e6;
 }
 
-/** Each app's part of the chosen total, then whatever else called the models. Choose an app to see only its trend. */
-function ByApp({ usage, price, metric, app, onChoose }) {
-  const parts = usage.other.calls > 0 ? [...usage.apps, { ...usage.other, app: 'everything else' }] : usage.apps;
-  if (!parts.length) return null;
-  const value = (a) => Math.max(0, metric.key === 'cost' ? cost(a, price) : a[metric.key]);
-  const max = Math.max(...parts.map(value));
-  const all = parts.reduce((n, a) => n + value(a), 0);
+/** A part of the whole, as a bar and, where there's room, a number. */
+function Share({ of }) {
   return (
-    <Panel title={`${metric.label} by app`}>
-      <ul className="-mx-2">
-        {[...parts].sort((a, b) => value(b) - value(a)).map((a) => (
-          <li key={a.app}>
-            <button
-              onClick={() => onChoose(a.app === app ? '' : a.app)}
-              disabled={!a.days}
-              aria-pressed={a.app === app}
-              className={`grid w-full grid-cols-[6rem_1fr_4rem_2.5rem] items-center gap-3 rounded px-2 py-1.5 text-left text-sm sm:grid-cols-[9rem_1fr_5rem_3rem] ${
-                a.app === app ? 'bg-[var(--color-highlight-soft)]' : ''
-              } ${a.days ? 'cursor-pointer hover:bg-[var(--color-highlight-soft)]' : ''} ${app && a.app !== app ? 'opacity-50' : ''}`}
-            >
-              <span className="truncate font-mono lowercase text-[var(--color-text-primary)]">{a.app}</span>
-              <span className="h-3 rounded-r bg-[var(--color-accent)]" style={{ width: value(a) ? `max(2px, ${(100 * value(a)) / max}%)` : 0 }} />
-              <span className="text-right tabular-nums text-[var(--color-text-primary)]">{metric.show(value(a))}</span>
-              <span className="text-right text-xs tabular-nums text-[var(--color-text-muted)]">{share(value(a), all)}</span>
-            </button>
-          </li>
-        ))}
-      </ul>
+    <span className="flex items-center gap-3">
+      <span className="h-2 flex-1 bg-[var(--color-bg-inset)]">
+        <span className="block h-full bg-[var(--color-accent)]" style={{ width: `${100 * of}%` }} />
+      </span>
+      <span className="hidden w-9 text-right font-mono text-xs sm:inline">{Math.round(100 * of)}%</span>
+    </span>
+  );
+}
+
+/** Each app's numbers and its share of the chosen total, which is the only total shown on phones.
+ * Choose an app to see only its trend. */
+function ByApp({ usage, price, metrics, chosen, app, onChoose }) {
+  const parts = [...usage.apps, ...(usage.other.calls > 0 ? [{ ...usage.other, app: 'everything else' }] : [])]
+    .map((a) => ({ ...a, cost: Math.max(0, cost(a, price)) }))
+    .sort((a, b) => b[chosen] - a[chosen]);
+  if (!parts.length) return null;
+  const all = total(parts, chosen);
+  const columns = [
+    { key: 'app', label: 'App', className: 'sm:w-[20%]' },
+    { key: 'share', label: `Share of ${metrics.find((m) => m.key === chosen).label.toLowerCase()}`, className: 'sm:w-[32%]' },
+    ...metrics.map((m) => ({ key: m.key, label: m.label, right: true, wide: m.key !== chosen, className: 'w-20 sm:w-[12%]' })),
+  ];
+  const rows = parts.map((a) => ({
+    id: a.app,
+    app: a.app,
+    share: <Share of={all ? a[chosen] / all : 0} />,
+    ...Object.fromEntries(metrics.map((m) => [m.key, m.show(a[m.key])])),
+    chosen: a.app === app,
+    onClick: a.days && (() => onChoose(a.app === app ? '' : a.app)),
+  }));
+  return (
+    <Panel flush title="By app">
+      <Table columns={columns} rows={rows} />
     </Panel>
   );
 }
 
+const SERVER_COLUMNS = [
+  { key: 'name', label: 'Model' },
+  { key: 'device', label: 'Device', wide: true },
+  { key: 'state', label: 'State', className: 'w-24 sm:w-auto' },
+  { key: 'speed', label: 'Last call', right: true, className: 'w-28 sm:w-auto' },
+];
+
 function ModelServers({ devices }) {
-  const servers = devices.flatMap((d) => d.models.map((m) => ({ ...m, device: d.name, state: d.online ? m.state : 'unknown' })));
-  if (!servers.length) return null;
-  return (
+  const rows = devices.flatMap((d) =>
+    d.models.map((m) => ({
+      id: `${d.name}/${m.name}`,
+      name: m.name,
+      device: d.name,
+      state: <StateLabel state={d.online ? m.state : 'unknown'} />,
+      speed: m.tokens_per_second != null ? `${Math.round(m.tokens_per_second)} tokens/s` : '—',
+    })),
+  );
+  return rows.length > 0 && (
     <Panel flush title="Model servers">
-      <ul className="divide-y divide-[var(--color-border)]">
-        {servers.map((m) => (
-          <li key={`${m.device}/${m.name}`} className="flex items-center gap-3 px-4 py-2.5 text-sm">
-            <StateDot state={m.state} />
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-mono text-[var(--color-text-primary)]">{m.name}</span>
-              <span className="block text-xs text-[var(--color-text-muted)]">{m.device}</span>
-            </span>
-            {m.tokens_per_second != null && (
-              <span className="text-xs text-[var(--color-text-muted)]">{Math.round(m.tokens_per_second)} tokens/s, last call</span>
-            )}
-          </li>
-        ))}
-      </ul>
+      <Table columns={SERVER_COLUMNS} rows={rows} />
     </Panel>
   );
 }
@@ -146,7 +156,7 @@ export default function ModelsPage() {
         ) : (
           <>
             <UsageChart metrics={metrics} days={days} chosen={chosen} onChoose={setChosen} />
-            <ByApp usage={usage} price={price} metric={metrics.find((m) => m.key === chosen)} app={only?.app} onChoose={setApp} />
+            <ByApp usage={usage} price={price} metrics={metrics} chosen={chosen} app={only?.app} onChoose={setApp} />
           </>
         )}
         <ModelServers devices={devices} />

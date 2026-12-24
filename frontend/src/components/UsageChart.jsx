@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import Total from './Total.jsx';
 
 /** Round steps (1, 2 or 5 times a power of ten, `least` or more) from zero to `max` or just over. */
 function scale(max, least) {
@@ -30,18 +31,7 @@ export default function UsageChart({ metrics, days, chosen, onChoose }) {
     <section className="bp-card">
       <div className="grid grid-cols-4 border-b border-[var(--color-border)]" role="group" aria-label="Show">
         {metrics.map((m) => (
-          <button
-            key={m.key}
-            onClick={() => onChoose(m.key)}
-            aria-pressed={m.key === chosen}
-            className={`min-w-0 cursor-pointer border-b-2 px-2 py-2 text-left first:pl-4 sm:px-4 sm:py-3 ${
-              m.key === chosen ? 'border-[var(--color-accent)]' : 'border-transparent hover:bg-[var(--color-highlight-soft)]'
-            }`}
-          >
-            <span className={`block text-xs sm:text-sm ${m.key === chosen ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)]'}`}>{m.label}</span>
-            <span className="block text-base font-semibold sm:mt-1 sm:text-2xl text-[var(--color-text-primary)]">{m.show(m.total)}</span>
-            <span className="hidden text-xs text-[var(--color-text-muted)] sm:block">{m.note}</span>
-          </button>
+          <Total key={m.key} label={m.label} value={m.show(m.total)} note={m.note} on={m.key === chosen} onClick={() => onChoose(m.key)} />
         ))}
       </div>
 

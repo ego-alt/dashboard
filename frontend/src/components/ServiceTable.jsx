@@ -1,5 +1,4 @@
-import { STATE } from '../lib/state';
-import { StateDot, UptimeStrip } from './Status.jsx';
+import { StateLabel, UptimeStrip } from './Status.jsx';
 
 const CELL = 'whitespace-nowrap px-3 py-2';
 const HEAD = `${CELL} font-medium`;
@@ -16,13 +15,7 @@ function Name({ s }) {
 
 function State({ s }) {
   if (s.pending) return <span className="text-xs text-[var(--color-text-secondary)]">{s.pending}</span>;
-  const { text, label } = STATE[s.state] || STATE.unknown;
-  return (
-    <span className={`flex items-center gap-1.5 text-xs ${text}`} title={s.detail}>
-      <StateDot state={s.state} />
-      {label}
-    </span>
-  );
+  return <StateLabel state={s.state} title={s.detail} />;
 }
 
 function Restarts({ n }) {
