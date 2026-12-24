@@ -436,8 +436,6 @@ printf '%s\n' ${APP_NAMES[@]+"${APP_NAMES[@]}"} >"$STATE_DIR/generated/running-a
 
 render_apps
 
-"$COMPOSE_DIR/scripts/sign-apks.sh" || log phone-apps "couldn't sign a new version; will try again next run"
-
 for entry in "${REPOS[@]}" ${APPS[@]+"${APPS[@]}"}; do
   IFS=: read -r name branch service container _ <<<"$entry"
   {
@@ -457,6 +455,8 @@ if [[ -n ${FORCE[mcp]:-} ]] || { docker inspect mcp >/dev/null 2>&1 && ! runs_ch
     restart_mcp || log mcp "deploy step errored"
   } 2>&1 | tee -a "$LOG_DIR/dashboard.log"
 fi
+
+"$COMPOSE_DIR/scripts/sign-apks.sh" || log phone-apps "couldn't sign a new version; will try again next run"
 
 # Whatever happened above, nginx is the front door to everything: never
 # leave it stopped.

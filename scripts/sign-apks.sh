@@ -13,7 +13,7 @@ set -euo pipefail
 
 STACK_DIR=$(cd "$(dirname "$0")/../.." && pwd)
 KEYS_DIR=${SIGNING_KEYS_DIR:-$(dirname "$STACK_DIR")/keys}
-APKS_DIR=${PHONE_APPS_HOST_DIR:-$STACK_DIR/dashboard/data/phone-apps}
+APKS_DIR=$STACK_DIR/dashboard/data/phone-apps
 KEY=doc-scanner-release   # every phone app's: Capture was the first
 
 shopt -s nullglob
