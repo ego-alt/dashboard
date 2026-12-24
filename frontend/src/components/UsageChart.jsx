@@ -66,7 +66,7 @@ export default function UsageChart({ metrics, days, chosen, onChoose }) {
                   className={`flex min-w-0 flex-1 cursor-default items-end justify-center px-px ${at === i ? 'bg-[var(--color-highlight-soft)]' : ''}`}
                 >
                   {d[chosen] > 0 && (
-                    <span className={`bp-bar w-full max-w-6 border-b-0 ${at === i ? 'bp-bar-on' : ''}`} style={{ height: `max(2px, ${(100 * d[chosen]) / top}%)` }} />
+                    <span className={`w-full max-w-6 ${at === i ? 'bg-[var(--color-accent-hover)]' : 'bg-[var(--color-accent)]'}`} style={{ height: `max(2px, ${(100 * d[chosen]) / top}%)` }} />
                   )}
                 </button>
               ))}

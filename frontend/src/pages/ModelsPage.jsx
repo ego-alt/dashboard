@@ -26,7 +26,7 @@ function Share({ of }) {
   return (
     <span className="flex items-center gap-3">
       <span className="flex h-2.5 flex-1 border-b border-[var(--color-border)]">
-        {of > 0 && <span className="bp-bar border-b-0" style={{ width: `${100 * of}%` }} />}
+        {of > 0 && <span className="bg-[var(--color-accent)]" style={{ width: `${100 * of}%` }} />}
       </span>
       <span className="hidden w-9 text-right font-mono text-xs sm:inline">{Math.round(100 * of)}%</span>
     </span>

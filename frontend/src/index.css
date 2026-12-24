@@ -147,10 +147,6 @@ body {
   border-bottom: 1px solid var(--color-border);
 }
 
-/* A bar in a chart or a table, drawn rather than filled: square, outlined, lightly shaded. */
-.bp-bar { border: 1px solid var(--color-accent); background: color-mix(in srgb, var(--color-accent) 22%, transparent); }
-.bp-bar-on { background: color-mix(in srgb, var(--color-accent) 50%, transparent); }
-
 /* Side pane (container logs). Below 1024px it's a full-screen overlay; from
  * 1024px it runs the window's full height on the right, and the top bar and
  * the page both narrow beside it, so scrolling never moves it. */
