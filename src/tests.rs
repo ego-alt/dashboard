@@ -820,23 +820,7 @@ async fn apps_report_their_own_calls() {
     }
     let usage = root.get("/models/usage?days=1").await.json();
     let today = json!({"date": Utc::now().date_naive().to_string(), "calls": 2, "input": 200, "cached": 160, "output": 20});
-    assert_eq!(
-        usage["apps"],
-        json!([{"app": "Library", "calls": 2, "input": 200, "cached": 160, "output": 20, "days": [today]}])
-    );
-
-    // What was called before the first app reported isn't held against the apps.
-    home.app
-        .db
-        .run("INSERT INTO devices (id, name, key_hash, created_at, report) VALUES (1, 'mac', 'x', ?, '{}')", [Stamp::now()])
-        .unwrap();
-    let now = Stamp::now().hour();
-    for (hour, calls) in [(now - TimeDelta::hours(1), 7000), (now, 5)] {
-        let sql = "INSERT INTO model_hours (device_id, model, hour, calls, input, cached, output) VALUES (1, 'qwen', ?, ?, 900, 300, 50)";
-        home.app.db.run(sql, params![hour, calls]).unwrap();
-    }
-    let usage = root.get("/models/usage?days=7").await.json();
-    assert_eq!(usage["other"], json!({"calls": 3, "input": 700, "cached": 140, "output": 30}));
+    assert_eq!(usage["apps"], json!([{"app": "Library", "days": [today]}]));
     assert_eq!(usage["prices"].as_array().unwrap().len(), 3);
 }
 

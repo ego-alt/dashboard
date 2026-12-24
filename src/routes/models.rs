@@ -74,13 +74,6 @@ impl Counts {
     fn read(r: &Row, at: usize) -> rusqlite::Result<Self> {
         Ok(Self { calls: r.get(at)?, input: r.get(at + 1)?, cached: r.get(at + 2)?, output: r.get(at + 3)? })
     }
-
-    fn add(&mut self, c: &Self, times: i64) {
-        self.calls += times * c.calls;
-        self.input += times * c.input;
-        self.cached += times * c.cached;
-        self.output += times * c.output;
-    }
 }
 
 #[derive(Serialize)]
@@ -93,8 +86,6 @@ struct Day {
 #[derive(Serialize)]
 struct AppShare {
     app: String,
-    #[serde(flatten)]
-    counts: Counts,
     days: Vec<Day>,
 }
 
@@ -106,8 +97,7 @@ struct Period {
 }
 
 /// Calls and tokens for each of the viewer's own days (`tz` minutes east), in all and for each app.
-/// The parts, and `other` (calls no app reported), count from when apps began reporting:
-/// before that there's no telling who called.
+/// Apps count from when they began reporting: before that there's no telling who called.
 async fn usage(State(app): Ctx, _: Admin, Query(period): Query<Period>) -> Result<impl IntoResponse> {
     let (days, tz) = (period.days.clamp(1, 90), period.tz.clamp(-1440, 1440));
     let offset = TimeDelta::minutes(tz);
@@ -135,28 +125,12 @@ async fn usage(State(app): Ctx, _: Admin, Query(period): Query<Period>) -> Resul
             |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, Counts::read(r, 2)?)),
         )
     };
-    let began = app.db.get("SELECT min(hour) FROM app_hours", [], |r| r.get::<_, Option<Stamp>>(0))?.flatten();
-    let since = began.map_or(start, |b| b.max(start));
-    let mut other = app
-        .db
-        .get(
-            "SELECT ifnull(sum(calls), 0), ifnull(sum(input), 0), ifnull(sum(cached), 0), ifnull(sum(output), 0)
-             FROM model_hours WHERE hour >= ?",
-            [since],
-            |r| Counts::read(r, 0),
-        )?
-        .unwrap_or_default();
     let containers = app.docker.list().await.unwrap_or_default();
     let title = |name: &str| containers.iter().find(|c| c.name() == name).map_or(name.into(), |c| c.title().into());
     let apps: Vec<_> = counted("app_hours", "app")?
         .chunk_by(|a, b| a.0 == b.0)
-        .map(|rows| {
-            let mut counts = Counts::default();
-            rows.iter().for_each(|(_, _, c)| counts.add(c, 1));
-            other.add(&counts, -1);
-            AppShare { app: title(&rows[0].0), counts, days: daily(rows) }
-        })
+        .map(|rows| AppShare { app: title(&rows[0].0), days: daily(rows) })
         .collect();
     let days = daily(&counted("model_hours", "''")?);
-    Ok(Json(json!({"days": days, "apps": apps, "other": other, "prices": PRICES})))
+    Ok(Json(json!({"days": days, "apps": apps, "prices": PRICES})))
 }

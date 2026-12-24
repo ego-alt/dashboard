@@ -2,9 +2,10 @@ import { useState } from 'preact/hooks';
 import { backupStatus } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
 import Panel from '../components/Panel.jsx';
+import Readings from '../components/Readings.jsx';
 import { StateLabel } from '../components/Status.jsx';
 import Table from '../components/Table.jsx';
-import { age, ago, sentence } from '../lib/format';
+import { ago, sentence } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
 
 const POLL_MS = 60_000;
@@ -15,7 +16,7 @@ const STATES = {
   late: { state: 'degraded', problem: () => 'Data from another device is more than a day old.' },
   stale: { state: 'down', problem: () => 'No backup in the last 36 h. Check the timer on the Pi.' },
   failed: { state: 'down', problem: (s) => sentence(s.error, 'The last run failed.') },
-  interrupted: { state: 'down', problem: () => 'Last run cut off: power loss, or killed.' },
+  interrupted: { state: 'down', label: 'cut off', problem: () => 'Last run cut off: power loss, or killed.' },
 };
 
 const COLUMNS = [
@@ -26,17 +27,18 @@ const COLUMNS = [
 ];
 
 function size(bytes) {
+  if (bytes == null) return '—';
   return bytes >= 1e9 ? `${(bytes / 1e9).toFixed(1)} GB` : `${(bytes / 1e6).toFixed(0)} MB`;
 }
 
-/** "5 h ago · 4 min · 21 snapshots · 18.4 GB", leaving out what isn't known. */
-function summary(s) {
+/** How the last run went and what's kept. */
+function readings(s) {
   return [
-    ago(s.finished_at),
-    s.duration_seconds != null && age(s.duration_seconds),
-    s.snapshot_count != null && `${s.snapshot_count} snapshots`,
-    s.repo_bytes != null && size(s.repo_bytes),
-  ].filter(Boolean).join(' · ');
+    ['State', <StateLabel state={STATES[s.state].state} label={STATES[s.state].label ?? s.state} />],
+    ['Last run', ago(s.finished_at) || '—'],
+    ['Snapshots', s.snapshot_count ?? '—'],
+    ['Stored', size(s.repo_bytes)],
+  ];
 }
 
 /** Every app whose data is backed up: the Pi's from the last run, then those that other devices send. */
@@ -69,7 +71,7 @@ export default function BackupsPage() {
     POLL_MS,
   );
 
-  const { state, problem } = STATES[s?.state] ?? {};
+  const { problem } = STATES[s?.state] ?? {};
   return (
     <div>
       <MonitorHeader />
@@ -84,9 +86,10 @@ export default function BackupsPage() {
         ) : (
           <>
             {problem && <p className="text-sm text-[var(--color-danger)]">{problem(s)}</p>}
-            <Panel flush title="Last backup" description={<span className="font-mono text-xs">{summary(s)}</span>} aside={<StateLabel state={state} label={s.state} />}>
+            <section className="bp-card overflow-hidden">
+              <Readings items={readings(s)} />
               <Table columns={COLUMNS} rows={appRows(s)} />
-            </Panel>
+            </section>
           </>
         )}
       </div>
