@@ -6,13 +6,11 @@ Unlike the rest of the dashboard, this also answers an admin's API token (the
 local model in stdio mode) and the MCP container, which proves itself with
 X-Internal-Auth as the apps' callers do. That's safe because it only reads,
 changes nothing, and carries no logs."""
-import hmac
-import os
 
 from fastapi import APIRouter, Depends, HTTPException, Request
 from sqlalchemy.orm import Session as DbSession
 
-from app.auth import current_user_cookie_or_token
+from app.auth import current_user_cookie_or_token, internal_caller
 from app.db import get_db
 from app.models import User
 from app.system_stats import get_system_stats
@@ -23,8 +21,7 @@ router = APIRouter(tags=["status"])
 
 def status_reader(request: Request, db: DbSession = Depends(get_db)) -> User:
     user = current_user_cookie_or_token(request, db)
-    secret = os.environ.get("INTERNAL_AUTH_SECRET", "")
-    if user is None and secret and hmac.compare_digest(request.headers.get("x-internal-auth", ""), secret):
+    if user is None and internal_caller(request):
         name = request.headers.get("x-forwarded-user", "")
         user = db.query(User).filter(User.username == name).first() if name else None
     if user is None:

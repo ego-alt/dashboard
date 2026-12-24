@@ -65,7 +65,7 @@ The dashboard never connects to another device. Each one runs [`app/device_repor
 - **Add one**: Monitor → Devices → **Add a device** gives its key and the command to run. `--service name=url` watches a service, `--splash <folder>` counts a Splash server's calls from its log, whichever app made them.
 - **Update one**: run the same command again with the same key, or copy the new file over `~/.config/home-reporter/reporter.py` and restart it. Its log is beside it on macOS, and in the journal on Linux.
 - **By app**: the totals come from the model server's log, which doesn't say who called. Apps report their own calls to `/models/calls`: those using `llm-caller` do it by themselves, others post it after each answer.
-- **Prices** for the comparison with Claude are in [`app/routes/devices.py`](app/routes/devices.py), with the date they were read.
+- **Prices** for the comparison with Claude are in [`app/routes/model_usage.py`](app/routes/model_usage.py), with the date they were read.
 
 ## Settings
 

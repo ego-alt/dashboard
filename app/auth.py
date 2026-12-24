@@ -7,6 +7,7 @@ attempts are recorded in ``login_events`` for audit/incident-response.
 """
 
 import hashlib
+import hmac
 import os
 import secrets
 from datetime import datetime, timedelta, timezone
@@ -20,7 +21,7 @@ from sqlalchemy.orm import Session as DbSession
 
 from .db import get_db
 from .hibp import password_breach_count
-from .models import LoginEvent, User, UserSession
+from .models import Device, LoginEvent, User, UserSession
 
 SESSION_COOKIE = "session"
 SESSION_TTL = timedelta(days=14)
@@ -194,7 +195,7 @@ def purge_expired_sessions(db: DbSession) -> int:
 API_TOKEN_PREFIX_LEN = 8
 
 
-def _hash_api_token(raw: str) -> str:
+def hash_api_token(raw: str) -> str:
     """SHA-256 is enough here: the token is 256-bit random, so there's nothing
     to brute-force — we only need to avoid storing the raw value at rest."""
     return hashlib.sha256(raw.encode()).hexdigest()
@@ -209,7 +210,7 @@ def mint_api_token(db: DbSession, user: User, *, name: str) -> str:
     db.add(
         ApiToken(
             user_id=user.id,
-            token_hash=_hash_api_token(raw),
+            token_hash=hash_api_token(raw),
             prefix=raw[:API_TOKEN_PREFIX_LEN],
             name=(name or "API token")[:120],
         )
@@ -232,7 +233,7 @@ def lookup_api_token(db: DbSession, raw: str) -> Optional[User]:
 
     tok = (
         db.query(ApiToken)
-        .filter(ApiToken.token_hash == _hash_api_token(raw))
+        .filter(ApiToken.token_hash == hash_api_token(raw))
         .one_or_none()
     )
     if tok is None:
@@ -305,6 +306,26 @@ def current_user_optional(
     return sess.user
 
 
+def bearer_token(request: Request) -> str:
+    """The key in ``Authorization: Bearer <key>``, or an empty string."""
+    scheme, _, key = request.headers.get("authorization", "").partition(" ")
+    return key.strip() if scheme.lower() == "bearer" else ""
+
+
+def internal_caller(request: Request) -> bool:
+    """Whether one of the stack's own apps is calling (``X-Internal-Auth``)."""
+    secret = os.environ.get("INTERNAL_AUTH_SECRET", "")
+    return bool(secret) and hmac.compare_digest(request.headers.get("x-internal-auth", ""), secret)
+
+
+def reporting_device(request: Request, db: DbSession = Depends(get_db)) -> Device:
+    """The device whose key this is. Kept apart from API tokens: neither works as the other."""
+    device = db.query(Device).filter(Device.key_hash == hash_api_token(bearer_token(request))).one_or_none()
+    if device is None:
+        raise HTTPException(401, "unknown device key")
+    return device
+
+
 def current_user_cookie_or_token(
     request: Request, db: DbSession = Depends(get_db)
 ) -> Optional[User]:
@@ -317,12 +338,8 @@ def current_user_cookie_or_token(
     user = current_user_optional(request, db)
     if user is not None:
         return user
-    auth = request.headers.get("authorization", "")
-    if auth[:7].lower() == "bearer ":
-        raw = auth[7:].strip()
-        if raw:
-            return lookup_api_token(db, raw)
-    return None
+    raw = bearer_token(request)
+    return lookup_api_token(db, raw) if raw else None
 
 
 def current_user(user: Optional[User] = Depends(current_user_optional)) -> User:
