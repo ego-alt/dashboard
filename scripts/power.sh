@@ -1,6 +1,6 @@
 #!/usr/bin/env bash
 # Power the Pi off when the dashboard asks: run as root by home-stack-power.service
-# once $STATE_DIR/power/shutdown appears (see app/routes/power.py).
+# once $STATE_DIR/power/shutdown appears (see src/routes/power.rs).
 #
 # The request is cleared before anything else, and one more than two minutes old
 # (left over from before a restart) is dropped, so it can never shut the Pi down

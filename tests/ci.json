@@ -1,0 +1,9 @@
+[
+  {"runs": [], "result": "none"},
+  {"runs": [{"status": "in_progress", "conclusion": null}, {"status": "completed", "conclusion": "success"}], "result": "running"},
+  {"runs": [{"status": "completed", "conclusion": "success"}], "result": "passed"},
+  {"runs": [{"status": "completed", "conclusion": "failure"}, {"status": "completed", "conclusion": "success"}], "result": "failed"},
+  {"runs": [{"status": "completed", "conclusion": "cancelled"}, {"status": "completed", "conclusion": "success"}], "result": "passed"},
+  {"runs": [{"status": "completed", "conclusion": "cancelled"}], "result": "failed"},
+  {"runs": [{"status": "completed", "conclusion": "skipped"}], "result": "failed"}
+]

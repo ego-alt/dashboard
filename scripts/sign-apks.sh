@@ -1,7 +1,7 @@
 #!/usr/bin/env bash
 # Sign the phone apps' new versions with the release key. Run by scripts/deploy.sh:
 # the dashboard leaves each APK it fetches as <app>-<version>.unsigned and asks for
-# a run; signed, it becomes the .apk that phones are offered (app/routes/phone_apps.py).
+# a run; signed, it becomes the .apk that phones are offered (src/routes/phone_apps.rs).
 #
 # The key stays in keys/, beside the folder of repos. Signing happens in a container
 # with no network, which sees only the key and the APKs.

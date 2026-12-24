@@ -120,7 +120,7 @@ ci_result() {
     *)   echo unknown; return ;;   # rate limited (403/429) or a GitHub hiccup
   esac
   # The same rule the Deploy tab uses.
-  python3 -I "$COMPOSE_DIR/app/ci.py" <<<"$json" || echo unknown
+  python3 -I "$COMPOSE_DIR/scripts/ci.py" <<<"$json" || echo unknown
 }
 
 # Wait for the container's healthcheck. Containers without one count as

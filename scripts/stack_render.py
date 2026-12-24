@@ -16,9 +16,9 @@ import os
 import pathlib
 import sys
 
+from stack_manifest import ICON_MAX_BYTES, ManifestError, name_problem, parse
+
 STACK_DIR = pathlib.Path(__file__).resolve().parent.parent.parent       # the repos sit side by side
-sys.path.insert(0, str(STACK_DIR / "dashboard"))
-from app.stack_manifest import ICON_MAX_BYTES, ManifestError, name_problem, parse  # noqa: E402
 
 STATE_DIR = pathlib.Path(os.environ.get("DEPLOY_STATE_DIR", "/var/lib/home-stack-deploy"))
 GENERATED = STATE_DIR / "generated"
@@ -115,7 +115,7 @@ def render(state_dir: pathlib.Path = STATE_DIR, stack_dir: pathlib.Path = STACK_
     """Write the generated files. True when nginx's routes changed."""
     out = state_dir / "generated"
     (out / "nginx").mkdir(parents=True, exist_ok=True)
-    # A phone app has no container; the dashboard lists it instead (app/routes/phone_apps.py).
+    # A phone app has no container; the dashboard lists it instead (src/routes/phone_apps.rs).
     ready = [(a, m) for a in enabled_apps(state_dir) if (m := manifest(a["name"], stack_dir)) and m["kind"] == "web"]
     wanted = {out / "nginx" / f"{a['name']}.locations": nginx_locations(a["name"], m) for a, m in ready}
     changed = False

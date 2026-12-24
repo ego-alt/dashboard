@@ -26,6 +26,9 @@ dist-ssr
 *.sln
 *.sw?
 
+# The server's build
+target/
+
 # Virtual environment
 venv/
 .venv/
