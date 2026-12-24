@@ -54,7 +54,7 @@ export default function ReportedDevice({ device: d, uptime, now, startOpen, onCh
           const state = d.online ? s.state : 'unknown';
           return (
             <li key={s.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-sm">
-              <span className="min-w-0 flex-1 truncate font-mono sm:w-32 sm:flex-none text-[var(--color-text-primary)]">{s.name}</span>
+              <span className="min-w-0 flex-1 truncate font-mono lowercase sm:w-32 sm:flex-none text-[var(--color-text-primary)]">{s.name}</span>
               <span className={`flex items-center gap-1.5 text-xs sm:w-24 ${STATE[state].text}`}>
                 <StateDot state={state} />
                 {restarting === s.name ? 'restarting…' : STATE[state].label}

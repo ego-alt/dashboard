@@ -97,7 +97,7 @@ function Actions({ a, busy, onDeploy, onLog, onRemove }) {
 function Name({ a }) {
   return a.kind === 'stack'
     ? <span className="font-mono text-sm text-[var(--color-text-muted)]">{a.name}</span>
-    : <span className="font-mono text-sm text-[var(--color-text-primary)]">{a.title}</span>;
+    : <span className="font-mono text-sm lowercase text-[var(--color-text-primary)]">{a.title}</span>;
 }
 
 /** A device's apps: a row each, or a card each where it's narrow. */
