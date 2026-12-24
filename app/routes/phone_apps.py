@@ -3,16 +3,18 @@ the dashboard.
 
 A repo joins in the Deploy tab like any app, with kind = "android" and its
 package name in homestack.toml (app/stack_manifest.py). Nothing runs on the Pi:
-the app's CI builds a signed APK and publishes it as a GitHub release, tagged
+the app's CI builds an APK and publishes it as a GitHub release, tagged
 v<versionCode> and named after its versionName, with the APK attached. A
-release exists only once CI has passed, as a deploy waits for CI.
+release exists only once CI has passed, as a deploy waits for CI. The Pi signs
+it (scripts/sign-apks.sh), so the signing key never leaves the house.
 
   phone-apps/<name>.json   in the deploy state folder: the apps added (written
                            by app/routes/deploy.py), with their title and colour,
                            read again from homestack.toml with each new release
   phone-apps/<name>.svg    their icon
   <PHONE_APPS_DIR>/<name>/ the APKs, fetched from GitHub once and kept here, so
-                           phones install over the tailnet, not from GitHub
+                           phones install over the tailnet, not from GitHub;
+                           .unsigned until the Pi has signed them
 
 Services lists them with Install, Update or Up to date. A web page can't see
 what a phone has installed, so the app says so itself: when it checks for an
@@ -112,7 +114,8 @@ class _NoAuthOnRedirect(urllib.request.HTTPRedirectHandler):
 
 
 def _download(app: dict, release: dict) -> None:
-    target = apk_path(app["name"], release["version_code"])
+    """Fetch a release's APK and ask the deploy script to sign it."""
+    target = apk_path(app["name"], release["version_code"]).with_suffix(".unsigned")
     target.parent.mkdir(parents=True, exist_ok=True)
     headers = {"User-Agent": "home-stack-dashboard", "Accept": "application/octet-stream"}
     if github.TOKEN:
@@ -127,7 +130,8 @@ def _download(app: dict, release: dict) -> None:
         if release.get("size") and tmp.stat().st_size != release["size"]:
             raise OSError("size doesn't match the release")
         tmp.replace(target)
-        older = sorted(target.parent.glob("*.apk"), key=lambda p: p.stat().st_mtime, reverse=True)[KEEP:]
+        deploy.request_deploy("sign-apks")
+        older = sorted(target.parent.glob("*.apk"), key=lambda p: p.stat().st_mtime, reverse=True)[KEEP - 1:]
         for old in older:
             old.unlink(missing_ok=True)
     except (urllib.error.URLError, OSError):
@@ -138,11 +142,14 @@ def _download(app: dict, release: dict) -> None:
 
 
 def ready(app: dict, release: Optional[dict]) -> bool:
-    """Whether the release's APK is here to install; if not, start fetching it."""
+    """Whether the release's APK is here to install, signed; if it isn't here at all, start fetching it."""
     if not release:
         return False
-    if apk_path(app["name"], release["version_code"]).is_file():
+    apk = apk_path(app["name"], release["version_code"])
+    if apk.is_file():
         return True
+    if apk.with_suffix(".unsigned").is_file():
+        return False
     with _fetch_lock:
         if app["name"] in _fetching:
             return False
@@ -222,7 +229,7 @@ def download(name: str, _: User = Depends(phone_user)):
     if not release:
         raise HTTPException(404, "No release of this app yet.")
     if not ready(app, release):
-        raise HTTPException(503, "The Pi is still fetching this version from GitHub; try again in a minute.")
+        raise HTTPException(503, "The Pi is still getting this version ready; try again in a minute.")
     return FileResponse(apk_path(name, release["version_code"]), media_type="application/vnd.android.package-archive",
                         filename=f"{name}-{release['version_name']}.apk")
 

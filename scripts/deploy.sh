@@ -19,11 +19,12 @@
 # inputs are public CI results and, from the Deploy tab (admins only), which
 # apps are enabled ($STATE_DIR/apps/*.json) and "deploy now" requests
 # ($STATE_DIR/requests/<name>; a systemd path unit starts a run when one
-# appears). Enabled apps are cloned, given a compose service and an nginx
+# appears; "sign-apks" there only asks for a run). Enabled apps are cloned, given a compose service and an nginx
 # route (scripts/stack_render.py), and deployed like the rest.
 #
 # Logs go to stdout (journald under systemd) and, per repo, to
-# $STATE_DIR/logs/<name>.log; the latest outcome per repo is written to
+# $STATE_DIR/logs/<name>.log; phone apps' new versions are signed on the way
+# (scripts/sign-apks.sh); the latest outcome per repo is written to
 # $STATE_DIR/status.json.
 #
 # Env:
@@ -434,6 +435,8 @@ done < <(grep -vxF -f <(printf '%s\n' "" ${APP_NAMES[@]+"${APP_NAMES[@]}"}) "$ST
 printf '%s\n' ${APP_NAMES[@]+"${APP_NAMES[@]}"} >"$STATE_DIR/generated/running-apps"
 
 render_apps
+
+"$COMPOSE_DIR/scripts/sign-apks.sh" || log phone-apps "couldn't sign a new version; will try again next run"
 
 for entry in "${REPOS[@]}" ${APPS[@]+"${APPS[@]}"}; do
   IFS=: read -r name branch service container _ <<<"$entry"

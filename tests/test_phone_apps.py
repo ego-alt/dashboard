@@ -1,7 +1,10 @@
 """Phone apps: added in the Deploy tab from a kind = "android" manifest, listed
 on Services from their GitHub releases, and checked and downloaded by the app
 itself with an API token. GitHub is stubbed out."""
+import io
 import json
+import os
+from types import SimpleNamespace
 
 import pytest
 from fastapi.testclient import TestClient
@@ -101,6 +104,27 @@ def test_services_lists_the_latest_release_and_fetches_its_apk(client, make_user
     r = client.get("/phone-apps/doc-scanner/download")
     assert r.status_code == 200 and r.content == b"APK!APK"
     assert r.headers["content-type"] == "application/vnd.android.package-archive"
+
+
+def test_a_fetched_release_waits_for_the_pi_to_sign_it(tmp_path, monkeypatch):
+    monkeypatch.setattr(deploy, "STATE_DIR", tmp_path / "state")
+    monkeypatch.setattr(phone_apps, "APK_DIR", tmp_path / "apks")
+    monkeypatch.setattr(phone_apps.urllib.request, "build_opener",
+                        lambda *_: SimpleNamespace(open=lambda *_, **__: io.BytesIO(b"APK!APK")))
+    app = {"name": "doc-scanner"}
+    release = {"version_code": 12, "size": 7, "asset_url": "https://x/1", "download_url": "https://x/1"}
+    for old in (9, 10, 11):
+        path = phone_apps.apk_path("doc-scanner", old)
+        path.parent.mkdir(parents=True, exist_ok=True)
+        path.write_bytes(b"old")
+        os.utime(path, (old, old))
+    phone_apps._download(app, release)
+    signed = phone_apps.apk_path("doc-scanner", 12)
+    assert sorted(p.name for p in signed.parent.iterdir()) == ["doc-scanner-11.apk", "doc-scanner-12.unsigned"]
+    assert (deploy.STATE_DIR / "requests" / "sign-apks").is_file()
+    assert not phone_apps.ready(app, release) and not phone_apps._fetching
+    signed.with_suffix(".unsigned").rename(signed)
+    assert phone_apps.ready(app, release)
 
 
 def test_the_app_checks_with_its_token_and_services_learns_its_version(client, make_user, state):
