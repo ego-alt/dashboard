@@ -163,7 +163,7 @@ function Shell({ children }) {
       <TopBar />
       {/* Narrows to make room when a side pane (the logs) is open. */}
       <div className="bp-main-wrap">
-        <main className="mx-auto max-w-5xl px-4 pt-6 pb-24 sm:pb-6">{children}</main>
+        <main className="mx-auto max-w-5xl px-4 pt-4 pb-24 sm:py-6">{children}</main>
       </div>
       <BottomNav />
     </div>

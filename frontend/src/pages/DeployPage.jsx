@@ -1,7 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, deviceAction, removeApp } from '../api';
 import LogsDrawer from '../components/LogsDrawer.jsx';
-import PageHeader from '../components/PageHeader.jsx';
 import Panel from '../components/Panel.jsx';
 import { ago } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
@@ -338,15 +337,10 @@ export default function DeployPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Deploy"
-        aside={
-          <>
-            <button className="btn btn-secondary" onClick={load}>Refresh</button>
-            {!adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add an app</button>}
-          </>
-        }
-      />
+      <div className="mb-4 flex justify-between gap-3 sm:justify-end">
+        <button className="btn btn-secondary" onClick={load}>Refresh</button>
+        {!adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add an app</button>}
+      </div>
 
       <div className="space-y-6">
       {adding && (

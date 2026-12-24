@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { Link } from '../lib/router.jsx';
 import { apiJson, containerAction, phoneApps, removeApp, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
-import PageHeader from '../components/PageHeader.jsx';
 import ServiceIcon from '../components/ServiceIcon.jsx';
 import { StateDot, UptimeStrip } from '../components/Status.jsx';
 import { age, ago, clock, secondsSince } from '../lib/format';
@@ -300,7 +299,6 @@ export default function HomePage() {
 
   return (
     <div>
-      <PageHeader title="Services" />
       {dockerDown && (
         <p role="alert" className="mb-3 text-sm text-[var(--color-danger)]">
           Can’t reach Docker on the Pi; service links still work.

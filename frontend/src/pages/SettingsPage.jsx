@@ -1,7 +1,6 @@
 import { focus } from '../lib/focus';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { useAuth } from '../auth.jsx';
-import PageHeader from '../components/PageHeader.jsx';
 import Panel from '../components/Panel.jsx';
 import { ago, clock, day, device } from '../lib/format';
 import {
@@ -80,7 +79,6 @@ function RecoveryCodes({ codes, onDone }) {
 export default function SettingsPage() {
   return (
     <div>
-      <PageHeader title="Settings" />
       <div className="space-y-6">
       <PasswordSection />
       <TwoFactorSection />

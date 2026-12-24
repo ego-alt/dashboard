@@ -1,5 +1,4 @@
 import { NavLink } from '../lib/router.jsx';
-import PageHeader from './PageHeader.jsx';
 
 const TABS = [
   { to: '/admin/monitor', label: 'Devices' },
@@ -7,11 +6,11 @@ const TABS = [
   { to: '/admin/monitor/backups', label: 'Backups' },
 ];
 
-/** Monitor's heading and its tabs, on each of its pages. */
+/** Monitor's tabs, on each of its pages, with a page's own controls beside them (under them on phones). */
 export default function MonitorHeader({ aside }) {
   return (
-    <PageHeader title="Monitor" aside={aside}>
-      <nav aria-label="Monitor" className="mt-1 flex gap-5 border-b border-[var(--color-border)]">
+    <div className="mb-4 border-[var(--color-border)] sm:flex sm:h-11 sm:items-end sm:border-b">
+      <nav aria-label="Monitor" className="flex flex-1 gap-5 border-b border-[var(--color-border)] sm:border-b-0">
         {TABS.map((t) => (
           <NavLink
             key={t.to}
@@ -28,6 +27,7 @@ export default function MonitorHeader({ aside }) {
           </NavLink>
         ))}
       </nav>
-    </PageHeader>
+      {aside && <div className="flex items-center justify-between gap-3 pt-3 sm:pt-0 sm:pb-2">{aside}</div>}
+    </div>
   );
 }
