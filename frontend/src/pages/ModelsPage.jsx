@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useState } from 'react';
 import { listDevices, modelUsage } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
 import Panel from '../components/Panel.jsx';
@@ -12,6 +12,7 @@ const PERIODS = [7, 30, 90];
 const dollars = (n) => `$${n.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const tokens = (n) => (n >= 1e6 ? `${(n / 1e6).toFixed(n >= 1e8 ? 0 : 1)}M` : n >= 1e3 ? `${(n / 1e3).toFixed(0)}K` : `${n}`);
 const share = (part, whole) => (whole ? `${Math.round((100 * part) / whole)}%` : '—');
+const total = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
 const localDay = (date) => day(`${date}T12:00:00`);
 
 function cost(d, price) {
@@ -110,7 +111,6 @@ function DayTable({ days }) {
 
 /** Each app's part, as the apps report it; the rest is whatever else called the models. */
 function AppTable({ apps, days, price }) {
-  const total = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
   const rows = apps.map((a) => ({ name: a.app, calls: a.calls, cost: cost(a, price) })).sort((a, b) => b.cost - a.cost);
   const rest = { name: 'Everything else', calls: total(days, 'calls') - total(rows, 'calls'), cost: total(days, 'cost') - total(rows, 'cost') };
   if (rest.calls > 0) rows.push({ ...rest, cost: Math.max(0, rest.cost) });
@@ -160,25 +160,27 @@ export default function ModelsPage() {
   const [devices, setDevices] = useState([]);
   const [error, setError] = useState('');
 
-  const load = useCallback(async () => {
+  async function load(days = period) {
     try {
-      const [u, d] = await Promise.all([modelUsage(period), listDevices()]);
+      const [u, d] = await Promise.all([modelUsage(days), listDevices()]);
       setUsage(u);
       setDevices(d);
       setError('');
     } catch {
       setError('Couldn’t load the models’ numbers.');
     }
-  }, [period]);
+  }
   usePoll(load, POLL_MS);
-  useEffect(() => {
-    load();
-  }, [load]);
+
+  function choose(days) {
+    setPeriod(days);
+    load(days);
+  }
 
   const price = usage?.prices.find((p) => p.id === against);
   const days = usage?.days.map((d) => ({ ...d, cost: cost(d, price) })) ?? [];
   const busy = days.filter((d) => d.calls);
-  const sum = (key) => days.reduce((n, d) => n + d[key], 0);
+  const sum = (key) => total(days, key);
   const label = 'flex items-center gap-2 whitespace-nowrap text-sm text-[var(--color-text-secondary)]';
 
   return (
@@ -187,7 +189,7 @@ export default function ModelsPage() {
       <div className="mb-4 flex flex-wrap gap-x-5 gap-y-3">
         <label className={label}>
           Period
-          <select className="input" value={period} onChange={(e) => setPeriod(Number(e.target.value))}>
+          <select className="input" value={period} onChange={(e) => choose(Number(e.target.value))}>
             {PERIODS.map((n) => (
               <option key={n} value={n}>
                 Last {n} days

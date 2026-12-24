@@ -42,8 +42,6 @@ function fmtMem(c) {
   return c.mem_percent != null ? `${used} (${c.mem_percent.toFixed(0)}%)` : used;
 }
 
-// Usage bars go amber past 75% and red past 90% so a filling disk reads at a
-// glance. CPU temp is colored against the Pi's throttle points (~80/85°C).
 const VERBS = {
   start: { pending: 'starting…', done: 'started' },
   stop: { pending: 'stopping…', done: 'stopped' },

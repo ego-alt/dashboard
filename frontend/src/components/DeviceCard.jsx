@@ -1,23 +1,12 @@
 import { useState } from 'react';
 import { StateDot } from './Status.jsx';
 
-function pctTone(p) {
-  if (p == null) return 'slate';
-  if (p >= 90) return 'red';
-  if (p >= 75) return 'amber';
-  return 'slate';
-}
-
-function tempTone(t) {
-  if (t == null) return 'slate';
-  if (t >= 80) return 'red';
-  if (t >= 70) return 'amber';
-  return 'slate';
-}
+// Bars go amber, then red, so a filling disk reads at a glance.
+const tone = (value, amber, red) => (value >= red ? 'red' : value >= amber ? 'amber' : 'slate');
 
 const BAR_FILL = { slate: 'bg-[var(--color-text-muted)]', amber: 'bg-amber-500', red: 'bg-red-500' };
 
-function Metric({ label, value, percent, tone = 'slate' }) {
+function Metric({ label, value, percent, colour = tone(percent, 75, 90) }) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
@@ -26,7 +15,7 @@ function Metric({ label, value, percent, tone = 'slate' }) {
       </div>
       <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-inset)]">
         <div
-          className={`h-full rounded-full ${BAR_FILL[tone]}`}
+          className={`h-full rounded-full ${BAR_FILL[colour]}`}
           style={{ width: `${Math.min(100, Math.max(0, percent || 0))}%` }}
         />
       </div>
@@ -44,19 +33,19 @@ function Metrics({ m }) {
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-3 @2xl:grid-cols-4">
       {m.cpu_percent != null && (
-        <Metric label="CPU" value={`${Math.round(m.cpu_percent)}%`} percent={m.cpu_percent} tone={pctTone(m.cpu_percent)} />
+        <Metric label="CPU" value={`${Math.round(m.cpu_percent)}%`} percent={m.cpu_percent} />
       )}
       {memory != null && (
-        <Metric label="Memory" value={`${gb(m.memory_used)}/${gb(m.memory_total)} GB`} percent={memory} tone={pctTone(memory)} />
+        <Metric label="Memory" value={`${gb(m.memory_used)}/${gb(m.memory_total)} GB`} percent={memory} />
       )}
       {disk != null && (
-        <Metric label="Disk" value={`${Math.round(m.disk_used)}/${Math.round(m.disk_total)} GB`} percent={disk} tone={pctTone(disk)} />
+        <Metric label="Disk" value={`${Math.round(m.disk_used)}/${Math.round(m.disk_total)} GB`} percent={disk} />
       )}
       {m.cpu_temp_c != null && (
-        <Metric label="CPU temp" value={`${m.cpu_temp_c.toFixed(1)} °C`} percent={(m.cpu_temp_c / 85) * 100} tone={tempTone(m.cpu_temp_c)} />
+        <Metric label="CPU temp" value={`${m.cpu_temp_c.toFixed(1)} °C`} percent={(m.cpu_temp_c / 85) * 100} colour={tone(m.cpu_temp_c, 70, 80)} />
       )}
       {m.data_mount && (
-        <Metric label={`Data ${m.data_mount}`} value={`${m.data_disk_used}/${m.data_disk_total} GB`} percent={data} tone={pctTone(data)} />
+        <Metric label={`Data ${m.data_mount}`} value={`${m.data_disk_used}/${m.data_disk_total} GB`} percent={data} />
       )}
     </dl>
   );

@@ -166,6 +166,14 @@ function AdminOnly({ children }) {
   return user?.is_admin ? children : <Navigate to="/" replace />;
 }
 
+const admin = (page) => (
+  <RequireAuth>
+    <AdminOnly>
+      <Shell>{page}</Shell>
+    </AdminOnly>
+  </RequireAuth>
+);
+
 export default function App() {
   return (
     <Routes>
@@ -184,66 +192,11 @@ export default function App() {
           browser visits to it (see list_users_endpoint). */}
       <Route path="/monitor" element={<Navigate to="/admin/monitor" replace />} />
       <Route path="/users" element={<Navigate to="/admin/users" replace />} />
-      <Route
-        path="/admin/deploy"
-        element={
-          <RequireAuth>
-            <AdminOnly>
-              <Shell>
-                <DeployPage />
-              </Shell>
-            </AdminOnly>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/admin/monitor"
-        element={
-          <RequireAuth>
-            <AdminOnly>
-              <Shell>
-                <MonitorPage />
-              </Shell>
-            </AdminOnly>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/admin/monitor/models"
-        element={
-          <RequireAuth>
-            <AdminOnly>
-              <Shell>
-                <ModelsPage />
-              </Shell>
-            </AdminOnly>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/admin/monitor/backups"
-        element={
-          <RequireAuth>
-            <AdminOnly>
-              <Shell>
-                <BackupsPage />
-              </Shell>
-            </AdminOnly>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="/admin/users"
-        element={
-          <RequireAuth>
-            <AdminOnly>
-              <Shell>
-                <UsersPage />
-              </Shell>
-            </AdminOnly>
-          </RequireAuth>
-        }
-      />
+      <Route path="/admin/deploy" element={admin(<DeployPage />)} />
+      <Route path="/admin/monitor" element={admin(<MonitorPage />)} />
+      <Route path="/admin/monitor/models" element={admin(<ModelsPage />)} />
+      <Route path="/admin/monitor/backups" element={admin(<BackupsPage />)} />
+      <Route path="/admin/users" element={admin(<UsersPage />)} />
       <Route
         path="/settings"
         element={

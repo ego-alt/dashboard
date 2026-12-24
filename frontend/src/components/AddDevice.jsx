@@ -25,7 +25,7 @@ export default function AddDevice({ onAdded }) {
       setError('');
       onAdded();
     } catch (err) {
-      setError(typeof err.body?.detail === 'string' ? sentence(err.body.detail) : 'Couldn’t add it. Names can’t have a slash.');
+      setError(sentence(err.body?.detail, 'Couldn’t add it. Names can’t have a slash.'));
     }
   }
 
