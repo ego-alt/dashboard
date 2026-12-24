@@ -41,26 +41,36 @@ The front door and control room of the home stack. It signs you in once for ever
 
 | Part of the stack | Defined in |
 |---|---|
-| Containers of the stack itself | `docker-compose.yml` |
+| Containers of the stack itself (nginx, search, the downloaders) | `docker-compose.yml` |
 | Containers and routes of the apps | generated on the Pi by `scripts/stack_render.py` |
 | Sign-in and routing | `nginx/`, `src/auth.rs` |
 | Deploys | `scripts/deploy.sh` |
 | Backups | `scripts/restic-backup.sh` |
 | Devices | `device/reporter.py`, `src/routes/devices.rs` |
 
-## Registering things
+## Adding to it
 
-| To add | Do | Details |
-|---|---|---|
-| **A web app** | Give its repo a `Dockerfile`, a `homestack.toml` and a CI workflow, then **Deploy → Add an app** | [APPS.md](docs/APPS.md) |
-| **An Android app** | The same, with `kind = "android"` and no `Dockerfile`; phones install it from Services | [APPS.md](docs/APPS.md#phone-apps) |
-| **A device** | **Monitor → Add a device** gives a key and one command to run there | [DEVICES.md](docs/DEVICES.md) |
-| **An app on a device** | Put a `homestack.toml` in its folder and name the folder to the reporter | [DEVICES.md](docs/DEVICES.md#apps-on-a-device) |
-| **A shared folder** | Add `FOLDER_<NAME>=/path` to the Pi's `.env`; apps ask for it by name | [APPS.md](docs/APPS.md#homestacktoml) |
-| **A person** | **Users → Add user**; each app makes their account on their first visit | |
-| **An assistant** | Point any MCP client at `/mcp` | [mcp/README.md](mcp/README.md) |
+### Apps
 
-A part of the stack itself (nginx, search, the downloaders) is a service in `docker-compose.yml`.
+Every app has a `homestack.toml` saying what it is and needs. The rest depends on where it runs:
+
+| | Web app | Phone app | App on a device |
+|---|---|---|---|
+| **Runs on** | the Pi, in a container | Android phones | a Mac, under launchd |
+| **Also needs** | a `Dockerfile` and a CI workflow | a CI workflow that releases its APK | nothing |
+| **Add it** | **Deploy → Add an app** | **Deploy → Add an app** | give its folder to the device's reporter |
+| **Appears on** | Services, Monitor, Deploy | Services | Monitor, and Deploy if it's a git clone |
+| **New versions** | by themselves, once CI passes | offered to phones, once CI passes | **Deploy now** |
+| **Guide** | [APPS.md](docs/APPS.md#adding-one) | [APPS.md](docs/APPS.md#phone-apps) | [DEVICES.md](docs/DEVICES.md#apps-on-a-device) |
+
+### Devices
+
+**Monitor → Add a device** gives a key and one command to run on the new machine, macOS or Linux. Guide: [DEVICES.md](docs/DEVICES.md#adding-one).
+
+### People and assistants
+
+- **A person**: **Users → Add user**. Each app makes their account on their first visit.
+- **An AI assistant**: point any MCP client at `/mcp`. Guide: [mcp/README.md](mcp/README.md).
 
 ## Pages
 
