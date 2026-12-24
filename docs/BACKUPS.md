@@ -19,7 +19,7 @@ Data is found by convention, so a new app is covered without editing anything: e
 
 ## Checking on it
 
-**Monitor → Backups** shows the last run: healthy, running, failed, interrupted (cut off before it finished) stale (older than 36 hours) or late (another device hasn't sent its data for a day). The script writes that status to `/var/lib/home-stack-backup-status/`, which the dashboard reads; it never holds the bucket's credentials.
+**Monitor → Backups** shows the last run: healthy, running, failed, interrupted (cut off before it finished), stale (older than 36 hours) or late (another device hasn't sent its data for a day). It also lists when each device last sent its data. The script writes that status to `/var/lib/home-stack-backup-status/`, which the dashboard reads; it never holds the bucket's credentials.
 
 On the Pi:
 

@@ -138,8 +138,6 @@ struct Shown {
     name: String,
     last_seen: Option<Stamp>,
     online: bool,
-    /// When its apps' data last came here to be backed up.
-    backed_up: Option<Stamp>,
     #[serde(flatten)]
     latest: Latest,
 }
@@ -149,7 +147,6 @@ fn devices(app: &App) -> Result<Vec<Shown>> {
         let last_seen: Option<Stamp> = r.get(2)?;
         let (id, name): (i64, String) = (r.get(0)?, r.get(1)?);
         Ok(Shown {
-            backed_up: oldest_backup(app, id, &name),
             id,
             name,
             online: last_seen.is_some_and(|s| s.ago() < TimeDelta::minutes(OFFLINE_MINUTES)),
@@ -349,10 +346,22 @@ fn oldest_backup(app: &App, id: i64, name: &str) -> Option<Stamp> {
     tars.filter_map(|f| f.metadata().ok()?.modified().ok()).min().map(|t| Stamp(t.into()))
 }
 
-/// The devices whose apps' data hasn't come for a day, so the nightly backup holds an old copy.
-pub fn late(app: &App) -> Result<Vec<String>> {
-    let late = |d: &Shown| d.backed_up.is_some_and(|b| b.ago() > TimeDelta::hours(LATE_HOURS));
-    Ok(devices(app)?.into_iter().filter(late).map(|d| d.name).collect())
+/// A device whose apps' data comes here to be backed up.
+#[derive(Serialize)]
+pub struct Sent {
+    name: String,
+    at: Stamp,
+    /// Nothing for a day, so the nightly backup holds an old copy.
+    pub late: bool,
+}
+
+pub fn sent(app: &App) -> Result<Vec<Sent>> {
+    let all = app.db.all("SELECT id, name FROM devices ORDER BY created_at", [], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?;
+    let sent = |(id, name): (i64, String)| {
+        let at = oldest_backup(app, id, &name)?;
+        Some(Sent { name, late: at.ago() > TimeDelta::hours(LATE_HOURS), at })
+    };
+    Ok(all.into_iter().filter_map(sent).collect())
 }
 
 async fn back_up(State(app): Ctx, device: Device, Path(name): Path<String>, data: Bytes) -> Result<impl IntoResponse> {

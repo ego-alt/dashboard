@@ -2,7 +2,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { backupStatus } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
 import Panel from '../components/Panel.jsx';
-import { age, sentence } from '../lib/format';
+import { age, ago, sentence } from '../lib/format';
 
 function fmtBytes(b) {
   if (b == null) return '—';
@@ -99,11 +99,16 @@ export default function BackupsPage() {
           <dd className="text-[var(--color-text-primary)]">{fmtBytes(s.repo_bytes)}</dd>
         </div>
       </dl>
-      {s.late?.map((name) => (
-        <p key={name} className="mt-3 text-sm text-[var(--color-danger)]">
-          {name} hasn’t sent its data for over a day.
-        </p>
-      ))}
+      {s.devices.length > 0 && (
+        <dl className="mt-4 space-y-1 border-t border-[var(--color-border)] pt-3 text-sm">
+          {s.devices.map((d) => (
+            <div key={d.name} className="flex justify-between gap-4">
+              <dt className="text-[var(--color-text-primary)]">{d.name}</dt>
+              <dd className={d.late ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}>data sent {ago(d.at)}</dd>
+            </div>
+          ))}
+        </dl>
+      )}
       {problem && <p className="mt-3 text-sm text-[var(--color-danger)]">{problem}</p>}
     </>,
     <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${pill}`}>{s.state}</span>,
