@@ -23,9 +23,6 @@ const UPTIME_POLL_MS = 60_000;
 // Devices report once a minute.
 const DEVICES_POLL_MS = 15_000;
 
-// The server refuses to stop these (src/routes/containers.rs), so there are no buttons for it.
-const PROTECTED = new Set(['dashboard', 'home-nginx']);
-
 function fmtRate(kbs) {
   if (kbs == null) return '—';
   if (kbs >= 1024) return `${(kbs / 1024).toFixed(1)} MB/s`;
@@ -61,6 +58,9 @@ function sortContainers(rows) {
       a.title.localeCompare(b.title),
   );
 }
+
+/** Your apps in full, the stack's own parts a shade lighter. */
+const nameTone = (c) => (c.hub ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-muted)]');
 
 function uptimeText(c, now) {
   const s = secondsSince(c.since, now);
@@ -98,15 +98,6 @@ function Actions({ c, isAdmin, pending, onAction, onLogs }) {
     </button>
   );
   if (!isAdmin) return logs;
-  if (PROTECTED.has(c.name))
-    return (
-      <span className="flex items-center justify-end gap-3">
-        {logs}
-        <span className="text-xs text-[var(--color-text-muted)]" title="Stopping this would cut off the dashboard itself">
-          protected
-        </span>
-      </span>
-    );
   const busy = !!pending;
   const btn = (verb, label) => (
     <button onClick={() => onAction(c, verb)} disabled={busy} className="btn-link text-xs">
@@ -118,7 +109,7 @@ function Actions({ c, isAdmin, pending, onAction, onLogs }) {
       {logs}
       {c.status === 'running' ? (
         <>
-          {btn('stop', 'Stop')}
+          {c.hub && btn('stop', 'Stop')}
           {btn('restart', 'Restart')}
         </>
       ) : (
@@ -358,7 +349,7 @@ export default function MonitorPage() {
                     <td className="whitespace-nowrap px-4 py-2">
                       <button
                         onClick={() => openLogs(c)}
-                        className="font-mono text-[var(--color-text-primary)] hover:underline"
+                        className={`font-mono hover:underline ${nameTone(c)}`}
                         title="Show logs"
                       >
                         {c.title}
@@ -400,7 +391,7 @@ export default function MonitorPage() {
               {sorted.map((c) => (
                 <li key={c.id} className="space-y-2 px-4 py-3">
                   <div className="flex items-center gap-3">
-                    <button onClick={() => openLogs(c)} className="font-mono text-sm text-[var(--color-text-primary)]">
+                    <button onClick={() => openLogs(c)} className={`font-mono text-sm ${nameTone(c)}`}>
                       {c.title}
                     </button>
                     <StateCell c={c} pending={pending[c.id]} />

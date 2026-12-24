@@ -86,7 +86,7 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
       )}
       <div className="flex items-start gap-3">
         <span className={down ? 'opacity-60' : ''}>
-          <ServiceIcon icon={s.icon} iconUrl={s.icon_url} accent={s.accent} name={s.title} slug={s.name} />
+          <ServiceIcon iconUrl={s.icon_url} accent={s.accent} name={s.title} slug={s.name} />
         </span>
         <div className={`min-w-0 flex-1 ${down ? 'opacity-60' : ''}`}>
           <div className="flex items-center justify-between gap-3">

@@ -74,29 +74,30 @@ function CommitCell({ commit, ci }) {
   );
 }
 
-/** The same three actions on every row, so the table reads the same throughout. */
+/** What a row can do: apps all three, a phone app only leaves, the stack only stays. */
 function Actions({ a, busy, onDeploy, onLog, onRemove }) {
-  const core = a.kind === 'core';
-  const phone = a.kind === 'phone';
   return (
     <span className="flex items-center justify-end gap-3">
-      <button className="btn-link text-xs" disabled={phone} onClick={() => onLog(a)}
-        title={phone ? 'Nothing runs on the Pi: its builds are on GitHub' : 'What the Pi did on its last deploys'}>Log</button>
-      <button className="btn-link text-xs" disabled={busy || a.queued || phone} onClick={() => onDeploy(a)}
-        title={phone ? 'A phone app ships when its CI publishes a release'
-          : a.part_of
-            ? `Start it again on ${a.part_of}'s commit`
-            : 'Deploy the latest commit now (it still has to pass CI)'}>
-        Deploy now
-      </button>
-      <button className="btn-link btn-link-danger text-xs"
-        disabled={busy || core} onClick={() => onRemove(a)}
-        title={core ? 'Part of the stack itself: it can’t be removed here' : 'Stop it and take it off the stack'}>
-        Remove
-      </button>
+      {a.kind !== 'phone' && (
+        <>
+          <button className="btn-link text-xs" onClick={() => onLog(a)} title="What the Pi did on its last deploys">Log</button>
+          <button className="btn-link text-xs" disabled={busy || a.queued} onClick={() => onDeploy(a)}
+            title={a.part_of ? `Start it again on ${a.part_of}'s commit` : 'Deploy the latest commit now (it still has to pass CI)'}>
+            Deploy now
+          </button>
+        </>
+      )}
+      {a.kind !== 'stack' && (
+        <button className="btn-link btn-link-danger text-xs" disabled={busy} onClick={() => onRemove(a)} title="Take it off the stack; its data stays">
+          Remove
+        </button>
+      )}
     </span>
   );
 }
+
+/** Your apps in full, the stack's own parts a shade lighter. */
+const nameTone = (a) => (a.kind === 'stack' ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-primary)]');
 
 function AddApp({ onAdded, onClose }) {
   const [repos, setRepos] = useState(null);
@@ -331,7 +332,7 @@ export default function DeployPage() {
                   <tr key={a.name} className="hover:bg-[var(--color-highlight-soft)]">
                     <td className="whitespace-nowrap px-4 py-2">
                       <span className="flex items-center gap-2">
-                        <span className="font-mono text-[var(--color-text-primary)]">{a.name}</span>
+                        <span className={`font-mono ${nameTone(a)}`}>{a.name}</span>
                         {a.part_of && <span className="text-xs text-[var(--color-text-muted)]">with {a.part_of}</span>}
                       </span>
                     </td>
@@ -347,7 +348,7 @@ export default function DeployPage() {
               {apps.map(row).map(({ a, s, props }) => (
                 <li key={a.name} className="space-y-1.5 px-4 py-3">
                   <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm text-[var(--color-text-primary)]">{a.name}</span>
+                    <span className={`font-mono text-sm ${nameTone(a)}`}>{a.name}</span>
                     <span className={`ml-auto text-xs ${s.tone}`}>{s.text}</span>
                   </div>
                   <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)]">
