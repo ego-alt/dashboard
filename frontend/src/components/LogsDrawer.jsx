@@ -105,12 +105,12 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
         <div className="ml-auto flex items-center gap-2">
           <button
             onClick={() => setFollow((f) => !f)}
-            className={`btn text-xs ${follow ? 'border-green-500/40 bg-green-500/10 text-green-300' : 'btn-secondary'}`}
+            className={`btn ${follow ? 'border-green-500/40 bg-green-500/10 text-green-300' : 'btn-secondary'}`}
             title={follow ? `Following: new lines every ${FOLLOW_MS / 1000} s` : 'Follow new lines'}
           >
             {follow ? 'Following' : 'Follow'}
           </button>
-          <button onClick={load} className="btn btn-secondary text-xs">
+          <button onClick={load} className="btn btn-secondary">
             Refresh
           </button>
           <button onClick={onClose} className="btn btn-ghost" aria-label="Close logs" title="Close (Esc)">

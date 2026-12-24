@@ -128,7 +128,7 @@ export default function LoginPage({ pages }) {
             <button
               type="submit"
               disabled={busy || !username || !password}
-              className="btn btn-primary w-full"
+              className="btn btn-primary"
             >
               {busy ? 'Signing in…' : 'Sign in'}
             </button>
@@ -152,20 +152,22 @@ export default function LoginPage({ pages }) {
               />
             </div>
             {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
-            <button
-              type="submit"
-              disabled={busy || !code}
-              className="btn btn-primary w-full"
-            >
-              {busy ? 'Verifying…' : 'Verify'}
-            </button>
-            <button
-              type="button"
-              onClick={() => backToCredentials()}
-              className="btn btn-secondary w-full text-sm"
-            >
-              Use a different account
-            </button>
+            <div className="flex flex-wrap gap-2">
+              <button
+                type="submit"
+                disabled={busy || !code}
+                className="btn btn-primary"
+              >
+                {busy ? 'Verifying…' : 'Verify'}
+              </button>
+              <button
+                type="button"
+                onClick={() => backToCredentials()}
+                className="btn btn-secondary"
+              >
+                Use a different account
+              </button>
+            </div>
           </form>
         )}
       </div>

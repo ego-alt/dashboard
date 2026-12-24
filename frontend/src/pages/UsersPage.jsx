@@ -66,7 +66,7 @@ function PasswordForm({ user, onDone, onCancel }) {
             setPw(generatePassword());
             setShow(true);
           }}
-          className="btn btn-secondary text-xs"
+          className="btn btn-secondary"
         >
           Generate
         </button>
@@ -74,10 +74,10 @@ function PasswordForm({ user, onDone, onCancel }) {
           <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
           Show
         </label>
-        <button type="submit" disabled={busy || pw.length < 8} className="btn btn-primary text-xs">
+        <button type="submit" disabled={busy || pw.length < 8} className="btn btn-primary">
           {busy ? 'Saving…' : 'Set password'}
         </button>
-        <button type="button" onClick={onCancel} className="btn btn-secondary text-xs">
+        <button type="button" onClick={onCancel} className="btn btn-secondary">
           Cancel
         </button>
       </div>
@@ -259,7 +259,7 @@ export default function UsersPage() {
         <button
           type="submit"
           disabled={creating}
-          className="btn btn-primary w-full text-sm sm:w-auto"
+          className="btn btn-primary self-start sm:self-auto"
         >
           {creating ? 'Adding…' : 'Add user'}
         </button>

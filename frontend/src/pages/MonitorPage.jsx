@@ -246,7 +246,7 @@ export default function MonitorPage() {
             </span>
             <button
               onClick={() => setLive((v) => !v)}
-              className={`btn text-sm ${
+              className={`btn ${
                 stale
                   ? 'border-red-500/40 bg-red-500/10 text-red-300'
                   : live

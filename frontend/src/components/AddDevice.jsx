@@ -49,7 +49,7 @@ export default function AddDevice({ onAdded, onClose }) {
             Name
             <input className="input mt-1" value={name} onInput={(e) => setName(e.target.value)} maxLength={60} required ref={focus} />
           </label>
-          <button className="btn btn-primary text-sm">Add</button>
+          <button className="btn btn-primary">Add</button>
         </form>
       )}
       {error && <p className="mt-3 text-sm text-[var(--color-danger)]">{error}</p>}

@@ -140,15 +140,15 @@ function PhoneTile({ a, onOpen }) {
   );
 }
 
-/** Install, Update or Up to date, full width at the foot of the sheet. */
+/** Install or Update, or why there's nothing to do. */
 function PhoneAction({ a }) {
   const state = phoneState(a);
-  const quiet = 'block w-full rounded border border-[var(--color-border)] py-2.5 text-center text-sm text-[var(--color-text-muted)]';
+  const quiet = 'text-sm text-[var(--color-text-muted)]';
   if (state === 'none') return <p className={quiet}>No release yet: its CI publishes them</p>;
   if (state === 'current') return <p className={quiet}>Up to date ✓</p>;
   if (!a.ready) return <p className={quiet}>Preparing… the Pi is fetching it</p>;
   return (
-    <a href={`/phone-apps/${encodeURIComponent(a.name)}/download`} download className="btn btn-primary w-full justify-center py-2.5">
+    <a href={`/phone-apps/${encodeURIComponent(a.name)}/download`} download className="btn btn-primary self-start">
       {state === 'update' ? `Update to ${a.latest.version_name}` : 'Install'}
     </a>
   );

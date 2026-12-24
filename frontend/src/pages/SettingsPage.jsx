@@ -51,13 +51,13 @@ function RecoveryCodes({ codes, onDone }) {
         ))}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <button onClick={copy} className="btn btn-secondary text-sm">
+        <button onClick={copy} className="btn btn-secondary">
           {copied ? 'Copied' : 'Copy'}
         </button>
-        <button onClick={download} className="btn btn-secondary text-sm">
+        <button onClick={download} className="btn btn-secondary">
           Download .txt
         </button>
-        <button onClick={onDone} className="btn btn-primary text-sm">
+        <button onClick={onDone} className="btn btn-primary">
           I've saved them
         </button>
       </div>
@@ -168,7 +168,7 @@ function PasswordSection() {
         <button
           type="submit"
           disabled={busy || !current || next.length < 8}
-          className="btn btn-primary w-full text-sm sm:w-auto"
+          className="btn btn-primary self-start sm:self-auto"
         >
           {busy ? 'Changing…' : 'Change password'}
         </button>
@@ -269,7 +269,7 @@ function TwoFactorSection() {
             Add a second factor (TOTP) on top of your password. Use an authenticator app
             like 1Password, Bitwarden, or Google Authenticator.
           </p>
-          <button onClick={onStartSetup} disabled={busy} className="btn btn-primary text-sm">
+          <button onClick={onStartSetup} disabled={busy} className="btn btn-primary">
             Set up 2FA
           </button>
           {error && <p className="mt-2 text-sm text-[var(--color-danger)]">{error}</p>}
@@ -303,7 +303,7 @@ function TwoFactorSection() {
               className="input font-mono"
             />
             {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
-            <button type="submit" disabled={busy || !code} className="btn btn-primary text-sm">
+            <button type="submit" disabled={busy || !code} className="btn btn-primary">
               {busy ? 'Verifying…' : 'Turn on'}
             </button>
             <button
@@ -312,7 +312,7 @@ function TwoFactorSection() {
                 setEnrollment(null);
                 reset();
               }}
-              className="btn btn-secondary ml-2 text-sm"
+              className="btn btn-secondary ml-2"
             >
               Cancel
             </button>
@@ -348,18 +348,18 @@ function TwoFactorSection() {
                 <button
                   type="submit"
                   disabled={busy || !code}
-                  className={`btn text-sm ${mode === 'disable' ? 'btn-danger' : 'btn-primary'}`}
+                  className={`btn ${mode === 'disable' ? 'btn-danger' : 'btn-primary'}`}
                 >
                   {mode === 'disable' ? 'Turn off 2FA' : 'Get new codes'}
                 </button>
-                <button type="button" onClick={reset} className="btn btn-secondary text-sm">
+                <button type="button" onClick={reset} className="btn btn-secondary">
                   Cancel
                 </button>
               </div>
             </form>
           ) : (
             <div className="flex items-center gap-4">
-              <button onClick={() => setMode('regenerate')} className="btn btn-secondary text-sm">
+              <button onClick={() => setMode('regenerate')} className="btn btn-secondary">
                 New recovery codes
               </button>
               <button onClick={() => setMode('disable')} className="btn-link btn-link-danger text-sm">
@@ -573,13 +573,13 @@ function ApiTokensSection() {
             <code className="flex-1 break-all rounded bg-[var(--color-bg-elevated)] p-2 font-mono text-xs text-[var(--color-text-primary)]">
               {freshToken}
             </code>
-            <button onClick={onCopy} className="btn btn-secondary text-xs">
+            <button onClick={onCopy} className="btn btn-secondary">
               {copied ? 'Copied' : 'Copy'}
             </button>
           </div>
           <button
             onClick={() => setFreshToken(null)}
-            className="btn btn-secondary text-xs"
+            className="btn btn-secondary"
           >
             Done
           </button>
@@ -637,7 +637,7 @@ function ApiTokensSection() {
             className="input text-sm"
           />
         </div>
-        <button type="submit" disabled={busy} className="btn btn-primary text-sm">
+        <button type="submit" disabled={busy} className="btn btn-primary">
           Generate token
         </button>
       </form>
