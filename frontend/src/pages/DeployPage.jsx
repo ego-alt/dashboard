@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, removeApp } from '../api';
+import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, deviceAction, removeApp } from '../api';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Panel from '../components/Panel.jsx';
@@ -47,6 +47,10 @@ function standing(a, checking) {
   const latest = a.latest?.sha;
   if (pi && (!latest || pi.sha === latest)) return PI[pi.state];
   if (!a.latest) return { text: checking ? 'Checking GitHub…' : 'GitHub not reachable', tone: TONE.quiet };
+  if (a.kind === 'device') {
+    if (a.unpushed) return { text: 'Has commits that aren’t on GitHub', tone: TONE.warn };
+    if (latest !== a.running) return { text: 'New commit: deploy it when you like', tone: TONE.busy };
+  }
   if (latest !== a.running) return GITHUB[a.latest.ci] || GITHUB.none;
   return { text: 'Up to date', tone: TONE.quiet };
 }
@@ -73,10 +77,12 @@ function CommitCell({ commit, ci }) {
 function Actions({ a, busy, onDeploy, onLog, onRemove }) {
   return (
     <span className="flex items-center justify-end gap-3 whitespace-nowrap">
-      <button className="btn-link text-xs" onClick={() => onLog(a)} title="What the Pi did on its last deploys">Log</button>
-      <button className="btn-link text-xs" disabled={busy || a.queued} onClick={() => onDeploy(a)}
-        title={a.part_of ? `Start it again on ${a.part_of}'s commit` : 'Deploy the latest commit now (it still has to pass CI)'}>
-        Deploy now
+      {a.kind !== 'device' && (
+        <button className="btn-link text-xs" onClick={() => onLog(a)} title="What the Pi did on its last deploys">Log</button>
+      )}
+      <button className="btn-link text-xs" disabled={busy || a.queued || a.device?.online === false} onClick={() => onDeploy(a)}
+        title={a.kind === 'device' ? 'Pull the latest commit and restart it' : a.part_of ? `Start it again on ${a.part_of}'s commit` : 'Deploy the latest commit now (it still has to pass CI)'}>
+        {busy && a.kind === 'device' ? 'Deploying…' : 'Deploy now'}
       </button>
       {a.kind === 'app' && (
         <button className="btn-link btn-link-danger text-xs" disabled={busy} onClick={() => onRemove(a)} title="Take it off the stack; its data stays">
@@ -92,6 +98,56 @@ function Name({ a }) {
   return a.kind === 'stack'
     ? <span className="font-mono text-sm text-[var(--color-text-muted)]">{a.name}</span>
     : <span className="font-mono text-sm text-[var(--color-text-primary)]">{a.title}</span>;
+}
+
+/** A device's apps: a row each, or a card each where it's narrow. */
+function AppTable({ rows }) {
+  return (
+    <div className="@container">
+      <table className="hidden min-w-full text-sm @3xl:table">
+        <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
+          <tr>
+            <th className="px-4 py-2 font-medium">App</th>
+            <th className="px-3 py-2 font-medium">Running</th>
+            <th className="px-3 py-2 font-medium">Latest on GitHub</th>
+            <th className="px-3 py-2 font-medium">Status</th>
+            <th className="px-4 py-2"></th>
+          </tr>
+        </thead>
+        <tbody className="divide-y divide-[var(--color-border)]">
+          {rows.map(({ a, s, props }) => (
+            <tr key={a.name} className="hover:bg-[var(--color-highlight-soft)]">
+              <td className="whitespace-nowrap px-4 py-2">
+                <span className="flex items-center gap-2">
+                  <Name a={a} />
+                  {a.part_of && <span className="text-xs text-[var(--color-text-muted)]">with {a.part_of}</span>}
+                </span>
+              </td>
+              <td className="px-3 py-2"><CommitCell commit={a.running ? { sha: a.running, at: a.pi?.sha === a.running ? a.pi.at : null } : null} /></td>
+              <td className="px-3 py-2" title={a.latest?.message}><CommitCell commit={a.latest} ci={a.latest?.ci} /></td>
+              <td className={`px-3 py-2 text-xs ${s.tone}`}>{s.text}</td>
+              <td className="whitespace-nowrap px-4 py-2 text-right"><Actions {...props} /></td>
+            </tr>
+          ))}
+        </tbody>
+      </table>
+      <ul className="divide-y divide-[var(--color-border)] @3xl:hidden">
+        {rows.map(({ a, s, props }) => (
+          <li key={a.name} className="space-y-1.5 px-4 py-3">
+            <div className="flex items-center gap-2">
+              <Name a={a} />
+              <span className={`ml-auto text-xs ${s.tone}`}>{s.text}</span>
+            </div>
+            <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)]">
+              <span>running <span className="font-mono">{short(a.running) || '—'}</span></span>
+              <span>latest <span className="font-mono">{short(a.latest?.sha) || '—'}</span></span>
+              <span className="ml-auto"><Actions {...props} /></span>
+            </div>
+          </li>
+        ))}
+      </ul>
+    </div>
+  );
 }
 
 function AddApp({ onAdded, onClose }) {
@@ -272,7 +328,9 @@ export default function DeployPage() {
     const s = standing(a, checking);
     return { a, s, props: {
       a, busy: !!busy[a.name],
-      onDeploy: (x) => run(x, deployNow, `Asked the Pi to deploy ${x.name}.`),
+      onDeploy: (x) => (x.device
+        ? run(x, () => deviceAction(x.device.id, x.title, 'deploy'), `${x.title} is on its latest commit.`)
+        : run(x, deployNow, `Asked the Pi to deploy ${x.name}.`)),
       onLog: (x) => setLogFor(x.name),
       onRemove: (x) => window.confirm(`Remove ${x.title} from the stack? Its container stops; its repo and data stay on the Pi.`)
         && run(x, removeApp, `Removing ${x.name}.`),
@@ -313,52 +371,15 @@ export default function DeployPage() {
         {apps === null ? (
           <p className="px-4 py-6 text-[var(--color-text-muted)]">{error ? '' : 'Loading…'}</p>
         ) : (
-          <div className="@container">
-            <table className="hidden min-w-full text-sm @3xl:table">
-              <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
-                <tr>
-                  <th className="px-4 py-2 font-medium">App</th>
-                  <th className="px-3 py-2 font-medium">Running</th>
-                  <th className="px-3 py-2 font-medium">Latest on GitHub</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-4 py-2"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
-                {apps.map(row).map(({ a, s, props }) => (
-                  <tr key={a.name} className="hover:bg-[var(--color-highlight-soft)]">
-                    <td className="whitespace-nowrap px-4 py-2">
-                      <span className="flex items-center gap-2">
-                        <Name a={a} />
-                        {a.part_of && <span className="text-xs text-[var(--color-text-muted)]">with {a.part_of}</span>}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2"><CommitCell commit={a.running ? { sha: a.running, at: a.pi?.sha === a.running ? a.pi.at : null } : null} /></td>
-                    <td className="px-3 py-2" title={a.latest?.message}><CommitCell commit={a.latest} ci={a.latest?.ci} /></td>
-                    <td className={`px-3 py-2 text-xs ${s.tone}`}>{s.text}</td>
-                    <td className="whitespace-nowrap px-4 py-2 text-right"><Actions {...props} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <ul className="divide-y divide-[var(--color-border)] @3xl:hidden">
-              {apps.map(row).map(({ a, s, props }) => (
-                <li key={a.name} className="space-y-1.5 px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <Name a={a} />
-                    <span className={`ml-auto text-xs ${s.tone}`}>{s.text}</span>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)]">
-                    <span>running <span className="font-mono">{short(a.running) || '—'}</span></span>
-                    <span>latest <span className="font-mono">{short(a.latest?.sha) || '—'}</span></span>
-                    <span className="ml-auto"><Actions {...props} /></span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
+          <AppTable rows={apps.filter((a) => !a.device).map(row)} />
         )}
       </Panel>
+
+      {[...new Set((apps || []).filter((a) => a.device).map((a) => a.device.name))].map((name) => (
+        <Panel key={name} flush className="mt-6" title={name} description="Deploys only when you ask: it pulls the latest commit and restarts the app.">
+          <AppTable rows={apps.filter((a) => a.device?.name === name).map(row)} />
+        </Panel>
+      ))}
 
       {logFor && (
         <LogsDrawer title={`deploy · ${logFor}`} fetchText={fetchLog} onClose={() => setLogFor(null)} />

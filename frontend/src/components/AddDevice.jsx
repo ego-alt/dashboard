@@ -52,7 +52,8 @@ export default function AddDevice({ onAdded }) {
           <li>
             Run this on the device (macOS or Linux):
             <code className={code}>{`curl -fsSk ${url}/devices/reporter.py -o home-reporter.py && python3 home-reporter.py install --url ${url}`}</code>
-            To watch a service on it, add <span className="bp-code">--service name=http://127.0.0.1:port</span>, once for each.
+            For an app with a homestack.toml, add <span className="bp-code">--app folder</span>. To only watch an address, add{' '}
+            <span className="bp-code">--service name=http://127.0.0.1:port</span>. Once for each.
           </li>
           <li>
             Paste its key when asked. It’s shown only this once:

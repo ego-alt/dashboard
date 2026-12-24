@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { navigate, useAddress } from '../lib/router.jsx';
-import { apiJson, containerAction, listDevices, uptime } from '../api';
+import { apiJson, containerAction, deviceLogs, listDevices, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import AddDevice from '../components/AddDevice.jsx';
@@ -227,8 +227,17 @@ export default function MonitorPage() {
   // ?logs=<name> (from a Services tile) opens that container's logs.
   const logsName = searchParams.get('logs');
   const logsFor = logsName ? sorted.find((c) => c.name === logsName) : null;
-  const openLogs = useCallback((c) => navigate(`${pathname}?logs=${encodeURIComponent(c.name)}`, { replace: true }), [pathname]);
+  const [deviceApp, setDeviceApp] = useState(null);   // {id, name} of the app on a device whose logs are open
+  const openLogs = useCallback((c) => {
+    setDeviceApp(null);
+    navigate(`${pathname}?logs=${encodeURIComponent(c.name)}`, { replace: true });
+  }, [pathname]);
   const closeLogs = useCallback(() => navigate(pathname, { replace: true }), [pathname]);
+  const openDeviceLogs = useCallback((d, s) => {
+    closeLogs();
+    setDeviceApp({ id: d.id, name: s.name });
+  }, [closeLogs]);
+  const fetchDeviceLogs = useCallback(async () => (await deviceLogs(deviceApp.id, deviceApp.name)).text, [deviceApp]);
 
   useEffect(() => {
     if (!notice) return undefined;
@@ -420,11 +429,12 @@ export default function MonitorPage() {
 
       {devicesError && <p className="mb-4 text-sm text-[var(--color-danger)]">{devicesError}</p>}
       {devices.map((d) => (
-        <ReportedDevice key={d.id} device={d} uptime={uptime24} now={now} startOpen={devices.length < 4} onRemoved={loadDevices} />
+        <ReportedDevice key={d.id} device={d} uptime={uptime24} now={now} startOpen={devices.length < 4} onChange={loadDevices} onLogs={openDeviceLogs} />
       ))}
       <AddDevice onAdded={loadDevices} />
 
       {logsFor && <LogsDrawer container={logsFor} onClose={closeLogs} />}
+      {deviceApp && <LogsDrawer title={deviceApp.name} fetchText={fetchDeviceLogs} onClose={() => setDeviceApp(null)} />}
     </div>
   );
 }

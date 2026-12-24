@@ -182,6 +182,17 @@ export async function removeDevice(id) {
   return apiJson(`/devices/${id}`, { method: 'DELETE' });
 }
 
+const onDevice = (id, app, verb) => `/devices/${id}/apps/${encodeURIComponent(app)}/${verb}`;
+
+/** Asks a device to restart or deploy one of its apps; answers once it has. */
+export async function deviceAction(id, app, verb) {
+  return apiJson(onDevice(id, app, verb), { method: 'POST' });
+}
+
+export async function deviceLogs(id, app) {
+  return apiJson(onDevice(id, app, 'logs'));
+}
+
 /** The models' calls and tokens per local day, with Claude's prices. */
 export async function modelUsage(days) {
   const tz = -new Date().getTimezoneOffset();
