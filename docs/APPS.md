@@ -39,9 +39,10 @@ path = "music"                   # its address, when it isn't the repo's name
 FETCH_EVERY_MINUTES = "15"
 ```
 
-This is the only place an app is described. Two things stay out of it:
+This is the only place an app is described. Three things stay out of it:
 
-- **Private settings** (keys, the model to use) go in a `.env` in the app's clone on the Pi, which its container reads.
+- **Private settings** (keys) go in a `.env` in the app's clone on the Pi, which its container reads.
+- **The model** is set once, in the dashboard's `.env`. An app that uses it lists `LLM_BASE_URL = "${LLM_BASE_URL:-}"`, `LLM_API_KEY` and `LLM_MODEL` under `[env]`, which win over its own `.env`.
 - **Where a shared folder is** belongs to the Pi: `FOLDER_BOOKS=/mnt/backup/books` in the dashboard's `.env`. An app that needs a folder the Pi doesn't have can't be added. To share a new one, add its `FOLDER_<NAME>=/path` line there.
 
 The rules are in `src/manifest.rs` for the Deploy tab and `scripts/stack_manifest.py` for the Pi, held together by `tests/manifests.json`.

@@ -82,6 +82,6 @@ We write only the glue between standard parts. Scheduling, failover and clusteri
 |---|---|
 | The same agent everywhere | The Pi has its own deploy script and is watched through Docker; other devices run the reporter |
 | The same deploys everywhere | On a Mac, **Deploy now** doesn't wait for checks, test health or roll back |
-| Addresses from the hub | Each app's `.env` holds the model's IP address |
+| Addresses from the hub | The dashboard's `.env` holds the model's IP address |
 
 The steps to close these, in order, are in the [roadmap](roadmap.md).
