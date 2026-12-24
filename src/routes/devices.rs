@@ -80,6 +80,9 @@ struct Service {
     name: String,
     state: Health,
     since: Option<Stamp>,
+    /// Its own CPU and memory, when the device's reporter can read them.
+    cpu_percent: Option<f64>,
+    mem_used_mb: Option<f64>,
     /// What the device will do with it when asked: logs, restart, deploy.
     #[serde(default)]
     actions: Vec<String>,

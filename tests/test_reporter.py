@@ -82,6 +82,26 @@ def test_only_what_an_apps_file_names_can_be_asked_for(tmp_path, capsys):
     assert "missing/homestack.toml" in capsys.readouterr().err
 
 
+def test_an_apps_cpu_and_memory_are_the_sum_of_its_processes(monkeypatch):
+    ps = "80924     1   12.5  512000\n80930 80924    3.0  262144\n99999     1    0.5    1024\n"
+    monkeypatch.setattr(reporter, "_run", lambda *command: ps)
+    assert reporter.app_usage(80924) == (15.5, 756.0)
+    assert reporter.app_usage(12345) is None
+
+
+def test_a_running_app_brings_its_own_cpu_and_memory(tmp_path, monkeypatch):
+    config = _app(tmp_path / "dadiao", 'service = "local.dadiaochat"\n')
+    app = reporter.apps(config)[0]
+    monkeypatch.setattr(reporter, "service_state", lambda url: "up")
+    monkeypatch.setattr(reporter, "started", lambda pid: None)
+    monkeypatch.setattr(reporter, "_run", lambda *command: "4242 1 2.0 1024\n")
+    monkeypatch.setattr(reporter, "launchd", lambda label: (4242, False))
+    report = reporter.app_report(app)
+    assert (report["cpu_percent"], report["mem_used_mb"]) == (2.0, 1.0)
+    monkeypatch.setattr(reporter, "launchd", lambda label: (None, False))
+    assert "cpu_percent" not in reporter.app_report(app)
+
+
 def test_a_backup_holds_what_the_file_names_and_whole_databases(tmp_path):
     folder = tmp_path / "dadiao"
     config = _app(folder, 'backup = ["chats", "data/*.db"]\n')

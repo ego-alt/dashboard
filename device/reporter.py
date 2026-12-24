@@ -188,6 +188,27 @@ def commits(folder, since):
     }
 
 
+def app_usage(pid):
+    """(cpu %, memory MB) over the app's process and everything it started, or None when it isn't running."""
+    kids, usage = {}, {}
+    for line in _run("ps", "-A", "-o", "pid=,ppid=,%cpu=,rss=").splitlines():
+        p, parent, cpu, rss = line.split()
+        kids.setdefault(int(parent), []).append(int(p))
+        usage[int(p)] = (float(cpu), int(rss))
+    if pid not in usage:
+        return None
+    cpu = memory = 0.0
+    todo = [pid]
+    while todo:
+        p = todo.pop()
+        if p in usage:
+            c, kb = usage.pop(p)
+            cpu += c
+            memory += kb / 1024
+            todo += kids.get(p, [])
+    return round(cpu, 1), round(memory, 1)
+
+
 def app_report(app):
     report = {"name": app["title"], "state": service_state(app["health"]), "actions": ["logs"] if app.get("log") else []}
     if MAC and app.get("service"):
@@ -195,6 +216,9 @@ def app_report(app):
         since = started(pid) if pid else None
         report["since"] = since and since.isoformat()
         report["actions"].append("restart")
+        usage = app_usage(pid) if pid else None
+        if usage:
+            report["cpu_percent"], report["mem_used_mb"] = usage
         if (app["folder"] / ".git").exists():
             try:
                 report.update(commits(app["folder"], since))

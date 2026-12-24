@@ -724,6 +724,10 @@ async fn a_device_reports_itself() {
         json!({"date": Utc::now().date_naive().to_string(), "calls": 2, "input": 100, "cached": 80, "output": 10})
     );
     assert_eq!((&usage["days"][0]["calls"], usage["days"].as_array().unwrap().len()), (&json!(0), 2));
+    let measured = json!({"services": [{"name": "splash", "state": "up", "cpu_percent": 15.5, "mem_used_mb": 512.0}]});
+    assert_eq!(mac.json("/devices/report", measured).await.status, 200);
+    let device = root.get("/devices").await.json()[0].clone();
+    assert_eq!((&device["services"][0]["cpu_percent"], &device["services"][0]["mem_used_mb"]), (&json!(15.5), &json!(512.0)));
 
     home.app.db.run("UPDATE devices SET last_seen = ?", [Stamp::now() - TimeDelta::minutes(4)]).unwrap();
     assert_eq!(root.get("/devices").await.json()[0]["online"], false);

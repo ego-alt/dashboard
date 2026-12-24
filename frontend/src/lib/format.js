@@ -69,6 +69,23 @@ export function pct(p) {
   return `${p.toFixed(p >= 99 ? 2 : 1)}\u00a0%`;
 }
 
+/** Memory as Monitor shows it — "512 MB" or "1.2 GB (23%)" — or null when it's down or unread. */
+export function fmtMem(c) {
+  if (c.state === 'down' || c.mem_used_mb == null) return null;
+  const used =
+    c.mem_used_mb >= 1024
+      ? `${(c.mem_used_mb / 1024).toFixed(1)} GB`
+      : `${Math.round(c.mem_used_mb)} MB`;
+  return c.mem_percent != null ? `${used} (${c.mem_percent.toFixed(0)}%)` : used;
+}
+
+/** CPU as Monitor shows it, or null when it's down or unread. */
+export function cpuText(c) {
+  if (c.state === 'down' || c.cpu_percent == null) return null;
+  if (c.cpu_percent > 0 && c.cpu_percent < 0.1) return '<0.1 %';
+  return `${c.cpu_percent.toFixed(1)} %`;
+}
+
 /** A server message ("can't reach Docker") as a sentence. */
 export function sentence(detail, fallback) {
   if (!detail || typeof detail !== 'string') return fallback;

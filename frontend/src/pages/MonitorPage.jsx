@@ -9,7 +9,7 @@ import MonitorHeader from '../components/MonitorHeader.jsx';
 import ReportedDevice from '../components/ReportedDevice.jsx';
 import ServiceTable from '../components/ServiceTable.jsx';
 import { PROBLEM_RANK } from '../lib/state';
-import { age, secondsSince, sentence } from '../lib/format';
+import { age, cpuText, fmtMem, secondsSince, sentence } from '../lib/format';
 import { useNow, usePoll } from '../lib/usePoll';
 
 const POLL_MS = 5000;
@@ -21,15 +21,6 @@ const STALE_AFTER = 3;
 const UPTIME_POLL_MS = 60_000;
 // Devices report once a minute.
 const DEVICES_POLL_MS = 15_000;
-
-function fmtMem(c) {
-  if (c.state === 'down' || c.mem_used_mb == null) return null;
-  const used =
-    c.mem_used_mb >= 1024
-      ? `${(c.mem_used_mb / 1024).toFixed(1)} GB`
-      : `${Math.round(c.mem_used_mb)} MB`;
-  return c.mem_percent != null ? `${used} (${c.mem_percent.toFixed(0)}%)` : used;
-}
 
 const VERBS = {
   start: { pending: 'starting…', done: 'started' },
@@ -56,12 +47,6 @@ function uptimeText(c, now) {
   const s = secondsSince(c.since, now);
   const word = c.state === 'down' ? 'down' : 'up';
   return s == null ? (word === 'down' ? word : '') : `${word} ${age(s)}`;
-}
-
-function cpuText(c) {
-  if (c.state === 'down' || c.cpu_percent == null) return null;
-  if (c.cpu_percent > 0 && c.cpu_percent < 0.1) return '<0.1 %';
-  return `${c.cpu_percent.toFixed(1)} %`;
 }
 
 export default function MonitorPage() {

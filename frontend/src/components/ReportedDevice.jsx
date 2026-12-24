@@ -1,6 +1,6 @@
 import { useState } from 'preact/hooks';
 import { deviceAction, removeDevice } from '../api';
-import { age, ago, secondsSince, sentence } from '../lib/format';
+import { age, ago, cpuText, fmtMem, secondsSince, sentence } from '../lib/format';
 import { PROBLEM_RANK } from '../lib/state';
 import DeviceCard from './DeviceCard.jsx';
 import ServiceTable from './ServiceTable.jsx';
@@ -43,6 +43,8 @@ export default function ReportedDevice({ device: d, uptime, now, startOpen, onCh
     name: `${d.name}/${s.name}`, title: s.name, state: d.online ? s.state : 'unknown',
     pending: restarting === s.name && 'restarting…',
     uptime: d.online && s.since && `up ${age(secondsSince(s.since, now))}`,
+    cpu: d.online && cpuText(s),
+    memory: d.online && fmtMem(s),
     onLogs: d.online && s.actions.includes('logs') ? () => onLogs(d, s) : null,
     actions: d.online && s.actions.includes('restart') ? [['Restart', () => restart(s), !!restarting]] : [],
   });
