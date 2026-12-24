@@ -10,7 +10,7 @@ import sys
 
 from app.auth import hash_password, password_problem, purge_expired_sessions
 from app.db import init_db, session_scope
-from app.models import Device, User
+from app.models import User
 
 def _checked(password: str, *, allow_pwned: bool) -> str:
     """The password if it meets the rule (app.auth.password_problem), else exit.
@@ -121,17 +121,6 @@ def cmd_purge_sessions(_args) -> None:
         print(f"purged {n} expired session(s)")
 
 
-def cmd_add_device(args) -> None:
-    """Prints the key alone, so it can go straight to the reporter's install."""
-    from app.routes.devices import new_device
-
-    with session_scope() as db:
-        if db.query(Device).filter(Device.name == args.name).first():
-            print(f"there's already a device called {args.name!r}", file=sys.stderr)
-            sys.exit(1)
-        print(new_device(db, args.name)[1])
-
-
 def build_parser() -> argparse.ArgumentParser:
     p = argparse.ArgumentParser(prog="dashboard-cli")
     sub = p.add_subparsers(dest="cmd", required=True)
@@ -176,10 +165,6 @@ def build_parser() -> argparse.ArgumentParser:
 
     p_pg = sub.add_parser("purge-sessions", help="Delete expired sessions.")
     p_pg.set_defaults(func=cmd_purge_sessions)
-
-    p_dev = sub.add_parser("add-device", help="Add a device to Monitor and print its key.")
-    p_dev.add_argument("name")
-    p_dev.set_defaults(func=cmd_add_device)
 
     return p
 
