@@ -236,7 +236,7 @@ function PhoneApps({ apps, onRemoved }) {
   if (!apps?.length) return null;
   const current = open && apps.find((a) => a.name === open);
   return (
-    <section className="mt-10" aria-labelledby="phone-apps">
+    <section className="mt-6" aria-labelledby="phone-apps">
       <h2 id="phone-apps" className="mb-3 text-sm font-medium text-[var(--color-text-secondary)]">Phone apps</h2>
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
         {apps.map((a) => <PhoneTile key={a.name} a={a} onOpen={(x) => setOpen(x.name)} />)}
