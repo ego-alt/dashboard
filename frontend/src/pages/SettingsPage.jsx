@@ -1,8 +1,11 @@
 import { focus } from '../lib/focus';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { useAuth } from '../auth.jsx';
+import CopyButton from '../components/CopyButton.jsx';
+import Notice from '../components/Notice.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Panel from '../components/Panel.jsx';
+import Problem from '../components/Problem.jsx';
 import { ago, clock, day, device } from '../lib/format';
 import {
   changePassword,
@@ -20,16 +23,7 @@ import {
 } from '../api';
 
 function RecoveryCodes({ codes, onDone }) {
-  const [copied, setCopied] = useState(false);
   const text = codes.join('\n');
-  async function copy() {
-    try {
-      await navigator.clipboard.writeText(text);
-      setCopied(true);
-    } catch {
-      setCopied(false);
-    }
-  }
   function download() {
     const url = URL.createObjectURL(
       new Blob([`Home recovery codes (each works once)\n\n${text}\n`], { type: 'text/plain' }),
@@ -52,9 +46,7 @@ function RecoveryCodes({ codes, onDone }) {
         ))}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <button onClick={copy} className="btn btn-secondary text-sm">
-          {copied ? 'Copied' : 'Copy'}
-        </button>
+        <CopyButton text={text} />
         <button onClick={download} className="btn btn-secondary text-sm">
           Download .txt
         </button>
@@ -81,18 +73,22 @@ export default function SettingsPage() {
   return (
     <div>
       <PageHeader title="Settings" />
-      <div className="space-y-6">
-      <PasswordSection />
-      <TwoFactorSection />
-      <SessionsSection />
-      <ApiTokensSection />
+      <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
+        <div className="space-y-4">
+          <PasswordSection />
+          <TwoFactorSection />
+        </div>
+        <div className="space-y-4">
+          <SessionsSection />
+          <ApiTokensSection />
+        </div>
       </div>
     </div>
   );
 }
 
 // Fields share the row's spare width, like the Users add form.
-const FIELD = 'flex w-full min-w-0 flex-col text-xs text-[var(--color-text-muted)] sm:flex-1';
+const FIELD = 'flex w-full min-w-0 flex-col text-sm text-[var(--color-text-secondary)] sm:min-w-52 sm:flex-1';
 
 function PasswordSection() {
   const [current, setCurrent] = useState('');
@@ -153,7 +149,7 @@ function PasswordSection() {
             className="input mt-1"
           />
         </label>
-        <span className="flex h-[30px] items-center gap-4 text-sm text-[var(--color-text-secondary)]">
+        <span className="flex flex-wrap items-center gap-x-4 text-sm text-[var(--color-text-secondary)]">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
             Show
@@ -268,8 +264,8 @@ function TwoFactorSection() {
       ) : !user?.totp_enabled && !enrollment ? (
         <>
           <p className="mb-3 text-sm text-[var(--color-text-secondary)]">
-            Add a second factor (TOTP) on top of your password. Use an authenticator app
-            like 1Password, Bitwarden, or Google Authenticator.
+            Signing in then also asks for a 6-digit code from an app on your phone, such as
+            1Password, Bitwarden or Google Authenticator.
           </p>
           <button onClick={onStartSetup} disabled={busy} className="btn btn-primary text-sm">
             Set up 2FA
@@ -289,7 +285,7 @@ function TwoFactorSection() {
             dangerouslySetInnerHTML={{ __html: enrollment.qr_svg }}
           />
           <details className="text-sm text-[var(--color-text-secondary)]">
-            <summary className="cursor-pointer">Can't scan? Show secret</summary>
+            <summary className="cursor-pointer">Can’t scan it? Type this in instead</summary>
             <code className="mt-2 block break-all rounded bg-[var(--color-bg-inset)] p-2 font-mono text-xs">
               {enrollment.secret}
             </code>
@@ -297,6 +293,7 @@ function TwoFactorSection() {
           <form onSubmit={onConfirmEnable} className="space-y-3">
             <input
               ref={focus}
+              aria-label="6-digit code"
               autoComplete="one-time-code"
               inputMode="numeric"
               value={code}
@@ -339,6 +336,7 @@ function TwoFactorSection() {
               </p>
               <input
                 ref={focus}
+                aria-label="6-digit code"
                 autoComplete="one-time-code"
                 value={code}
                 onInput={(e) => setCode(e.target.value)}
@@ -391,12 +389,15 @@ function SessionsSection() {
   const [events, setEvents] = useState(null);
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
+  const [failed, setFailed] = useState(false);
+  const [notice, setNotice] = useState(null);
+  const dismiss = useCallback(() => setNotice(null), []);
 
   const load = useCallback(() => {
+    setFailed(false);
     listSessions()
       .then(setSessions)
-      .catch(() => setSessions([]));
+      .catch(() => setFailed(true));
     loginEvents()
       .then(setEvents)
       .catch(() => setEvents([]));
@@ -406,14 +407,14 @@ function SessionsSection() {
     load();
   }, [load]);
 
-  async function run(fn) {
+  async function run(fn, text) {
     setBusy(true);
-    setError('');
     try {
       await fn();
+      setNotice({ text });
       load();
     } catch {
-      setError('Couldn’t sign that session out.');
+      setNotice({ text: 'Couldn’t sign that out. Try again.', bad: true });
     } finally {
       setBusy(false);
     }
@@ -423,21 +424,26 @@ function SessionsSection() {
 
   return (
     <Panel
-      title="Where you're signed in"
-      description="Sign out a device you've lost or don't use any more."
+      title="Your devices"
+      description="Where you’re signed in. Sign out any you’ve lost or don’t use."
       aside={
         others > 0 && (
           <button
-            onClick={() => run(revokeOtherSessions)}
+            onClick={() =>
+              window.confirm('Sign out everywhere except this device?') && run(revokeOtherSessions, 'Signed out everywhere else.')
+            }
             disabled={busy}
             className="btn-link btn-link-danger text-xs"
           >
-            Sign out all other devices
+            Sign out all others
           </button>
         )
       }
     >
-      {sessions === null ? (
+      <Notice notice={notice} onClose={dismiss} />
+      {failed ? (
+        <Problem onRetry={load}>Couldn’t load your devices.</Problem>
+      ) : sessions === null ? (
         <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
       ) : (
         <ul className="mb-3 divide-y divide-[var(--color-border)]">
@@ -457,7 +463,7 @@ function SessionsSection() {
               </div>
               {!s.current && (
                 <button
-                  onClick={() => run(() => revokeSession(s.id))}
+                  onClick={() => run(() => revokeSession(s.id), `${device(s.user_agent)} is signed out.`)}
                   disabled={busy}
                   className="btn-link btn-link-danger text-xs"
                 >
@@ -475,7 +481,6 @@ function SessionsSection() {
           </button>
         </div>
       )}
-      {error && <p className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
       {events?.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-[var(--color-text-secondary)]">Recent sign-ins</summary>
@@ -485,7 +490,7 @@ function SessionsSection() {
                 <span className={`w-3 ${e.success ? 'text-green-300' : 'text-[var(--color-danger)]'}`}>
                   {e.success ? '✓' : '✗'}
                 </span>
-                <span className="w-24 shrink-0 text-[var(--color-text-muted)]">{clock(e.at)}</span>
+                <span className="w-20 shrink-0 text-[var(--color-text-muted)]">{clock(e.at)}</span>
                 <span className="text-[var(--color-text-secondary)]">
                   {device(e.user_agent)} · {e.ip || 'unknown address'}
                   {e.reason && LOGIN_REASONS[e.reason] && ` · ${LOGIN_REASONS[e.reason]}`}
@@ -510,13 +515,15 @@ function ApiTokensSection() {
   const [error, setError] = useState('');
   const [newName, setNewName] = useState('');
   const [freshToken, setFreshToken] = useState(null); // shown once after creation
-  const [copied, setCopied] = useState(false);
+  const [failed, setFailed] = useState(false);
 
-  useEffect(() => {
+  const load = useCallback(() => {
+    setFailed(false);
     listApiTokens()
       .then(setTokens)
-      .catch(() => setTokens([]));
+      .catch(() => setFailed(true));
   }, []);
+  useEffect(load, [load]);
 
   async function onCreate(e) {
     e.preventDefault();
@@ -525,12 +532,11 @@ function ApiTokensSection() {
     try {
       const { token } = await createApiToken(newName || 'API token');
       setFreshToken(token);
-      setCopied(false);
       setNewName('');
       const fresh = await listApiTokens();
       setTokens(fresh);
     } catch {
-      setError('Could not create token.');
+      setError('Couldn’t make the token. Try again.');
     } finally {
       setBusy(false);
     }
@@ -545,50 +551,41 @@ function ApiTokensSection() {
       const fresh = await listApiTokens();
       setTokens(fresh);
     } catch {
-      setError('Could not revoke token.');
+      setError('Couldn’t revoke the token. Try again.');
     } finally {
       setBusy(false);
-    }
-  }
-
-  async function onCopy() {
-    try {
-      await navigator.clipboard.writeText(freshToken);
-      setCopied(true);
-    } catch {
-      setCopied(false);
     }
   }
 
   return (
     <Panel
       title="API tokens"
-      description="Let an app authenticate to your home stack without your password — for example, Capture on your phone uploading a scan to your calendar. Paste the token into the app once; revoke it here to cut access."
+      description="A token lets an app in without your password: Capture on your phone, for example, adding a scan to your calendar. Paste it into the app once. Revoke it here and the app is locked out."
     >
 
       {freshToken && (
         <div className="mb-3 space-y-2 rounded-lg bg-amber-500/15 p-3">
           <p className="text-sm font-medium text-amber-300">
-            Copy this token now — it won't be shown again.
+            Copy this token now. It won’t be shown again.
           </p>
           <div className="flex items-center gap-2">
             <code className="flex-1 break-all rounded bg-[var(--color-bg-elevated)] p-2 font-mono text-xs text-[var(--color-text-primary)]">
               {freshToken}
             </code>
-            <button onClick={onCopy} className="btn btn-secondary text-xs">
-              {copied ? 'Copied' : 'Copy'}
-            </button>
+            <CopyButton text={freshToken} />
           </div>
           <button
             onClick={() => setFreshToken(null)}
-            className="btn btn-secondary text-xs"
+            className="btn btn-secondary text-sm"
           >
             Done
           </button>
         </div>
       )}
 
-      {tokens === null ? (
+      {failed ? (
+        <Problem onRetry={load} className="mb-3">Couldn’t load your tokens.</Problem>
+      ) : tokens === null ? (
         <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
       ) : tokens.length === 0 ? (
         <p className="mb-3 text-sm text-[var(--color-text-muted)]">No tokens yet.</p>
@@ -627,20 +624,13 @@ function ApiTokensSection() {
         </ul>
       )}
 
-      <form onSubmit={onCreate} className="flex items-end gap-2">
-        <div className="flex-1">
-          <label className="mb-1 block text-xs text-[var(--color-text-muted)]">
-            Name for this app
-          </label>
-          <input
-            value={newName}
-            onInput={(e) => setNewName(e.target.value)}
-            placeholder="Capture on my phone, …"
-            className="input text-sm"
-          />
-        </div>
+      <form onSubmit={onCreate} className="flex flex-wrap items-end gap-3">
+        <label className="min-w-48 flex-1 text-sm text-[var(--color-text-secondary)]">
+          Name for this app
+          <input value={newName} onInput={(e) => setNewName(e.target.value)} placeholder="Capture on my phone" className="input mt-1" />
+        </label>
         <button type="submit" disabled={busy} className="btn btn-primary text-sm">
-          Generate token
+          Make a token
         </button>
       </form>
       {error && <p className="mt-2 text-sm text-[var(--color-danger)]">{error}</p>}
