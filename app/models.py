@@ -215,6 +215,19 @@ class ModelHour(Base):
     output: Mapped[int] = mapped_column(Integer, nullable=False)
 
 
+class AppHour(Base):
+    """What one app asked of the home's models in one UTC hour, as it reported itself."""
+
+    __tablename__ = "app_hours"
+
+    app: Mapped[str] = mapped_column(String(60), primary_key=True)
+    hour: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True, index=True)
+    calls: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    input: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    cached: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+    output: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
+
+
 #: Services are discovered from Docker container labels (``homehub.*``), not
 #: persisted here — see ``app/services.py``. No Service ORM model by design.
 

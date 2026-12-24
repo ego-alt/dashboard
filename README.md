@@ -15,7 +15,7 @@ The front door and control room of the home stack: one sign-in for Library, Cale
 - **Services**: a tile per app with its state (up, starting, degraded, down) and a 30-day uptime strip, plus one status line saying whether anything needs you. Tiles open the app in a new tab; admins can start a down service or read its logs from the tile.
 - **Monitor** (admins), in three tabs:
   - **Devices**: a row per device with its CPU, memory and disk, opening to its services. The Pi's are its containers, with uptime, restarts, a 24-hour strip, Start, Stop, Restart and a logs pane. Other devices report themselves and are view only; see [Devices](#devices).
-  - **Models**: the calls and tokens the home's own models took per day, and what Claude would have charged for them.
+  - **Models**: the calls and tokens the home's own models took, by day and by app, and what Claude would have charged for them.
   - **Backups**: the last backup.
 - **Deploy** (admins): each app's running commit beside the latest on GitHub with its CI result, and its deploy log; **Deploy now** and **Remove** on every row (the stack's own apps can't be removed). **Add an app** lists your GitHub repos, checks that one has what the stack needs, and deploys it at `/<repo>/` behind the sign-in, in any language or framework; see [`docs/APPS.md`](docs/APPS.md).
 - **Phone apps**: Android apps from your repos under Services, with Install, Update or Up to date. Their CI publishes signed builds, the dashboard keeps the APKs, and the apps offer their own updates; see [`docs/APPS.md`](docs/APPS.md#phone-apps).
@@ -64,6 +64,7 @@ The dashboard never connects to another device. Each one runs [`app/device_repor
 
 - **Add one**: Monitor → Devices → **Add a device** gives its key and the command to run. `--service name=url` watches a service, `--splash <folder>` counts a Splash server's calls from its log, whichever app made them.
 - **Update one**: run the same command again with the same key, or copy the new file over `~/.config/home-reporter/reporter.py` and restart it. Its log is beside it on macOS, and in the journal on Linux.
+- **By app**: the totals come from the model server's log, which doesn't say who called. Apps report their own calls to `/models/calls`: those using `llm-caller` do it by themselves, others post it after each answer.
 - **Prices** for the comparison with Claude are in [`app/routes/devices.py`](app/routes/devices.py), with the date they were read.
 
 ## Settings

@@ -151,3 +151,21 @@ def test_a_report_that_fails_is_sent_again(tmp_path, monkeypatch):
 
 def test_the_reporter_is_served_as_it_is(client):
     assert client.get("/devices/reporter.py").text.startswith("#!/usr/bin/env python3")
+
+
+def test_apps_report_their_own_calls(client, make_user, monkeypatch):
+    monkeypatch.setenv("INTERNAL_AUTH_SECRET", "s3cret")
+    _admin(client, make_user)
+    key = _add(client)["key"]
+    client.cookies.clear()
+    call = {"app": "library", "input": 100, "cached": 80, "output": 10}
+    assert client.post("/models/calls", json=call).status_code == 401
+    assert client.post("/models/calls", json=call, headers={"X-Internal-Auth": "no"}).status_code == 401
+    for _ in range(2):
+        assert client.post("/models/calls", json=call, headers={"X-Internal-Auth": "s3cret"}).status_code == 200
+    device = {"Authorization": f"Bearer {key}"}
+    assert client.post("/models/calls", json={**call, "app": "dadiao"}, headers=device).status_code == 200
+    client.post("/login", data={"username": "root", "password": "hunter2-secret"})
+    apps = {a["app"]: a for a in client.get("/models/usage").json()["apps"]}
+    assert apps["library"] == {"app": "library", "calls": 2, "input": 200, "cached": 160, "output": 20}
+    assert apps["dadiao"]["calls"] == 1

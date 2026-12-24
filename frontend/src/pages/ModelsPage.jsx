@@ -108,6 +108,27 @@ function DayTable({ days }) {
   );
 }
 
+/** Each app's part, as the apps report it; the rest is whatever else called the models. */
+function AppTable({ apps, days, price }) {
+  const total = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
+  const rows = apps.map((a) => ({ name: a.app, calls: a.calls, cost: cost(a, price) })).sort((a, b) => b.cost - a.cost);
+  const rest = { name: 'Everything else', calls: total(days, 'calls') - total(rows, 'calls'), cost: total(days, 'cost') - total(rows, 'cost') };
+  if (rest.calls > 0) rows.push({ ...rest, cost: Math.max(0, rest.cost) });
+  return (
+    <Panel title="By app" description="Terminal sessions, and calls from before an app began reporting, are under everything else." className="mt-4">
+      <ul className="divide-y divide-[var(--color-border)] text-sm">
+        {rows.map((r) => (
+          <li key={r.name} className="flex items-baseline gap-4 py-2 last:pb-0">
+            <span className="min-w-0 flex-1 truncate text-[var(--color-text-primary)]">{r.name}</span>
+            <span className="text-xs text-[var(--color-text-secondary)]">{r.calls.toLocaleString('en')} calls</span>
+            <span className="w-16 text-right font-mono text-xs text-[var(--color-text-secondary)]">{dollars(r.cost)}</span>
+          </li>
+        ))}
+      </ul>
+    </Panel>
+  );
+}
+
 function ModelServers({ devices }) {
   const servers = devices.flatMap((d) => d.models.map((m) => ({ ...m, device: d.name, state: d.online ? m.state : 'unknown' })));
   if (!servers.length) return null;
@@ -212,6 +233,7 @@ export default function ModelsPage() {
             <Tile label="Input tokens" value={tokens(sum('input'))} note={`${share(sum('cached'), sum('input'))} already cached`} />
             <Tile label="Output tokens" value={tokens(sum('output'))} note="written by the models" />
           </div>
+          <AppTable apps={usage.apps} days={days} price={price} />
           <DayTable days={[...busy].reverse()} />
         </>
       )}
