@@ -34,21 +34,21 @@ export default function ReportedDevice({ device: d, uptime, now, startOpen, onRe
         {d.services.map((s) => {
           const state = d.online ? s.state : 'unknown';
           return (
-            <li key={s.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-3 text-sm">
-              <span className="w-32 truncate text-[var(--color-text-primary)]">{s.name}</span>
-              <span className={`flex w-24 items-center gap-2 text-xs ${STATE[state].text}`}>
+            <li key={s.name} className="flex flex-wrap items-center gap-x-4 gap-y-2 px-4 py-2.5 text-sm">
+              <span className="w-32 truncate font-mono text-[var(--color-text-primary)]">{s.name}</span>
+              <span className={`flex w-24 items-center gap-1.5 text-xs ${STATE[state].text}`}>
                 <StateDot state={state} />
                 {STATE[state].label}
               </span>
-              <UptimeStrip data={uptime} name={`${d.name}/${s.name}`} className="w-full sm:ml-auto sm:w-64" />
+              <UptimeStrip data={uptime} name={`${d.name}/${s.name}`} className="w-full sm:w-64" />
             </li>
           );
         })}
       </ul>
-      <div className="flex items-center justify-between gap-4 px-4 py-3 text-xs text-[var(--color-text-secondary)]">
+      <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-xs text-[var(--color-text-secondary)]">
         <span>{d.online && heard}</span>
         <button onClick={remove} className="btn-link btn-link-danger">
-          Remove device
+          Remove
         </button>
       </div>
     </DeviceCard>

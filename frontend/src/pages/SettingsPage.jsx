@@ -1,13 +1,8 @@
 import { focus } from '../lib/focus';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { useAuth } from '../auth.jsx';
-import CopyButton from '../components/CopyButton.jsx';
-import Icon from '../components/Icon.jsx';
-import Loading from '../components/Loading.jsx';
-import Notice from '../components/Notice.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Panel from '../components/Panel.jsx';
-import Problem from '../components/Problem.jsx';
 import { ago, clock, day, device } from '../lib/format';
 import {
   changePassword,
@@ -25,7 +20,16 @@ import {
 } from '../api';
 
 function RecoveryCodes({ codes, onDone }) {
+  const [copied, setCopied] = useState(false);
   const text = codes.join('\n');
+  async function copy() {
+    try {
+      await navigator.clipboard.writeText(text);
+      setCopied(true);
+    } catch {
+      setCopied(false);
+    }
+  }
   function download() {
     const url = URL.createObjectURL(
       new Blob([`Home recovery codes (each works once)\n\n${text}\n`], { type: 'text/plain' }),
@@ -38,17 +42,19 @@ function RecoveryCodes({ codes, onDone }) {
   }
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-[var(--color-warn)]">
+      <p className="text-sm font-medium text-amber-300">
         Save these recovery codes somewhere safe. They won't be shown again. Each one
         signs you in once if you lose your authenticator.
       </p>
-      <ul className="grid grid-cols-2 gap-2 rounded border border-[var(--color-warn)]/50 bg-[var(--color-bg-inset)] p-3 font-mono text-sm text-[var(--color-warn)]">
+      <ul className="grid grid-cols-2 gap-2 rounded-lg bg-amber-500/15 p-3 font-mono text-sm text-amber-300">
         {codes.map((c) => (
           <li key={c}>{c}</li>
         ))}
       </ul>
       <div className="flex flex-wrap gap-2">
-        <CopyButton text={text} />
+        <button onClick={copy} className="btn btn-secondary text-sm">
+          {copied ? 'Copied' : 'Copy'}
+        </button>
         <button onClick={download} className="btn btn-secondary text-sm">
           Download .txt
         </button>
@@ -75,22 +81,18 @@ export default function SettingsPage() {
   return (
     <div>
       <PageHeader title="Settings" />
-      <div className="grid gap-4 xl:grid-cols-2 xl:items-start">
-        <div className="space-y-4">
-          <PasswordSection />
-          <TwoFactorSection />
-        </div>
-        <div className="space-y-4">
-          <SessionsSection />
-          <ApiTokensSection />
-        </div>
+      <div className="space-y-6">
+      <PasswordSection />
+      <TwoFactorSection />
+      <SessionsSection />
+      <ApiTokensSection />
       </div>
     </div>
   );
 }
 
 // Fields share the row's spare width, like the Users add form.
-const FIELD = 'flex w-full min-w-0 flex-col text-sm text-[var(--color-text-secondary)] sm:min-w-52 sm:flex-1';
+const FIELD = 'flex w-full min-w-0 flex-col text-xs text-[var(--color-text-muted)] sm:flex-1';
 
 function PasswordSection() {
   const [current, setCurrent] = useState('');
@@ -151,7 +153,7 @@ function PasswordSection() {
             className="input mt-1"
           />
         </label>
-        <span className="flex flex-wrap items-center gap-x-4 text-sm text-[var(--color-text-secondary)]">
+        <span className="flex h-[30px] items-center gap-4 text-sm text-[var(--color-text-secondary)]">
           <label className="flex items-center gap-2">
             <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
             Show
@@ -250,9 +252,9 @@ function TwoFactorSection() {
       title="Two-factor authentication"
       aside={
         <span
-          className={`rounded px-2 py-0.5 text-xs ${
+          className={`rounded-full px-2 py-0.5 text-xs ${
             user?.totp_enabled
-              ? 'bg-[var(--color-ok)]/10 text-[var(--color-ok)]'
+              ? 'bg-green-500/15 text-green-300'
               : 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]'
           }`}
         >
@@ -266,8 +268,8 @@ function TwoFactorSection() {
       ) : !user?.totp_enabled && !enrollment ? (
         <>
           <p className="mb-3 text-sm text-[var(--color-text-secondary)]">
-            Signing in then also asks for a 6-digit code from an app on your phone, such as
-            1Password, Bitwarden or Google Authenticator.
+            Add a second factor (TOTP) on top of your password. Use an authenticator app
+            like 1Password, Bitwarden, or Google Authenticator.
           </p>
           <button onClick={onStartSetup} disabled={busy} className="btn btn-primary text-sm">
             Set up 2FA
@@ -287,7 +289,7 @@ function TwoFactorSection() {
             dangerouslySetInnerHTML={{ __html: enrollment.qr_svg }}
           />
           <details className="text-sm text-[var(--color-text-secondary)]">
-            <summary className="cursor-pointer">Can’t scan it? Type this in instead</summary>
+            <summary className="cursor-pointer">Can't scan? Show secret</summary>
             <code className="mt-2 block break-all rounded bg-[var(--color-bg-inset)] p-2 font-mono text-xs">
               {enrollment.secret}
             </code>
@@ -295,7 +297,6 @@ function TwoFactorSection() {
           <form onSubmit={onConfirmEnable} className="space-y-3">
             <input
               ref={focus}
-              aria-label="6-digit code"
               autoComplete="one-time-code"
               inputMode="numeric"
               value={code}
@@ -324,7 +325,7 @@ function TwoFactorSection() {
           <p className="text-sm text-[var(--color-text-secondary)]">
             Signing in asks for a code from your authenticator app.{' '}
             {left != null && (
-              <span className={left <= 2 ? 'text-[var(--color-warn)]' : ''}>
+              <span className={left <= 2 ? 'text-amber-300' : ''}>
                 {left} recovery {left === 1 ? 'code' : 'codes'} left.
               </span>
             )}
@@ -338,7 +339,6 @@ function TwoFactorSection() {
               </p>
               <input
                 ref={focus}
-                aria-label="6-digit code"
                 autoComplete="one-time-code"
                 value={code}
                 onInput={(e) => setCode(e.target.value)}
@@ -391,15 +391,12 @@ function SessionsSection() {
   const [events, setEvents] = useState(null);
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
-  const [failed, setFailed] = useState(false);
-  const [notice, setNotice] = useState(null);
-  const dismiss = useCallback(() => setNotice(null), []);
+  const [error, setError] = useState('');
 
   const load = useCallback(() => {
-    setFailed(false);
     listSessions()
       .then(setSessions)
-      .catch(() => setFailed(true));
+      .catch(() => setSessions([]));
     loginEvents()
       .then(setEvents)
       .catch(() => setEvents([]));
@@ -409,14 +406,14 @@ function SessionsSection() {
     load();
   }, [load]);
 
-  async function run(fn, text) {
+  async function run(fn) {
     setBusy(true);
+    setError('');
     try {
       await fn();
-      setNotice({ text });
       load();
     } catch {
-      setNotice({ text: 'Couldn’t sign that out. Try again.', bad: true });
+      setError('Couldn’t sign that session out.');
     } finally {
       setBusy(false);
     }
@@ -426,27 +423,22 @@ function SessionsSection() {
 
   return (
     <Panel
-      title="Your devices"
-      description="Where you’re signed in. Sign out any you’ve lost or don’t use."
+      title="Where you're signed in"
+      description="Sign out a device you've lost or don't use any more."
       aside={
         others > 0 && (
           <button
-            onClick={() =>
-              window.confirm('Sign out everywhere except this device?') && run(revokeOtherSessions, 'Signed out everywhere else.')
-            }
+            onClick={() => run(revokeOtherSessions)}
             disabled={busy}
             className="btn-link btn-link-danger text-xs"
           >
-            Sign out all others
+            Sign out all other devices
           </button>
         )
       }
     >
-      <Notice notice={notice} onClose={dismiss} />
-      {failed ? (
-        <Problem onRetry={load}>Couldn’t load your devices.</Problem>
-      ) : sessions === null ? (
-        <Loading rows={2} className="mb-3" />
+      {sessions === null ? (
+        <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
       ) : (
         <ul className="mb-3 divide-y divide-[var(--color-border)]">
           {(showAll ? sessions : sessions.slice(0, SESSIONS_SHOWN)).map((s) => (
@@ -455,7 +447,7 @@ function SessionsSection() {
                 <div className="font-medium text-[var(--color-text-primary)]">
                   {device(s.user_agent)}
                   {s.current && (
-                    <span className="ml-2 text-xs font-normal text-[var(--color-ok)]">this device</span>
+                    <span className="ml-2 text-xs font-normal text-green-300">this device</span>
                   )}
                 </div>
                 <div className="text-xs text-[var(--color-text-muted)]">
@@ -465,7 +457,7 @@ function SessionsSection() {
               </div>
               {!s.current && (
                 <button
-                  onClick={() => run(() => revokeSession(s.id), `${device(s.user_agent)} is signed out.`)}
+                  onClick={() => run(() => revokeSession(s.id))}
                   disabled={busy}
                   className="btn-link btn-link-danger text-xs"
                 >
@@ -483,16 +475,17 @@ function SessionsSection() {
           </button>
         </div>
       )}
+      {error && <p className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
       {events?.length > 0 && (
         <details className="text-sm">
           <summary className="cursor-pointer text-[var(--color-text-secondary)]">Recent sign-ins</summary>
           <ul className="mt-2 space-y-1 text-xs">
             {events.map((e, i) => (
               <li key={i} className="flex gap-3">
-                <span className={`w-4 ${e.success ? 'text-[var(--color-ok)]' : 'text-[var(--color-danger)]'}`}>
-                  <Icon name={e.success ? 'check' : 'close'} />
+                <span className={`w-3 ${e.success ? 'text-green-300' : 'text-[var(--color-danger)]'}`}>
+                  {e.success ? '✓' : '✗'}
                 </span>
-                <span className="w-20 shrink-0 text-[var(--color-text-muted)]">{clock(e.at)}</span>
+                <span className="w-24 shrink-0 text-[var(--color-text-muted)]">{clock(e.at)}</span>
                 <span className="text-[var(--color-text-secondary)]">
                   {device(e.user_agent)} · {e.ip || 'unknown address'}
                   {e.reason && LOGIN_REASONS[e.reason] && ` · ${LOGIN_REASONS[e.reason]}`}
@@ -517,15 +510,13 @@ function ApiTokensSection() {
   const [error, setError] = useState('');
   const [newName, setNewName] = useState('');
   const [freshToken, setFreshToken] = useState(null); // shown once after creation
-  const [failed, setFailed] = useState(false);
+  const [copied, setCopied] = useState(false);
 
-  const load = useCallback(() => {
-    setFailed(false);
+  useEffect(() => {
     listApiTokens()
       .then(setTokens)
-      .catch(() => setFailed(true));
+      .catch(() => setTokens([]));
   }, []);
-  useEffect(load, [load]);
 
   async function onCreate(e) {
     e.preventDefault();
@@ -534,11 +525,12 @@ function ApiTokensSection() {
     try {
       const { token } = await createApiToken(newName || 'API token');
       setFreshToken(token);
+      setCopied(false);
       setNewName('');
       const fresh = await listApiTokens();
       setTokens(fresh);
     } catch {
-      setError('Couldn’t make the token. Try again.');
+      setError('Could not create token.');
     } finally {
       setBusy(false);
     }
@@ -553,42 +545,51 @@ function ApiTokensSection() {
       const fresh = await listApiTokens();
       setTokens(fresh);
     } catch {
-      setError('Couldn’t revoke the token. Try again.');
+      setError('Could not revoke token.');
     } finally {
       setBusy(false);
+    }
+  }
+
+  async function onCopy() {
+    try {
+      await navigator.clipboard.writeText(freshToken);
+      setCopied(true);
+    } catch {
+      setCopied(false);
     }
   }
 
   return (
     <Panel
       title="API tokens"
-      description="A token lets an app in without your password: Capture on your phone, for example, adding a scan to your calendar. Paste it into the app once. Revoke it here and the app is locked out."
+      description="Let an app authenticate to your home stack without your password — for example, Capture on your phone uploading a scan to your calendar. Paste the token into the app once; revoke it here to cut access."
     >
 
       {freshToken && (
-        <div className="mb-3 space-y-2 rounded border border-[var(--color-warn)]/50 bg-[var(--color-bg-inset)] p-3">
-          <p className="text-sm font-medium text-[var(--color-warn)]">
-            Copy this token now. It won’t be shown again.
+        <div className="mb-3 space-y-2 rounded-lg bg-amber-500/15 p-3">
+          <p className="text-sm font-medium text-amber-300">
+            Copy this token now — it won't be shown again.
           </p>
           <div className="flex items-center gap-2">
             <code className="flex-1 break-all rounded bg-[var(--color-bg-elevated)] p-2 font-mono text-xs text-[var(--color-text-primary)]">
               {freshToken}
             </code>
-            <CopyButton text={freshToken} />
+            <button onClick={onCopy} className="btn btn-secondary text-xs">
+              {copied ? 'Copied' : 'Copy'}
+            </button>
           </div>
           <button
             onClick={() => setFreshToken(null)}
-            className="btn btn-secondary text-sm"
+            className="btn btn-secondary text-xs"
           >
             Done
           </button>
         </div>
       )}
 
-      {failed ? (
-        <Problem onRetry={load} className="mb-3">Couldn’t load your tokens.</Problem>
-      ) : tokens === null ? (
-        <Loading rows={2} className="mb-3" />
+      {tokens === null ? (
+        <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
       ) : tokens.length === 0 ? (
         <p className="mb-3 text-sm text-[var(--color-text-muted)]">No tokens yet.</p>
       ) : (
@@ -626,13 +627,20 @@ function ApiTokensSection() {
         </ul>
       )}
 
-      <form onSubmit={onCreate} className="flex flex-wrap items-end gap-3">
-        <label className="min-w-48 flex-1 text-sm text-[var(--color-text-secondary)]">
-          Name for this app
-          <input value={newName} onInput={(e) => setNewName(e.target.value)} placeholder="Capture on my phone" className="input mt-1" />
-        </label>
+      <form onSubmit={onCreate} className="flex items-end gap-2">
+        <div className="flex-1">
+          <label className="mb-1 block text-xs text-[var(--color-text-muted)]">
+            Name for this app
+          </label>
+          <input
+            value={newName}
+            onInput={(e) => setNewName(e.target.value)}
+            placeholder="Capture on my phone, …"
+            className="input text-sm"
+          />
+        </div>
         <button type="submit" disabled={busy} className="btn btn-primary text-sm">
-          Make a token
+          Generate token
         </button>
       </form>
       {error && <p className="mt-2 text-sm text-[var(--color-danger)]">{error}</p>}

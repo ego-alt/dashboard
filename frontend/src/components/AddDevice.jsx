@@ -2,7 +2,6 @@ import { focus } from '../lib/focus';
 import { useState } from 'preact/hooks';
 import { addDevice } from '../api';
 import { sentence } from '../lib/format';
-import CopyButton from './CopyButton.jsx';
 import Panel from './Panel.jsx';
 
 /** Name a device, then get its key and the one command to run on it. */
@@ -12,7 +11,6 @@ export default function AddDevice({ onAdded }) {
   const [added, setAdded] = useState(null);
   const [error, setError] = useState('');
   const url = window.location.origin;
-  const command = `curl -fsSk ${url}/devices/reporter.py -o home-reporter.py && python3 home-reporter.py install --url ${url}`;
 
   function close() {
     setOpen(false);
@@ -39,11 +37,10 @@ export default function AddDevice({ onAdded }) {
       </button>
     );
 
-  const code = 'my-2 block rounded break-all bg-[var(--color-bg-inset)] p-3 font-mono text-xs text-[var(--color-text-primary)] select-all';
+  const code = 'mt-1 block rounded break-all bg-[var(--color-bg-inset)] p-3 font-mono text-xs text-[var(--color-text-primary)] select-all';
   return (
     <Panel
       title={added ? `Set up ${added.name}` : 'Add a device'}
-      description={added ? undefined : 'See another computer’s load and services here, beside the Pi.'}
       aside={
         <button onClick={close} className="btn-link">
           {added ? 'Done' : 'Cancel'}
@@ -51,17 +48,15 @@ export default function AddDevice({ onAdded }) {
       }
     >
       {added ? (
-        <ol className="list-decimal space-y-4 pl-6 text-sm text-[var(--color-text-secondary)]">
+        <ol className="list-decimal space-y-4 pl-5 text-sm text-[var(--color-text-secondary)]">
           <li>
             Run this on the device (macOS or Linux):
-            <code className={code}>{command}</code>
-            <CopyButton text={command} />
-            <p className="mt-2">To watch a service on it, add <span className="bp-code">--service name=http://127.0.0.1:port</span>, once for each.</p>
+            <code className={code}>{`curl -fsSk ${url}/devices/reporter.py -o home-reporter.py && python3 home-reporter.py install --url ${url}`}</code>
+            To watch a service on it, add <span className="bp-code">--service name=http://127.0.0.1:port</span>, once for each.
           </li>
           <li>
             Paste its key when asked. It’s shown only this once:
             <code className={code}>{added.key}</code>
-            <CopyButton text={added.key} />
           </li>
         </ol>
       ) : (

@@ -2,7 +2,6 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { containerLogs } from '../api';
 import { time } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
-import Icon from './Icon.jsx';
 
 const TAIL = 200;
 // Wide screens get a side pane that pushes the page over (see .logs-pane in
@@ -15,7 +14,7 @@ const TS = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)?\s/;
 
 function lineTone(line) {
   if (/\b(ERROR|CRITICAL|FATAL|Traceback|Exception|failed|rolling back|not healthy)\b/i.test(line)) return 'text-[var(--color-danger)]';
-  if (/\bWARN(ING)?\b/i.test(line)) return 'text-[var(--color-warn)]';
+  if (/\bWARN(ING)?\b/i.test(line)) return 'text-amber-300';
   return 'text-[var(--color-text-secondary)]';
 }
 
@@ -39,7 +38,7 @@ function parse(text) {
  * A container's log by default; pass `title` and `fetchText` for another one
  * (the Deploy tab's deploy logs). */
 export default function LogsDrawer({ container, title, fetchText, onClose }) {
-  const name = title || `${container.title} logs`;
+  const name = title || container?.name;
   const [lines, setLines] = useState(null);
   const [error, setError] = useState('');
   const [follow, setFollow] = useState(false);
@@ -95,18 +94,18 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
   return (
     <aside
       ref={panelRef}
-      aria-label={name}
+      aria-label={`Logs for ${name}`}
       className="logs-pane fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-[var(--color-border)] bg-[var(--color-bg-elevated)]"
     >
       {/* Same height and rule as the top bar, so the two line up; lighter
           than the log body below it. */}
       <header className="flex h-[55px] shrink-0 items-center gap-3 border-b border-[var(--color-border)] px-4">
-        <h3 className="min-w-0 text-sm font-medium leading-tight text-[var(--color-text-primary)]">{name}</h3>
+        <h3 className="font-mono text-sm text-[var(--color-text-primary)]">{name}</h3>
         <span className="hidden text-xs text-[var(--color-text-muted)] sm:inline">last {TAIL} lines</span>
-        <div className="ml-auto flex shrink-0 items-center gap-2">
+        <div className="ml-auto flex items-center gap-2">
           <button
             onClick={() => setFollow((f) => !f)}
-            className={`btn text-xs ${follow ? 'border-[var(--color-accent)] bg-[var(--color-highlight-soft)] text-[var(--color-accent)]' : 'btn-secondary'}`}
+            className={`btn text-xs ${follow ? 'border-green-500/40 bg-green-500/10 text-green-300' : 'btn-secondary'}`}
             title={follow ? `Following: new lines every ${FOLLOW_MS / 1000} s` : 'Follow new lines'}
           >
             {follow ? 'Following' : 'Follow'}
@@ -115,11 +114,11 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
             Refresh
           </button>
           <button onClick={onClose} className="btn btn-ghost" aria-label="Close logs" title="Close (Esc)">
-            <Icon name="close" />
+            ×
           </button>
         </div>
       </header>
-      {error && <p role="alert" className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
+      {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
       <div
         ref={bodyRef}
         onScroll={(e) => {

@@ -24,7 +24,7 @@ function IconShell({ slug, textClass, accent, large, children }) {
   const text = accentFor(slug);
   return (
     <span
-      className={`flex shrink-0 items-center justify-center border rounded ${large ? 'h-12 w-12' : 'h-10 w-10'}`}
+      className={`flex shrink-0 items-center justify-center border ${large ? 'h-12 w-12 rounded-xl' : 'h-10 w-10 rounded-lg'}`}
       style={{ background: 'var(--color-bg-inset)', borderColor: 'var(--color-border)' }}
     >
       <span className={accent ? undefined : (textClass ?? text)} style={accent ? { color: accent } : undefined}>{children}</span>

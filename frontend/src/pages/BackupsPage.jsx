@@ -1,9 +1,7 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { backupStatus } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
-import Loading from '../components/Loading.jsx';
 import Panel from '../components/Panel.jsx';
-import Problem from '../components/Problem.jsx';
 import { age, sentence } from '../lib/format';
 
 function fmtBytes(b) {
@@ -33,7 +31,6 @@ export default function BackupsPage() {
       <MonitorHeader />
       <Panel
         title="Last backup"
-        description="The Pi copies every app’s data each night."
         aside={
           <>
             {badge}
@@ -49,22 +46,22 @@ export default function BackupsPage() {
   );
 
   if (err)
-    return card(<Problem onRetry={load}>{err}</Problem>);
+    return card(<p className="text-sm text-[var(--color-danger)]">{err}</p>);
   if (!s)
-    return card(<Loading />);
+    return card(<p className="text-sm text-[var(--color-text-muted)]">Loading…</p>);
   if (!s.available)
     return card(<p className="text-sm text-[var(--color-text-muted)]">No backup has run yet.</p>);
 
   const problem = {
     interrupted: 'The last run stopped before it finished (a power cut, or it was killed).',
     failed: s.error || 'The last run failed.',
-    stale: 'The nightly backup hasn’t run. Check its timer on the Pi.',
+    stale: 'Last backup is stale — check the timer on the Pi.',
   }[s.state];
   const pill = s.state === 'healthy'
-    ? 'bg-[var(--color-ok)]/10 text-[var(--color-ok)]'
+    ? 'bg-green-500/15 text-green-300'
     : s.state === 'running'
       ? 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]'
-      : 'bg-[var(--color-danger)]/10 text-[var(--color-danger)]';
+      : 'bg-red-500/15 text-red-300';
 
   return card(
     <>
@@ -73,11 +70,11 @@ export default function BackupsPage() {
           {s.databases.map((d) => (
             <span
               key={d.app}
-              className={`rounded px-2 py-0.5 text-xs ${
-                d.ok ? 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]' : 'bg-[var(--color-danger)]/10 text-[var(--color-danger)]'
+              className={`rounded-full px-2 py-0.5 text-xs ${
+                d.ok ? 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]' : 'bg-red-500/15 text-red-300'
               }`}
             >
-              {sentence(d.app).slice(0, -1)} {d.ok ? '' : 'failed'}
+              {d.app} {d.ok ? '✓' : '✗'}
             </span>
           ))}
         </div>
@@ -94,16 +91,16 @@ export default function BackupsPage() {
           </dd>
         </div>
         <div>
-          <dt className="text-[var(--color-text-muted)]">Copies kept</dt>
+          <dt className="text-[var(--color-text-muted)]">Snapshots</dt>
           <dd className="text-[var(--color-text-primary)]">{s.snapshot_count ?? '—'}</dd>
         </div>
         <div>
-          <dt className="text-[var(--color-text-muted)]">Size of all copies</dt>
+          <dt className="text-[var(--color-text-muted)]">Repo size</dt>
           <dd className="text-[var(--color-text-primary)]">{fmtBytes(s.repo_bytes)}</dd>
         </div>
       </dl>
       {problem && <p className="mt-3 text-sm text-[var(--color-danger)]">{problem}</p>}
     </>,
-    <span className={`rounded px-2 py-0.5 text-xs font-medium ${pill}`}>{s.state === 'stale' ? 'overdue' : s.state}</span>,
+    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${pill}`}>{s.state}</span>,
   );
 }

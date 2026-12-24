@@ -9,8 +9,8 @@ export function StateDot({ state, className = '' }) {
 function bucketTone(b) {
   if (!b) return null;
   const [, degraded, down] = b;
-  if (down > 0) return 'bg-[var(--color-danger)]';
-  if (degraded > 0) return 'bg-[var(--color-warn)]';
+  if (down > 0) return 'bg-red-500';
+  if (degraded > 0) return 'bg-amber-500';
   return 'bg-[var(--color-text-muted)]';
 }
 
@@ -18,7 +18,7 @@ function bucketTitle(b, label) {
   if (!b) return `${label}: no data`;
   const [up, degraded, down] = b;
   const parts = [`${up} min up`];
-  if (degraded) parts.push(`${degraded} min not answering`);
+  if (degraded) parts.push(`${degraded} min degraded`);
   if (down) parts.push(`${down} min down`);
   return `${label}: ${parts.join(', ')}`;
 }
@@ -30,14 +30,13 @@ function bucketLabel(start, kind, i) {
 
 /**
  * A row of thin ticks, one per hour or day, oldest on the left: filled when up,
- * amber for any minutes without an answer, red for any downtime, hollow with no data.
- * `showSpan` says how long it covers, where no heading does.
+ * amber for any degraded minutes, red for any downtime, hollow with no data.
  */
-export function UptimeStrip({ data, name, showPct = true, showSpan = true, className = '' }) {
+export function UptimeStrip({ data, name, showPct = true, className = '' }) {
   const entry = data?.services?.[name];
   const n = data?.bucket === 'hour' ? 24 : (entry?.buckets.length ?? 30);
   const buckets = entry?.buckets ?? Array(n).fill(null);
-  const span = data?.bucket === 'hour' ? '24 h' : `${buckets.length} days`;
+  const span = data?.bucket === 'hour' ? '24 h' : `${buckets.length} d`;
   return (
     <div className={`flex items-center gap-2 ${className}`}>
       <div className="flex h-3 flex-1 items-stretch gap-px" aria-label={`Uptime over ${span}: ${pct(entry?.pct)}`}>
@@ -55,9 +54,8 @@ export function UptimeStrip({ data, name, showPct = true, showSpan = true, class
         })}
       </div>
       {showPct && (
-        <span className={`shrink-0 whitespace-nowrap text-right text-xs text-[var(--color-text-muted)] ${showSpan ? 'min-w-28' : 'w-16'}`}>
+        <span className="w-16 shrink-0 text-right font-mono text-xs text-[var(--color-text-muted)]">
           {pct(entry?.pct)}
-          {showSpan && ` in ${span}`}
         </span>
       )}
     </div>

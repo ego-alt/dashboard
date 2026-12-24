@@ -11,10 +11,7 @@ import {
 } from '../api';
 import { useAuth } from '../auth.jsx';
 import PageHeader from '../components/PageHeader.jsx';
-import Loading from '../components/Loading.jsx';
-import Notice from '../components/Notice.jsx';
 import Panel from '../components/Panel.jsx';
-import Problem from '../components/Problem.jsx';
 
 const BLANK = { username: '', display_name: '', password: '', is_admin: false };
 
@@ -25,42 +22,10 @@ function generatePassword(n = 18) {
   return Array.from(bytes, (b) => ALPHABET[b % ALPHABET.length]).join('');
 }
 
-/** A password for someone else: typed, or made up and shown so you can pass it on. */
-function NewPassword({ value, onInput, ...rest }) {
-  const [show, setShow] = useState(false);
-  return (
-    <span className="flex flex-wrap items-center gap-x-3 gap-y-2">
-      <input
-        type={show ? 'text' : 'password'}
-        autoComplete="new-password"
-        aria-label="Password"
-        placeholder="8+ characters"
-        value={value}
-        onInput={(e) => onInput(e.target.value)}
-        className="input min-w-44 flex-1 font-mono"
-        {...rest}
-      />
-      <button
-        type="button"
-        onClick={() => {
-          onInput(generatePassword());
-          setShow(true);
-        }}
-        className="btn btn-secondary text-sm"
-      >
-        Generate
-      </button>
-      <label className="flex items-center gap-2 text-sm text-[var(--color-text-secondary)]">
-        <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
-        Show
-      </label>
-    </span>
-  );
-}
-
 /** Inline "set a new password" form for one user. */
 function PasswordForm({ user, onDone, onCancel }) {
   const [pw, setPw] = useState('');
+  const [show, setShow] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const name = user.display_name || user.username;
@@ -75,7 +40,7 @@ function PasswordForm({ user, onDone, onCancel }) {
       onDone(
         `${name}'s password is set${
           ended ? `, and ${ended} ${ended === 1 ? 'session was' : 'sessions were'} signed out` : ''
-        }. Share it with them privately.`,
+        }. ${show ? '' : 'Share it with them privately.'}`.trim(),
       );
     } catch (err) {
       setError(sentence(err.body?.detail, 'Couldn\u2019t set the password.'));
@@ -84,20 +49,43 @@ function PasswordForm({ user, onDone, onCancel }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="max-w-xl space-y-2 whitespace-normal text-left">
-      <p className="text-sm text-[var(--color-text-secondary)]">
-        New password for {name}. Setting it signs them out everywhere.
-      </p>
-      <NewPassword value={pw} onInput={setPw} ref={focus} />
-      <div className="flex gap-2">
-        <button type="submit" disabled={busy || pw.length < 8} className="btn btn-primary text-sm">
+    <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+      <span className="text-xs text-[var(--color-text-muted)]">New password for {name}</span>
+      <input
+        ref={focus}
+        type={show ? 'text' : 'password'}
+        autoComplete="new-password"
+        value={pw}
+        onInput={(e) => setPw(e.target.value)}
+        placeholder="8+ characters"
+        className="input font-mono sm:w-56"
+      />
+      <div className="flex items-center gap-2">
+        <button
+          type="button"
+          onClick={() => {
+            setPw(generatePassword());
+            setShow(true);
+          }}
+          className="btn btn-secondary text-xs"
+        >
+          Generate
+        </button>
+        <label className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)]">
+          <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
+          Show
+        </label>
+        <button type="submit" disabled={busy || pw.length < 8} className="btn btn-primary text-xs">
           {busy ? 'Saving…' : 'Set password'}
         </button>
-        <button type="button" onClick={onCancel} className="btn btn-secondary text-sm">
+        <button type="button" onClick={onCancel} className="btn btn-secondary text-xs">
           Cancel
         </button>
       </div>
-      {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
+      {error && <p className="w-full text-sm text-[var(--color-danger)]">{error}</p>}
+      <p className="w-full text-xs text-[var(--color-text-muted)]">
+        Setting a password signs {name} out everywhere.
+      </p>
     </form>
   );
 }
@@ -108,12 +96,9 @@ export default function UsersPage() {
   const [loading, setLoading] = useState(true);
   const [error, setError] = useState('');
   const [form, setForm] = useState(BLANK);
-  const [adding, setAdding] = useState(false);
   const [creating, setCreating] = useState(false);
-  const [addError, setAddError] = useState('');
   const [editingPw, setEditingPw] = useState(null); // user id
-  const [notice, setNotice] = useState(null);
-  const dismiss = useCallback(() => setNotice(null), []);
+  const [notice, setNotice] = useState(null); // { text, undo? }
 
   const load = useCallback(async () => {
     try {
@@ -130,25 +115,16 @@ export default function UsersPage() {
     load();
   }, [load]);
 
-  function closeAdd() {
-    setAdding(false);
-    setForm(BLANK);
-    setAddError('');
-  }
-
-  const failed = (err, fallback) => setNotice({ text: sentence(err.body?.detail, fallback), bad: true });
-
   async function onCreate(e) {
     e.preventDefault();
     setCreating(true);
-    setAddError('');
+    setError('');
     try {
       await createUser(form);
-      setNotice({ text: `${form.display_name || form.username} can sign in now. Share the password with them privately.` });
-      closeAdd();
+      setForm(BLANK);
       await load();
     } catch (err) {
-      setAddError(sentence(err.body?.detail, 'Couldn\u2019t add the user.'));
+      setError(sentence(err.body?.detail, 'Couldn\u2019t add the user.'));
     } finally {
       setCreating(false);
     }
@@ -158,6 +134,7 @@ export default function UsersPage() {
     const name = u.display_name || u.username;
     try {
       await setUserAdmin(u.id, isAdmin);
+      setError('');
       await load();
       setNotice(
         undoable
@@ -168,7 +145,7 @@ export default function UsersPage() {
           : { text: `Undone: ${name} is ${isAdmin ? 'an admin again' : 'no longer an admin'}.` },
       );
     } catch (err) {
-      failed(err, 'Couldn’t change the role.');
+      setError(sentence(err.body?.detail, 'Couldn\u2019t change the role.'));
     }
   }
 
@@ -187,17 +164,17 @@ export default function UsersPage() {
   async function reset2fa(u) {
     if (
       !window.confirm(
-        `Reset 2FA for ${u.display_name || u.username}? They'll sign in with only their password until they set it up again.`,
+        `Reset 2FA for "${u.username}"? They'll sign in with their password ` +
+          `alone until they re-enroll.`,
       )
     ) {
       return;
     }
     try {
       await resetUser2fa(u.id);
-      setNotice({ text: `${u.display_name || u.username} signs in with only a password now.` });
       await load();
     } catch (err) {
-      failed(err, 'Couldn’t reset 2FA.');
+      setError(sentence(err.body?.detail, 'Couldn\u2019t reset 2FA.'));
     }
   }
 
@@ -211,19 +188,13 @@ export default function UsersPage() {
     }
     try {
       await deleteUser(u.id);
-      setNotice({ text: `${u.display_name || u.username} is deleted.` });
       await load();
     } catch (err) {
-      failed(err, 'Couldn’t delete the user.');
+      setError(sentence(err.body?.detail, 'Couldn\u2019t delete the user.'));
     }
   }
 
-  if (loading)
-    return (
-      <PageHeader title="Users">
-        <Loading className="bp-card mt-4 px-4" />
-      </PageHeader>
-    );
+  if (loading) return <p className="text-[var(--color-text-muted)]">Loading users…</p>;
 
   const rowProps = {
     me,
@@ -235,63 +206,87 @@ export default function UsersPage() {
     remove,
   };
 
-  const field = 'block text-sm text-[var(--color-text-secondary)]';
+  const inputCls = 'input mt-1';
+  // Text fields share the row's spare width; the checkbox and button don't grow.
+  const fieldCls = 'flex w-full min-w-0 flex-col text-xs text-[var(--color-text-muted)] sm:flex-1';
 
   return (
     <div>
-      <PageHeader
-        title="Users"
-        aside={!adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add a user</button>}
-      />
+      <PageHeader title="Users" />
+      {error && <p className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
 
-      {adding && (
-        <Panel
-          title="Add a user"
-          description="Everyone who signs in can open the services. Admins can also stop apps, read logs, deploy and manage users."
-          aside={<button className="btn-link" onClick={closeAdd}>Cancel</button>}
-          className="mb-6"
+      <Panel
+        as="form"
+        onSubmit={onCreate}
+        className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end"
+      >
+        <label className={fieldCls}>
+          Username
+          <input
+            required
+            value={form.username}
+            onInput={(e) => setForm({ ...form, username: e.target.value })}
+            className={inputCls}
+          />
+        </label>
+        <label className={fieldCls}>
+          Display name
+          <input
+            value={form.display_name}
+            onInput={(e) => setForm({ ...form, display_name: e.target.value })}
+            className={inputCls}
+          />
+        </label>
+        <label className={fieldCls}>
+          Password
+          <input
+            required
+            type="password"
+            value={form.password}
+            onInput={(e) => setForm({ ...form, password: e.target.value })}
+            className={inputCls}
+          />
+        </label>
+        <label className="flex flex-col text-xs text-[var(--color-text-muted)]">
+          <span aria-hidden="true" className="hidden sm:block">&nbsp;</span>
+          <span className="mt-1 flex h-[30px] items-center gap-2 text-sm text-[var(--color-text-secondary)]">
+            <input
+              type="checkbox"
+              checked={form.is_admin}
+              onChange={(e) => setForm({ ...form, is_admin: e.target.checked })}
+            />
+            Admin
+          </span>
+        </label>
+        <button
+          type="submit"
+          disabled={creating}
+          className="btn btn-primary w-full text-sm sm:w-auto"
         >
-          <form onSubmit={onCreate} className="grid gap-4 sm:grid-cols-2">
-            <label className={field}>
-              Username
-              <input
-                required
-                ref={focus}
-                autoComplete="off"
-                autoCapitalize="none"
-                value={form.username}
-                onInput={(e) => setForm({ ...form, username: e.target.value })}
-                className="input mt-1"
-              />
-            </label>
-            <label className={field}>
-              Display name (optional)
-              <input
-                value={form.display_name}
-                onInput={(e) => setForm({ ...form, display_name: e.target.value })}
-                className="input mt-1"
-              />
-            </label>
-            <div className={`${field} space-y-1`}>
-              Password
-              <NewPassword required minLength={8} value={form.password} onInput={(password) => setForm((f) => ({ ...f, password }))} />
-            </div>
-            <div className="flex items-end justify-between gap-4">
-              <label className="flex items-center gap-2 text-sm text-[var(--color-text-secondary)]">
-                <input type="checkbox" checked={form.is_admin} onChange={(e) => setForm({ ...form, is_admin: e.target.checked })} />
-                Admin
-              </label>
-              <button type="submit" disabled={creating} className="btn btn-primary text-sm">
-                {creating ? 'Adding…' : 'Add'}
-              </button>
-            </div>
-            {addError && <p role="alert" className="text-sm text-[var(--color-danger)] sm:col-span-2">{addError}</p>}
-          </form>
-        </Panel>
-      )}
+          {creating ? 'Adding…' : 'Add user'}
+        </button>
+      </Panel>
 
-      {error && <Problem onRetry={load} className="mb-3">{error}</Problem>}
-      <Notice notice={notice} onClose={dismiss} />
+      {notice && (
+        <p className="mb-3 flex items-center gap-3 text-sm text-[var(--color-text-secondary)]">
+          {notice.text}
+          {notice.undo && (
+            <button
+              onClick={() => {
+                const undo = notice.undo;
+                setNotice(null);
+                undo();
+              }}
+              className="btn-link text-sm underline"
+            >
+              Undo
+            </button>
+          )}
+          <button onClick={() => setNotice(null)} className="btn-link ml-auto text-xs" aria-label="Dismiss">
+            ×
+          </button>
+        </p>
+      )}
 
       <Panel flush>
         {/* Desktop table. */}
@@ -350,7 +345,7 @@ export default function UsersPage() {
           })}
         </ul>
 
-        {users.length === 0 && !error && (
+        {users.length === 0 && (
           <p className="px-4 py-6 text-center text-[var(--color-text-muted)]">No users</p>
         )}
       </Panel>
@@ -360,7 +355,7 @@ export default function UsersPage() {
 
 function AdminToggle({ u, self, onToggle, label = false }) {
   return (
-    <label className="flex items-center gap-2">
+    <label className="flex items-center gap-1.5">
       <input
         type="checkbox"
         checked={u.is_admin}
@@ -379,7 +374,7 @@ function RowActions({ u, self, setEditingPw, reset2fa, remove }) {
   return (
     <span className="flex items-center gap-3 sm:justify-end">
       <button onClick={() => setEditingPw(u.id)} className="btn-link text-xs">
-        Set password
+        Password
       </button>
       {u.totp_enabled && (
         <button onClick={() => reset2fa(u)} className="btn-link text-xs">
@@ -410,9 +405,9 @@ function UserRow({ u, me, editingPw, setEditingPw, setNotice, toggleAdmin, reset
         <td className="px-4 py-2">
           <AdminToggle u={u} self={self} onToggle={toggleAdmin} />
         </td>
-        <td className="px-4 py-2 text-[var(--color-text-secondary)]">{u.totp_enabled ? 'on' : 'off'}</td>
+        <td className="px-4 py-2 text-[var(--color-text-secondary)]">{u.totp_enabled ? 'on' : '—'}</td>
         <td className="px-4 py-2 text-[var(--color-text-muted)]">
-          {u.last_login_at ? clock(u.last_login_at) : 'never'}
+          {u.last_login_at ? clock(u.last_login_at) : '—'}
         </td>
         <td className="whitespace-nowrap px-4 py-2 text-right">
           <RowActions u={u} self={self} setEditingPw={setEditingPw} reset2fa={reset2fa} remove={remove} />

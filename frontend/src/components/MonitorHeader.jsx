@@ -11,13 +11,13 @@ const TABS = [
 export default function MonitorHeader({ aside }) {
   return (
     <PageHeader title="Monitor" aside={aside}>
-      <nav aria-label="Monitor" className="mt-1 flex gap-6 border-b border-[var(--color-border)]">
+      <nav aria-label="Monitor" className="mt-1 flex gap-5 border-b border-[var(--color-border)]">
         {TABS.map((t) => (
           <NavLink
             key={t.to}
             to={t.to}
             className={(here) =>
-              `-mb-px border-b-2 py-3 text-sm sm:py-2 ${
+              `-mb-px border-b-2 py-2 text-sm ${
                 here
                   ? 'border-[var(--color-accent)] text-[var(--color-text-primary)]'
                   : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
