@@ -59,6 +59,11 @@ impl Container {
         self.labels.get(&format!("homehub.{key}")).map(|v| v.trim()).filter(|v| !v.is_empty())
     }
 
+    /// What people call it: its label's name, or its own.
+    pub fn title(&self) -> &str {
+        self.label("name").unwrap_or(self.name())
+    }
+
     /// Whether it has a tile on Services.
     pub fn on_services(&self) -> bool {
         self.label("enable").is_some_and(|v| ["1", "true", "yes", "on"].contains(&v.to_lowercase().as_str()))
@@ -88,6 +93,7 @@ pub struct Stats {
 pub struct Row {
     pub id: String,
     pub name: String,
+    title: String,
     pub state: State,
     status: String,
     hub: bool,
@@ -159,6 +165,7 @@ impl Docker {
             Row {
                 id: c.id.clone(),
                 name: c.name().into(),
+                title: c.title().into(),
                 state: c.state(),
                 status: c.status.clone(),
                 hub: c.on_services(),

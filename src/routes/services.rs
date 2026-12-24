@@ -54,7 +54,7 @@ async fn tile(app: &App, c: &Container) -> Option<Tile> {
     let label = |key: &str| c.label(key).map(str::to_string);
     Some(Tile {
         name: c.name().into(),
-        title: label("name").unwrap_or_else(|| c.name().into()),
+        title: c.title().into(),
         route: label("route")?,
         icon: label("icon"),
         icon_url: icon_path(app, c.name()).map(|_| format!("/services/{}/icon.svg", c.name())),

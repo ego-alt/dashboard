@@ -97,7 +97,7 @@ fn deployed(app: &App) -> Vec<Deployed> {
     let mut apps = vec![
         core("dashboard", "Dashboard", "dashboard", "master", "dashboard"),
         Deployed { part_of: Some("dashboard"), ..core("mcp", "MCP server", "dashboard", "master", "mcp") },
-        core("library", "Shelves", "library", "master", "library"),
+        core("library", "Library", "library", "master", "library"),
         core("calendar", "Calendar", "calendar", "master", "calendar"),
         core("tapes", "Tapes", "tapes", "main", "music"),
     ];

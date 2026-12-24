@@ -89,21 +89,19 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
           <ServiceIcon icon={s.icon} iconUrl={s.icon_url} accent={s.accent} name={s.title} slug={s.name} />
         </span>
         <div className={`min-w-0 flex-1 ${down ? 'opacity-60' : ''}`}>
-          <div className="font-medium text-[var(--color-text-primary)]">{s.title}</div>
+          <div className="flex items-center justify-between gap-3">
+            <span className="truncate font-medium text-[var(--color-text-primary)]">{s.title}</span>
+            <span className={`flex shrink-0 items-center gap-1.5 text-xs ${problem ? st.text : 'text-[var(--color-text-muted)]'}`}>
+              <StateDot state={s.state} />
+              {sinceText(s)}
+            </span>
+          </div>
           {s.description && (
             <div className="mt-0.5 truncate text-sm text-[var(--color-text-muted)]" title={s.description}>
               {s.description}
             </div>
           )}
         </div>
-        <span
-          className={`flex shrink-0 items-center gap-1.5 self-start text-xs ${
-            problem ? st.text : 'text-[var(--color-text-muted)]'
-          }`}
-        >
-          <StateDot state={s.state} />
-          {sinceText(s)}
-        </span>
       </div>
       {/* Strip, with admin actions in place of the % when something's wrong. */}
       <div className="flex items-center gap-3">

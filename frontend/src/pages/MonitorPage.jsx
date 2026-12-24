@@ -58,7 +58,7 @@ function sortContainers(rows) {
     (a, b) =>
       (PROBLEM_RANK[a.state] ?? 2) - (PROBLEM_RANK[b.state] ?? 2) ||
       (b.hub ? 1 : 0) - (a.hub ? 1 : 0) ||
-      a.name.localeCompare(b.name),
+      a.title.localeCompare(b.title),
   );
 }
 
@@ -246,15 +246,15 @@ export default function MonitorPage() {
   }, [notice]);
 
   async function action(c, verb) {
-    if (CONFIRM[verb] && !window.confirm(CONFIRM[verb](c.name))) return;
+    if (CONFIRM[verb] && !window.confirm(CONFIRM[verb](c.title))) return;
     setPending((p) => ({ ...p, [c.id]: verb }));
     setNotice('');
     try {
       await containerAction(c.id, verb);
-      setNotice(`${c.name} ${VERBS[verb].done}.`);
+      setNotice(`${c.title} ${VERBS[verb].done}.`);
       setError('');
     } catch (err) {
-      setError(`Couldn’t ${verb} ${c.name}: ${err.body?.detail || 'no response'}`);
+      setError(`Couldn’t ${verb} ${c.title}: ${err.body?.detail || 'no response'}`);
     } finally {
       await sampleStats();
       setPending((p) => {
@@ -361,7 +361,7 @@ export default function MonitorPage() {
                         className="font-mono text-[var(--color-text-primary)] hover:underline"
                         title="Show logs"
                       >
-                        {c.name}
+                        {c.title}
                       </button>
                     </td>
                     <td className="px-3 py-2">
@@ -401,7 +401,7 @@ export default function MonitorPage() {
                 <li key={c.id} className="space-y-2 px-4 py-3">
                   <div className="flex items-center gap-3">
                     <button onClick={() => openLogs(c)} className="font-mono text-sm text-[var(--color-text-primary)]">
-                      {c.name}
+                      {c.title}
                     </button>
                     <StateCell c={c} pending={pending[c.id]} />
                     <span className="ml-auto text-xs text-[var(--color-text-muted)]">

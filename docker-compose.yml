@@ -147,7 +147,7 @@ services:
       homehub.name: "Calendar"
       homehub.route: "/calendar/"
       homehub.icon: "calendar"
-      homehub.description: "Mood tracker + events"
+      homehub.description: "Diary, moods and photos"
     # One worker with threads: each worker loads its own copy of the search
     # model (~150 MB), and the Pi has 1.8 GB for the whole stack.
     command:
@@ -188,10 +188,10 @@ services:
       - "5003"
     labels:
       homehub.enable: "true"
-      homehub.name: "Music"
+      homehub.name: "Tapes"
       homehub.route: "/music/"
       homehub.icon: "music"
-      homehub.description: "Cassette-deck streaming"
+      homehub.description: "Music and podcasts"
     # No command: the image's own (gunicorn straight from the virtualenv, whose
     # config runs the migrations). `uv run` installed the dev tools on every start.
     healthcheck:
