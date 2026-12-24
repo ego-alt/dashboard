@@ -4,7 +4,7 @@ How an app joins the home stack, and what the stack and the app owe each other.
 
 The stack is one thing at its edges, not in its code: who you are, where an app lives, whether it's up, how it ships. Inside, each app has its own repo, database and framework, and still makes sense without the stack. So any repo can join, in any language.
 
-Apps that run on another device, like the Mac, are in [DEVICES.md](DEVICES.md#apps-on-a-device).
+This page is about web apps on the Pi first, then [phone apps](#phone-apps) and [apps on a device](#apps-on-a-device).
 
 ## Adding one
 
@@ -16,7 +16,7 @@ Apps that run on another device, like the Mac, are in [DEVICES.md](DEVICES.md#ap
    | `homestack.toml` | [What the app is and needs](#homestacktoml). |
    | `.github/workflows/ci.yml` | Its tests; only commits that pass are deployed. Give it an `image` job like the library's, which publishes `ghcr.io/<owner>/<repo>:<commit>`. Without one the Pi builds the image itself, which is slow and heavy on it. |
 
-2. Push it to GitHub under the stack's account. A private repo needs a `DEPLOY_GITHUB_TOKEN` that can read it ([DEPLOYS.md](DEPLOYS.md#install)).
+2. Push it to GitHub under the stack's account. A private repo needs a `DEPLOY_GITHUB_TOKEN` that can read it ([OPERATIONS.md](OPERATIONS.md#install)).
 3. In the dashboard, **Deploy → Add an app**, and pick it. A checklist says what's missing.
 4. **Deploy.** The Pi clones it, makes its container and route, and starts it once its CI has passed. Progress is in the app's **Log**, and its tile appears on Services.
 
@@ -55,7 +55,8 @@ What the stack gives every app:
 - **Its own path:** `/<name>/` (or its `path`), with the prefix removed before the request reaches the app and passed as `X-Forwarded-Prefix`. `APPLICATION_ROOT` is set to `/<name>` (in Flask, `ProxyFix(x_prefix=1)` makes `url_for` use it).
 - **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, `INTERNAL_AUTH_SECRET` (empty until the Pi's `.env` sets it), and anything under `[env]`.
 - **A secret with the user header.** nginx and `mcp` send `X-Internal-Auth: <INTERNAL_AUTH_SECRET>` alongside `X-Forwarded-User` (nginx renders it from `nginx/templates/` into a tmpfs at start).
-- **Deploys and rollbacks** ([DEPLOYS.md](DEPLOYS.md)), **backups** ([BACKUPS.md](BACKUPS.md)), websockets, and uploads of up to 2 GB.
+- **Deploys, rollbacks and backups** ([OPERATIONS.md](OPERATIONS.md)), websockets, and uploads of up to 2 GB.
+- **API tokens** for clients that can't hold a session cookie, like phone apps and assistants. One is made in **Settings → API tokens** and sent as `Authorization: Bearer <token>`. It works for the apps like a browser session. In the dashboard itself it reaches only phone-app updates and, for an admin, `/stack/status`.
 
 What every app owes the stack:
 
@@ -95,4 +96,34 @@ accent = "#2ba88c"
 - **Services** offers Install, Update to 1.0.12, or Up to date. A web page can't see what a phone has installed, so the app says so itself when it checks for updates.
 - **The app checks for updates** with `GET /phone-apps/<name>/latest?installed=<versionCode>&installed_name=<versionName>` and downloads from `GET /phone-apps/<name>/download`. Both take the dashboard API token the app already holds (`Authorization: Bearer …`); a token reaches nothing else in the dashboard but an admin's read-only `/stack/status`.
 
-The code is `src/routes/phone_apps.rs`. How Capture hands what it captures to the apps that own it is in [capture.md](capture.md).
+The code is `src/routes/phone_apps.rs`.
+
+## Apps on a device
+
+On a Mac, an app that launchd runs has a `homestack.toml` in its folder, one setting a line:
+
+```toml
+title = "大鵰"
+kind = "launchd"
+health = "http://127.0.0.1:8080"
+service = "local.dadiaochat"              # its launchd label: allows Restart
+log = "~/Library/Logs/dadiao/server.log"  # allows Logs
+backup = ["chats", "data/*.db"]           # what to send to the Pi
+```
+
+- **Restart** stops the app and launchd starts it again, so it needs no password. It can't start one that's off.
+- **Deploy** is offered when the folder is a git clone of one of the owner's repos. **Deploy now** pulls the branch and restarts the app; if there are commits that aren't on GitHub, it stops and says so. Nothing deploys there on its own.
+- **Backup**: databases are copied the way SQLite does it, and checked, before they're sent. They're kept in the dashboard's `data/devices/`, where the nightly backup finds them ([OPERATIONS.md](OPERATIONS.md#backups)).
+
+## Counting model calls
+
+Monitor → Models takes its totals from the model server's log, which doesn't say who called. Apps report their own calls to `/models/calls` (`app`, `input` with `cached` in it, `cached`, `output`): those using `llm-caller` do it by themselves, others post after each answer. Calls no app reported, including all those from before apps began reporting, show as `other`. Claude's prices for the comparison are in `src/routes/models.rs`, with the date they were read.
+
+## Capture
+
+Capture, the Android app in the `doc-scanner` repo, is the phone's way into the stack: scans today, conversations next. It isn't a store, and follows four rules:
+
+1. **Everything lands in an owner**: the app that owns that kind of thing, like Calendar for receipts. There's no general inbox. Until an owner exists, an item leaves through the phone's share sheet.
+2. **Apps say what they accept** in `homestack.toml`, so a new destination needs no Capture update (planned).
+3. **Models live with the owner.** Capture does only what must happen on the phone: edges, a date, a live draft of the words.
+4. **Nothing is lost on the way**: an item stays on the phone until its owner confirms it (planned, with recordings).

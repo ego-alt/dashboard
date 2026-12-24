@@ -334,7 +334,7 @@ async fn answered(State(app): Ctx, device: Device, Path(id): Path<u64>, Body(ans
 
 // ---------- their data ----------
 
-/// Beside the database, so the Pi's nightly backup takes it along (docs/BACKUPS.md).
+/// Beside the database, so the Pi's nightly backup takes it along (docs/OPERATIONS.md).
 fn backups(app: &App, id: i64, name: &str) -> PathBuf {
     let plain: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
     app.config.database.with_file_name("devices").join(format!("{id}-{plain}"))

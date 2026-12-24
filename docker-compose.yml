@@ -47,7 +47,7 @@ services:
     restart: unless-stopped
     environment:
       # The Deploy tab lists this account's repos. A read-only token lifts GitHub's
-      # limit of 60 requests an hour and shows private repos (see docs/APPS.md).
+      # limit of 60 requests an hour and shows private repos (see docs/OPERATIONS.md).
       GITHUB_OWNER: ${GITHUB_OWNER:-ego-alt}
       DEPLOY_GITHUB_TOKEN: ${DEPLOY_GITHUB_TOKEN:-}
       # Extra origins allowed to sign in and save (see .env.example).

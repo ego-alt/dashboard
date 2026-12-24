@@ -27,9 +27,9 @@ What's left to do for the dashboard, the stack around it and the MCP server.
 - **"Finished in 2026" by the day you finished**, not the day you last opened the book. Library would record it.
 - **A "no notes" connection**, if diary text shouldn't reach a model vendor.
 
-**Capture** ([capture.md](capture.md))
+**Capture** ([its rules](APPS.md#capture))
 - **A recordings app**: upload from Capture, list, play, trash.
-- **Transcription on the Mac mini**, with speakers to rename and merge, and search.
+- **Transcription on the Mac mini** (Whisper large-v3-turbo through MLX, SenseVoice for mixed Cantonese and English), with speakers to rename and merge, and search.
 - **Apps say what they accept** in `homestack.toml`, and Capture uploads to them, retrying until each confirms.
 
 **Pages**

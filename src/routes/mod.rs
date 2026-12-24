@@ -1,4 +1,4 @@
-//! The endpoints, one module per area (docs/API.md).
+//! The endpoints, one module per area.
 
 mod account;
 mod backups;

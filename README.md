@@ -47,9 +47,9 @@ The front door and control room of the home stack. It signs you in once for ever
 | **Needs a `homestack.toml` and** | a `Dockerfile` and CI | CI that releases its APK | nothing more |
 | **Add it** | **Deploy → Add an app** | **Deploy → Add an app** | name its folder to the reporter |
 | **New versions** | by themselves, once CI passes | offered to phones, once CI passes | **Deploy now** |
-| **Guide** | [APPS.md](docs/APPS.md#adding-one) | [APPS.md](docs/APPS.md#phone-apps) | [DEVICES.md](docs/DEVICES.md#apps-on-a-device) |
+| **Guide** | [APPS.md](docs/APPS.md#adding-one) | [APPS.md](docs/APPS.md#phone-apps) | [APPS.md](docs/APPS.md#apps-on-a-device) |
 
-- **A device**: **Monitor → Add a device** gives one command to run there ([DEVICES.md](docs/DEVICES.md#adding-one)).
+- **A device**: **Monitor → Add a device** gives one command to run there ([ECOSYSTEM.md](docs/ECOSYSTEM.md#devices)).
 - **A person**: **Users → Add user**.
 - **An AI assistant**: point any MCP client at `/mcp` ([mcp/README.md](mcp/README.md)).
 
@@ -81,7 +81,7 @@ docker compose up -d --build
 docker compose exec dashboard dashboard create-admin <username>
 ```
 
-It starts without apps: those come from the Deploy tab, once the [deploy script is installed](docs/DEPLOYS.md#install).
+It starts without apps: those come from the Deploy tab, once the [deploy script is installed](docs/OPERATIONS.md#install).
 
 | Code | Tests | Lint |
 |---|---|---|
@@ -101,13 +101,9 @@ It starts without apps: those come from the Deploy tab, once the [deploy script 
 
 | | |
 |---|---|
-| [ECOSYSTEM.md](docs/ECOSYSTEM.md) | How devices and apps fit together, and the rules for adding more |
+| [ECOSYSTEM.md](docs/ECOSYSTEM.md) | How the hub, devices and apps fit together, and how to add a device |
 | [APPS.md](docs/APPS.md) | How an app joins, and what the stack and the app owe each other |
-| [DEVICES.md](docs/DEVICES.md) | Other devices, and the apps on them |
-| [DEPLOYS.md](docs/DEPLOYS.md) | How a commit reaches the Pi |
-| [BACKUPS.md](docs/BACKUPS.md) | What's backed up, and how to restore it |
-| [API.md](docs/API.md) | Every endpoint |
+| [OPERATIONS.md](docs/OPERATIONS.md) | Deploys and backups on the Pi, and how to restore |
 | [design.md](docs/design.md) | The design rules every app follows |
-| [capture.md](docs/capture.md) | How things get from the phone into the stack |
-| [mcp/README.md](mcp/README.md) | The MCP server |
 | [roadmap.md](docs/roadmap.md) | What's left to do |
+| [mcp/README.md](mcp/README.md) | The MCP server |

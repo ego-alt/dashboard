@@ -1,6 +1,6 @@
 [Unit]
 Description=Home-stack restic backup to GCS
-Documentation=file:///home/idego/Projects/dashboard/docs/BACKUPS.md
+Documentation=file:///home/idego/Projects/dashboard/docs/OPERATIONS.md
 Wants=network-online.target
 After=network-online.target
 

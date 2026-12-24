@@ -10,7 +10,7 @@
 #   3. Applies the keep-daily/weekly/monthly retention policy and prunes.
 #
 # Meant to run as root via restic-backup.service, which loads the repository
-# and GCS credentials from /etc/restic/home-stack.env. See docs/BACKUPS.md.
+# and GCS credentials from /etc/restic/home-stack.env. See docs/OPERATIONS.md.
 #
 # restic finds the repo + auth in the environment:
 #   RESTIC_REPOSITORY, RESTIC_PASSWORD_FILE,
