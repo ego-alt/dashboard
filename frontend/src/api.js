@@ -198,6 +198,30 @@ export async function containerLogs(id, tail = 200) {
   return apiJson(`/containers/${id}/logs?tail=${tail}`);
 }
 
+/** The devices that report themselves (the Pi is read directly). */
+export async function listDevices() {
+  return apiJson('/devices');
+}
+
+/** Returns `{ id, name, key }`: the key is shown to the user exactly once. */
+export async function addDevice(name) {
+  return apiJson('/devices', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify({ name }),
+  });
+}
+
+export async function removeDevice(id) {
+  return apiJson(`/devices/${id}`, { method: 'DELETE' });
+}
+
+/** The models' calls and tokens per local day, with Claude's prices. */
+export async function modelUsage(days) {
+  const tz = -new Date().getTimezoneOffset();
+  return apiJson(`/models/usage?days=${days}&tz=${tz}`);
+}
+
 // ---------- Backups (admin) ----------
 
 export async function backupStatus() {

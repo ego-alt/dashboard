@@ -4,6 +4,8 @@ import { apiJson } from './api.js';
 import { RequireAuth, useAuth } from './auth.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import HomePage from './pages/HomePage.jsx';
+import BackupsPage from './pages/BackupsPage.jsx';
+import ModelsPage from './pages/ModelsPage.jsx';
 import MonitorPage from './pages/MonitorPage.jsx';
 import UsersPage from './pages/UsersPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
@@ -201,6 +203,30 @@ export default function App() {
             <AdminOnly>
               <Shell>
                 <MonitorPage />
+              </Shell>
+            </AdminOnly>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/monitor/models"
+        element={
+          <RequireAuth>
+            <AdminOnly>
+              <Shell>
+                <ModelsPage />
+              </Shell>
+            </AdminOnly>
+          </RequireAuth>
+        }
+      />
+      <Route
+        path="/admin/monitor/backups"
+        element={
+          <RequireAuth>
+            <AdminOnly>
+              <Shell>
+                <BackupsPage />
               </Shell>
             </AdminOnly>
           </RequireAuth>

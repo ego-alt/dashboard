@@ -1,10 +1,12 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
 import { useSearchParams } from 'react-router-dom';
-import { apiJson, backupStatus, containerAction, uptime } from '../api';
+import { apiJson, containerAction, listDevices, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
 import LogsDrawer from '../components/LogsDrawer.jsx';
-import PageHeader from '../components/PageHeader.jsx';
-import Panel from '../components/Panel.jsx';
+import AddDevice from '../components/AddDevice.jsx';
+import DeviceCard from '../components/DeviceCard.jsx';
+import MonitorHeader from '../components/MonitorHeader.jsx';
+import ReportedDevice from '../components/ReportedDevice.jsx';
 import { StateDot, UptimeStrip } from '../components/Status.jsx';
 import { PROBLEM_RANK, STATE } from '../lib/state';
 import { age, secondsSince, sentence } from '../lib/format';
@@ -18,22 +20,12 @@ const WARM_MS = 1000;
 // Data older than this many poll intervals is shown as stale.
 const STALE_AFTER = 3;
 const UPTIME_POLL_MS = 60_000;
+// Devices report once a minute.
+const DEVICES_POLL_MS = 15_000;
 
 // Mirrors the backend PROTECTED_CONTAINERS default — controls are hidden for
 // these even for admins; the server is the real backstop (returns 409).
 const PROTECTED = new Set(['dashboard', 'home-nginx']);
-
-function fmtAge(s) {
-  if (s == null) return '—';
-  if (s < 3600) return `${Math.round(s / 60)}m ago`;
-  if (s < 86400) return `${Math.round(s / 3600)}h ago`;
-  return `${Math.round(s / 86400)}d ago`;
-}
-
-function fmtBytes(b) {
-  if (b == null) return '—';
-  return b >= 1e9 ? `${(b / 1e9).toFixed(2)} GB` : `${(b / 1e6).toFixed(0)} MB`;
-}
 
 function fmtRate(kbs) {
   if (kbs == null) return '—';
@@ -52,211 +44,6 @@ function fmtMem(c) {
 
 // Usage bars go amber past 75% and red past 90% so a filling disk reads at a
 // glance. CPU temp is colored against the Pi's throttle points (~80/85°C).
-function pctTone(p) {
-  if (p == null) return 'slate';
-  if (p >= 90) return 'red';
-  if (p >= 75) return 'amber';
-  return 'slate';
-}
-
-function tempTone(t) {
-  if (t == null) return 'slate';
-  if (t >= 80) return 'red';
-  if (t >= 70) return 'amber';
-  return 'slate';
-}
-
-const BAR_FILL = { slate: 'bg-[var(--color-text-muted)]', amber: 'bg-amber-500', red: 'bg-red-500' };
-
-function Metric({ label, value, percent, tone = 'slate' }) {
-  return (
-    <div>
-      <div className="flex items-baseline justify-between gap-2">
-        <dt className="text-xs text-[var(--color-text-muted)]">{label}</dt>
-        <dd className="whitespace-nowrap font-mono text-sm text-[var(--color-text-primary)]">{value}</dd>
-      </div>
-      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-inset)]">
-        <div
-          className={`h-full rounded-full ${BAR_FILL[tone]}`}
-          style={{ width: `${Math.min(100, Math.max(0, percent || 0))}%` }}
-        />
-      </div>
-    </div>
-  );
-}
-
-function HostSection({ live, stale }) {
-  const [s, setS] = useState(null);
-  const [err, setErr] = useState('');
-
-  const fetchStats = useCallback(async () => {
-    try {
-      setS(await apiJson('/stats/system'));
-      setErr('');
-    } catch (e) {
-      setErr(e.body?.detail || 'Couldn\u2019t load host stats.');
-    }
-  }, []);
-
-  usePoll(fetchStats, POLL_MS, live);
-
-  if (!s)
-    return (
-      <Panel title="Host" className="mb-6">
-        <p className={`text-sm ${err ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}>
-          {err || 'Loading…'}
-        </p>
-      </Panel>
-    );
-
-  const memPct = s.memory_percent;
-  return (
-    <Panel title="Host" className={`mb-6 transition-opacity ${stale || err ? 'opacity-50' : ''}`}>
-      {/* Four across when the card is wide enough, else two (phones, or beside the logs pane). */}
-      <div className="@container">
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-3 @2xl:grid-cols-4">
-          <Metric
-            label="CPU"
-            value={`${Math.round(s.cpu_percent)}%`}
-            percent={s.cpu_percent}
-            tone={pctTone(s.cpu_percent)}
-          />
-          <Metric
-            label="Memory"
-            value={`${(s.memory_used / 1024).toFixed(1)}/${(s.memory_total / 1024).toFixed(1)} GB`}
-            percent={memPct}
-            tone={pctTone(memPct)}
-          />
-          <Metric
-            label="Disk /"
-            value={
-              s.disk_percent != null
-                ? `${s.disk_used}/${s.disk_total} GB`
-                : '—'
-            }
-            percent={s.disk_percent}
-            tone={pctTone(s.disk_percent)}
-          />
-          {s.cpu_temp_c != null && (
-            <Metric
-              label="CPU temp"
-              value={`${s.cpu_temp_c.toFixed(1)} °C`}
-              percent={(s.cpu_temp_c / 85) * 100}
-              tone={tempTone(s.cpu_temp_c)}
-            />
-          )}
-          {s.data_mount && (
-            <Metric
-              label={`Data ${s.data_mount}`}
-              value={`${s.data_disk_used}/${s.data_disk_total} GB`}
-              percent={s.data_disk_percent}
-              tone={pctTone(s.data_disk_percent)}
-            />
-          )}
-        </dl>
-      </div>
-    </Panel>
-  );
-}
-
-function BackupsSection() {
-  const [s, setS] = useState(null);
-  const [err, setErr] = useState('');
-
-  // Backups run nightly, so this isn't on the 5s poll — fetched on mount and
-  // on demand via the Refresh button (the only card that still needs one).
-  const load = useCallback(() => {
-    backupStatus()
-      .then((data) => {
-        setS(data);
-        setErr('');
-      })
-      .catch((e) => setErr(e.body?.detail || 'Couldn’t load the backup status.'));
-  }, []);
-
-  useEffect(() => {
-    load();
-  }, [load]);
-
-  const card = (body, badge = null) => (
-    <Panel
-      title="Backups"
-      className="mt-6"
-      aside={
-        <>
-          {badge}
-          <button onClick={load} className="btn-link text-xs">
-            Refresh
-          </button>
-        </>
-      }
-    >
-      {body}
-    </Panel>
-  );
-
-  if (err)
-    return card(<p className="text-sm text-[var(--color-danger)]">{err}</p>);
-  if (!s)
-    return card(<p className="text-sm text-[var(--color-text-muted)]">Loading…</p>);
-  if (!s.available)
-    return card(<p className="text-sm text-[var(--color-text-muted)]">No backup has run yet.</p>);
-
-  const problem = {
-    interrupted: 'The last run stopped before it finished (a power cut, or it was killed).',
-    failed: s.error || 'The last run failed.',
-    stale: 'Last backup is stale — check the timer on the Pi.',
-  }[s.state];
-  const pill = s.state === 'healthy'
-    ? 'bg-green-500/15 text-green-300'
-    : s.state === 'running'
-      ? 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]'
-      : 'bg-red-500/15 text-red-300';
-
-  return (
-    card(
-      <>
-        {Array.isArray(s.databases) && s.databases.length > 0 && (
-          <div className="mb-3 flex flex-wrap gap-2">
-            {s.databases.map((d) => (
-              <span
-                key={d.app}
-                className={`rounded-full px-2 py-0.5 text-xs ${
-                  d.ok ? 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]' : 'bg-red-500/15 text-red-300'
-                }`}
-              >
-                {d.app} {d.ok ? '✓' : '✗'}
-              </span>
-            ))}
-          </div>
-        )}
-        <dl className="grid grid-cols-2 gap-x-6 gap-y-1 text-sm sm:grid-cols-4">
-          <div>
-            <dt className="text-[var(--color-text-muted)]">Last run</dt>
-            <dd className="text-[var(--color-text-primary)]">{fmtAge(s.age_seconds)}</dd>
-          </div>
-          <div>
-            <dt className="text-[var(--color-text-muted)]">Duration</dt>
-            <dd className="text-[var(--color-text-primary)]">
-              {s.duration_seconds != null ? `${s.duration_seconds}s` : '—'}
-            </dd>
-          </div>
-          <div>
-            <dt className="text-[var(--color-text-muted)]">Snapshots</dt>
-            <dd className="text-[var(--color-text-primary)]">{s.snapshot_count ?? '—'}</dd>
-          </div>
-          <div>
-            <dt className="text-[var(--color-text-muted)]">Repo size</dt>
-            <dd className="text-[var(--color-text-primary)]">{fmtBytes(s.repo_bytes)}</dd>
-          </div>
-        </dl>
-        {problem && <p className="mt-3 text-sm text-[var(--color-danger)]">{problem}</p>}
-      </>,
-      <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${pill}`}>{s.state}</span>,
-    )
-  );
-}
-
 const VERBS = {
   start: { pending: 'starting…', done: 'started' },
   stop: { pending: 'stopping…', done: 'stopped' },
@@ -358,6 +145,10 @@ export default function MonitorPage() {
   const [pending, setPending] = useState({}); // id → verb in flight
   const [notice, setNotice] = useState('');
   const [uptime24, setUptime24] = useState(null);
+  const [host, setHost] = useState(null);
+  const [hostError, setHostError] = useState('');
+  const [devices, setDevices] = useState([]);
+  const [devicesError, setDevicesError] = useState('');
   const now = useNow(1000);
   // Previous stats snapshot ({ ts, byId }) — successive reads are diffed into
   // CPU% and network rate (the backend returns raw cumulative counters).
@@ -418,6 +209,28 @@ export default function MonitorPage() {
   }, [sampleStats]);
 
   usePoll(sampleStats, POLL_MS, live);
+  usePoll(
+    () =>
+      apiJson('/stats/system')
+        .then((h) => {
+          setHost(h);
+          setHostError('');
+        })
+        .catch(() => setHostError('Couldn’t load the Pi’s readings.')),
+    POLL_MS,
+    live,
+  );
+  const loadDevices = useCallback(
+    () =>
+      listDevices()
+        .then((d) => {
+          setDevices(d);
+          setDevicesError('');
+        })
+        .catch(() => setDevicesError('Couldn’t load the other devices.')),
+    [],
+  );
+  usePoll(loadDevices, DEVICES_POLL_MS, live);
   usePoll(
     () => uptime(1).then(setUptime24).catch(() => {}),
     UPTIME_POLL_MS,
@@ -483,6 +296,9 @@ export default function MonitorPage() {
           ? `updated ${age(ageS)} ago`
           : `paused · last update ${age(ageS)} ago`;
 
+  const upCount = sorted.filter((c) => c.state === 'up').length;
+  const piState = error ? 'unknown' : (sorted[0]?.state ?? 'unknown');
+
   const rowProps = (c) => ({
     c,
     isAdmin,
@@ -493,8 +309,7 @@ export default function MonitorPage() {
 
   return (
     <div>
-      <PageHeader
-        title="Monitor"
+      <MonitorHeader
         aside={
           <>
             <span
@@ -525,13 +340,15 @@ export default function MonitorPage() {
         }
       />
 
-      <HostSection live={live} stale={stale} />
-
-      <Panel
-        flush
-        title="Containers"
-        aside={notice && <span className="text-xs text-[var(--color-text-secondary)]">{notice}</span>}
+      <DeviceCard
+        name="Raspberry Pi"
+        state={piState}
+        note={containers ? `${upCount} of ${sorted.length} up` : 'Loading…'}
+        metrics={host}
+        message={hostError || 'Loading…'}
+        stale={stale || !!hostError}
       >
+        {notice && <p className="px-4 pt-3 text-sm text-[var(--color-text-secondary)]" aria-live="polite">{notice}</p>}
         {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
         {containers === null ? (
           <p className="px-4 py-6 text-[var(--color-text-muted)]">{error ? '' : 'Loading containers…'}</p>
@@ -628,9 +445,13 @@ export default function MonitorPage() {
             </ul>
           </div>
         )}
-      </Panel>
+      </DeviceCard>
 
-      <BackupsSection />
+      {devicesError && <p className="mb-4 text-sm text-[var(--color-danger)]">{devicesError}</p>}
+      {devices.map((d) => (
+        <ReportedDevice key={d.id} device={d} uptime={uptime24} now={now} startOpen={devices.length < 4} onRemoved={loadDevices} />
+      ))}
+      <AddDevice onAdded={loadDevices} />
 
       {logsFor && <LogsDrawer container={logsFor} onClose={closeLogs} />}
     </div>
