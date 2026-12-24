@@ -7,7 +7,7 @@ supplies storage and the human step:
 1. ``/authorize`` parks the request and sends the browser to ``/oauth/consent``.
 2. The consent page asks the dashboard who the browser is signed in as. It
    forwards the session cookie to ``/auth/verify``, and sends the user to the
-   dashboard login (with TOTP or a passkey) if needed. Then it shows
+   dashboard login (with TOTP) if needed. Then it shows
    "Allow <client> to use your calendar, music and library?".
 3. Approving mints a single-use code bound to that user. The client swaps it at
    ``/token`` for a 1-hour access token and a rotating 30-day refresh token.

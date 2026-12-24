@@ -310,8 +310,7 @@ export default function HomePage() {
       {services.length === 0 ? (
         !dockerDown && (
           <p className="text-sm text-[var(--color-text-muted)]">
-            No services discovered. Add <code className="bp-code">homehub.*</code>{' '}
-            labels to a container in <code className="bp-code">docker-compose.yml</code>.
+            No apps yet. An admin can add one on the Deploy tab.
           </p>
         )
       ) : (
