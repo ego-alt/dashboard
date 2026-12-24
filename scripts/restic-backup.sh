@@ -124,7 +124,7 @@ done
 # Every database in those folders, copied with the online-backup API (safe while
 # the apps run) and checked; the live files themselves are excluded below. Named
 # after the app ("calendar.db"), or app-and-path when it has more than one or it
-# sits in a subfolder ("dashboard-mcp-mcp.db").
+# sits in a subfolder, without repeats ("dashboard-mcp.db").
 STAGE="snapshotting databases"
 for data in "${DATA_DIRS[@]}"; do
   app="$(basename "$(dirname "$data")")"
@@ -133,7 +133,9 @@ for data in "${DATA_DIRS[@]}"; do
   for db in "${dbs[@]}"; do [[ "$(dirname "$db")" == "$data" ]] && top=$((top + 1)); done
   for db in "${dbs[@]}"; do
     rel="${db#"$data"/}"
-    if [[ "$rel" != */* && $top -eq 1 ]]; then name="$app"; else name="$app-${rel%.db}"; name="${name//\//-}"; fi
+    full="$app/${rel%.db}"
+    if [[ "$rel" != */* && $top -eq 1 ]]; then name="$app"; else name="$(tr / '\n' <<<"$full" | uniq | paste -sd- -)"; fi
+    [[ -e "$DB_STAGE/$name.db" ]] && name="${full//\//-}"
     dst="$DB_STAGE/$name.db"
     log "snapshot $name ($db) -> $dst"
     # .timeout lets the online backup wait out a writer instead of failing.
