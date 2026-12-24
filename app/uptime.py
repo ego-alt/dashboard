@@ -16,7 +16,7 @@ from sqlalchemy import delete
 from sqlalchemy.orm import Session as DbSession
 
 from app.docker_control import list_service_candidates
-from app.models import UptimeHour
+from app.models import AppHour, ModelHour, UptimeHour
 
 log = logging.getLogger("dashboard.uptime")
 
@@ -45,7 +45,8 @@ def record_sample(db: DbSession, rows: List[Dict[str, Any]], now: datetime) -> N
 
 def prune(db: DbSession, now: datetime) -> None:
     cutoff = now - timedelta(days=RETAIN_DAYS)
-    db.execute(delete(UptimeHour).where(UptimeHour.hour < cutoff))
+    for table in (UptimeHour, ModelHour, AppHour):
+        db.execute(delete(table).where(table.hour < cutoff))
     db.commit()
 
 
