@@ -815,8 +815,8 @@ async fn the_deploy_tab_shows_the_pi_and_github_apart() {
     let mut root = home.admin().await;
     let list = root.get("/deploy/apps").await.json();
     let names: Vec<_> = list["apps"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["tapes", "scanner", "dashboard", "mcp"]);
-    assert_eq!((&list["apps"][3]["running"], &list["apps"][3]["part_of"]), (&json!("abc"), &json!("dashboard")));
+    assert_eq!(names, ["tapes", "dashboard", "mcp"]);
+    assert_eq!((&list["apps"][2]["running"], &list["apps"][2]["part_of"]), (&json!("abc"), &json!("dashboard")));
     let tapes = &list["apps"][0];
     assert_eq!(
         (&tapes["running"], &tapes["pi"]["sha"], &tapes["container"]["state"], &tapes["latest"]),
@@ -839,7 +839,7 @@ async fn the_deploy_tab_shows_the_pi_and_github_apart() {
     assert_eq!(latest["dashboard"], json!({"sha": "def", "message": "small/fix", "at": "2026-12-24T01:00:00Z", "ci": "passed"}));
     assert_eq!((&latest["mcp"], &latest["tapes"]), (&latest["dashboard"], &Value::Null));
     assert_eq!(home.github.asked("/repos/ego-alt/dashboard/commits/master"), 1);
-    assert_eq!(root.get("/deploy/apps").await.json()["apps"][2]["latest"]["sha"], "def");
+    assert_eq!(root.get("/deploy/apps").await.json()["apps"][1]["latest"]["sha"], "def");
 
     home.write("logs/dashboard.log", &(0..500).map(|i| format!("line {i}\n")).collect::<String>());
     assert_eq!(root.get("/deploy/apps/mcp/log?tail=2").await.json()["lines"], json!(["line 498", "line 499"]));

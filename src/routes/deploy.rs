@@ -129,7 +129,7 @@ pub async fn rows(app: &Arc<App>) -> Vec<Value> {
     let status: Value = status.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
     let containers = app.docker.list().await.unwrap_or_default();
     let states: HashMap<_, _> = containers.iter().map(|c| (c.name(), c)).collect();
-    let mut rows: Vec<_> = deployed(app)
+    deployed(app)
         .into_iter()
         .map(|a| {
             let pi = &status[&a.name];
@@ -143,18 +143,7 @@ pub async fn rows(app: &Arc<App>) -> Vec<Value> {
                 "name": a.name, "title": a.title, "kind": a.kind, "part_of": a.part_of, "repo": a.repo, "branch": a.branch,
             })
         })
-        .collect();
-    let phones = added(app, "phone-apps");
-    let releases = join_all(phones.iter().map(|p| github::last_release(app, &p.repo))).await;
-    let phones = phones.iter().zip(releases).map(|(a, release)| {
-        json!({
-            "name": a.name, "title": a.title, "kind": "phone", "repo": a.repo, "branch": a.branch,
-            "latest": app.github.known_commit(&a.repo, &a.branch), "release": release,
-        })
-    });
-    let stack = rows.iter().position(|r| r["kind"] == "stack").unwrap_or(rows.len());
-    rows.splice(stack..stack, phones);
-    rows
+        .collect()
 }
 
 async fn list(State(app): Ctx, _: Admin) -> impl IntoResponse {
@@ -162,15 +151,9 @@ async fn list(State(app): Ctx, _: Admin) -> impl IntoResponse {
     Json(json!({"apps": apps, "owner": app.config.github_owner, "github_problem": app.github.problem()}))
 }
 
-/// Every app's repo and branch.
-fn sources(app: &App) -> BTreeMap<String, (String, String)> {
-    let web = deployed(app).into_iter().map(|a| (a.name, (a.repo, a.branch)));
-    web.chain(added(app, "phone-apps").into_iter().map(|a| (a.name, (a.repo, a.branch)))).collect()
-}
-
 /// Each app's newest commit on GitHub with its CI result, every repo asked at once.
 async fn latest(State(app): Ctx, _: Admin) -> impl IntoResponse {
-    let sources = sources(&app);
+    let sources: BTreeMap<_, _> = deployed(&app).into_iter().map(|a| (a.name, (a.repo, a.branch))).collect();
     let mut repos: Vec<_> = sources.values().collect();
     repos.sort();
     repos.dedup();
@@ -194,10 +177,16 @@ async fn find(app: &App, name: &str) -> Result<Repo> {
     owned(app).await?.into_iter().find(|r| r.name == name.to_lowercase()).ok_or_else(missing)
 }
 
+/// Every app's name and repo, the phone apps' too.
+fn joined(app: &App) -> BTreeMap<String, String> {
+    let phones = added(app, "phone-apps").into_iter().map(|a| (a.name, a.repo));
+    deployed(app).into_iter().map(|a| (a.name, a.repo)).chain(phones).collect()
+}
+
 async fn repos(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
-    let taken = sources(&app);
+    let taken = joined(&app);
     let mut repos = owned(&app).await?;
-    repos.retain(|r| !taken.values().any(|(repo, _)| repo.eq_ignore_ascii_case(&r.repo)));
+    repos.retain(|r| !taken.values().any(|repo| repo.eq_ignore_ascii_case(&r.repo)));
     Ok(Json(json!({"owner": app.config.github_owner, "repos": repos, "private_hidden": !github::sees_private(&app.config)})))
 }
 
@@ -233,7 +222,7 @@ async fn checklist(app: &App, repo: Repo) -> Checklist {
     };
     let phone = manifest.as_ref().is_some_and(Manifest::is_phone_app);
     let name = app_name(&repo.repo);
-    let taken = sources(app).contains_key(&name).then(|| "Already on the stack.".to_string());
+    let taken = joined(app).contains_key(&name).then(|| "Already on the stack.".to_string());
 
     let running = app.docker.list().await.unwrap_or_default();
     let shared = std::fs::read_to_string(app.config.deploy.join("generated/folders.json")).ok();

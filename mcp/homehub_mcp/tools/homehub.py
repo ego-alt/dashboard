@@ -20,9 +20,6 @@ BACKUP = {"healthy": "ok", "running": "running now", "interrupted": "INTERRUPTED
 
 def _app(a: dict[str, Any], uptime: dict[str, float | None]) -> str:
     name = a.get("title") or a["name"]
-    if a.get("kind") == "phone":
-        r = a.get("release")
-        return f"{name} (phone app): " + (f"release {r['version_name']}, published {ago(r['published_at'])}" if r else "no release yet")
     c = a.get("container") or {}
     parts = [c.get("state") or "no container"]
     pi = a.get("pi") or {}

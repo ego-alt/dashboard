@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { Link } from '../lib/router.jsx';
-import { apiJson, containerAction, phoneApps, uptime } from '../api';
+import { apiJson, containerAction, phoneApps, removeApp, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import ServiceIcon from '../components/ServiceIcon.jsx';
@@ -157,8 +157,22 @@ function PhoneAction({ a }) {
 
 /** A phone app's details: a sheet from the bottom on phones, a panel in the
  * middle on wider screens. Escape, × or a tap outside closes it. */
-function PhoneSheet({ a, onClose }) {
+function PhoneSheet({ a, onClose, onRemoved }) {
+  const { user } = useAuth();
+  const [problem, setProblem] = useState('');
   const ref = useRef(null);
+
+  async function remove() {
+    if (!window.confirm(`Take ${a.title} off Phone apps? Copies already on phones stay installed.`)) return;
+    try {
+      await removeApp(a.name);
+      onClose();
+      onRemoved();
+    } catch (e) {
+      setProblem(e.body?.detail || 'Couldn’t remove it.');
+    }
+  }
+
   useEffect(() => {
     const dialog = ref.current;
     dialog?.showModal();
@@ -205,6 +219,12 @@ function PhoneSheet({ a, onClose }) {
             ? 'The first install asks you to allow installs from this browser. After that the app offers its own updates.'
             : 'Open this page on your Android phone to install. After that the app offers its own updates.'}
         </p>
+        {user?.is_admin && (
+          <p className="text-right text-xs">
+            {problem && <span className="mr-3 text-[var(--color-danger)]">{problem}</span>}
+            <button type="button" className="btn-link btn-link-danger" onClick={remove}>Remove</button>
+          </p>
+        )}
       </div>
     </dialog>
   );
@@ -212,7 +232,7 @@ function PhoneSheet({ a, onClose }) {
 
 /** Android apps from your repos, as a shelf of small tiles: install them here,
  * and they update themselves. */
-function PhoneApps({ apps }) {
+function PhoneApps({ apps, onRemoved }) {
   const [open, setOpen] = useState(null);
   if (!apps?.length) return null;
   const current = open && apps.find((a) => a.name === open);
@@ -222,7 +242,7 @@ function PhoneApps({ apps }) {
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6">
         {apps.map((a) => <PhoneTile key={a.name} a={a} onOpen={(x) => setOpen(x.name)} />)}
       </div>
-      {current && <PhoneSheet a={current} onClose={() => setOpen(null)} />}
+      {current && <PhoneSheet a={current} onClose={() => setOpen(null)} onRemoved={onRemoved} />}
     </section>
   );
 }
@@ -308,7 +328,7 @@ export default function HomePage() {
           ))}
         </div>
       )}
-      <PhoneApps apps={phone} />
+      <PhoneApps apps={phone} onRemoved={loadServices} />
     </div>
   );
 }

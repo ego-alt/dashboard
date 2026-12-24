@@ -39,11 +39,6 @@ const GITHUB = {
 /** One line saying where an app stands: the Pi's recorded state while it's
  * about GitHub's newest commit, else what GitHub says about that commit. */
 function standing(a, checking) {
-  if (a.kind === 'phone') {
-    return a.release
-      ? { text: `Phone app: release ${a.release.version_name}`, tone: TONE.quiet }
-      : { text: 'Phone app: no release yet (its CI publishes them)', tone: TONE.warn };
-  }
   if (a.queued) return { text: 'Queued: the Pi is on it', tone: TONE.busy };
   const pi = PI[a.pi?.state] && a.pi;
   // These hold whatever GitHub says: the Pi is busy, or what runs is broken.
@@ -74,20 +69,16 @@ function CommitCell({ commit, ci }) {
   );
 }
 
-/** What a row can do: apps all three, a phone app only leaves, the stack only stays. */
+/** What a row can do: only an app leaves, the stack itself stays. */
 function Actions({ a, busy, onDeploy, onLog, onRemove }) {
   return (
-    <span className="flex items-center justify-end gap-3">
-      {a.kind !== 'phone' && (
-        <>
-          <button className="btn-link text-xs" onClick={() => onLog(a)} title="What the Pi did on its last deploys">Log</button>
-          <button className="btn-link text-xs" disabled={busy || a.queued} onClick={() => onDeploy(a)}
-            title={a.part_of ? `Start it again on ${a.part_of}'s commit` : 'Deploy the latest commit now (it still has to pass CI)'}>
-            Deploy now
-          </button>
-        </>
-      )}
-      {a.kind !== 'stack' && (
+    <span className="flex items-center justify-end gap-3 whitespace-nowrap">
+      <button className="btn-link text-xs" onClick={() => onLog(a)} title="What the Pi did on its last deploys">Log</button>
+      <button className="btn-link text-xs" disabled={busy || a.queued} onClick={() => onDeploy(a)}
+        title={a.part_of ? `Start it again on ${a.part_of}'s commit` : 'Deploy the latest commit now (it still has to pass CI)'}>
+        Deploy now
+      </button>
+      {a.kind === 'app' && (
         <button className="btn-link btn-link-danger text-xs" disabled={busy} onClick={() => onRemove(a)} title="Take it off the stack; its data stays">
           Remove
         </button>
@@ -96,8 +87,12 @@ function Actions({ a, busy, onDeploy, onLog, onRemove }) {
   );
 }
 
-/** Your apps in full, the stack's own parts a shade lighter. */
-const nameTone = (a) => (a.kind === 'stack' ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-primary)]');
+/** Named as on Monitor: your apps by title, the stack's own parts a shade lighter. */
+function Name({ a }) {
+  return a.kind === 'stack'
+    ? <span className="font-mono text-sm text-[var(--color-text-muted)]">{a.name}</span>
+    : <span className="font-mono text-sm text-[var(--color-text-primary)]">{a.title}</span>;
+}
 
 function AddApp({ onAdded, onClose }) {
   const [repos, setRepos] = useState(null);
@@ -130,7 +125,7 @@ function AddApp({ onAdded, onClose }) {
     setError('');
     try {
       await addApp(picked);
-      onAdded(picked);
+      onAdded(picked, check.manifest?.kind === 'android');
     } catch (e) {
       setError(e.body?.detail || 'Couldn’t add it.');
     } finally {
@@ -279,9 +274,7 @@ export default function DeployPage() {
       a, busy: !!busy[a.name],
       onDeploy: (x) => run(x, deployNow, `Asked the Pi to deploy ${x.name}.`),
       onLog: (x) => setLogFor(x.name),
-      onRemove: (x) => window.confirm(x.kind === 'phone'
-        ? `Take ${x.name} off Phone apps? Copies already on phones stay installed.`
-        : `Remove ${x.name} from the stack? Its container stops; its repo and data stay on the Pi.`)
+      onRemove: (x) => window.confirm(`Remove ${x.title} from the stack? Its container stops; its repo and data stay on the Pi.`)
         && run(x, removeApp, `Removing ${x.name}.`),
     } };
   };
@@ -301,13 +294,17 @@ export default function DeployPage() {
       {adding && (
         <AddApp
           onClose={() => setAdding(false)}
-          onAdded={(name) => { setAdding(false); setNotice(`Added ${name}. The Pi is cloning and building it.`); load(); }}
+          onAdded={(name, phone) => {
+            setAdding(false);
+            setNotice(phone ? `Added ${name} to Phone apps on Services.` : `Added ${name}. The Pi is cloning and building it.`);
+            load();
+          }}
         />
       )}
 
       <Panel
         flush
-        title="On the Pi"
+        title="Raspberry Pi"
         description="Commits that pass CI deploy on their own within 5 minutes; a deploy that doesn't come up healthy is rolled back."
         aside={notice && <span className="text-xs text-[var(--color-text-secondary)]">{notice}</span>}
       >
@@ -332,7 +329,7 @@ export default function DeployPage() {
                   <tr key={a.name} className="hover:bg-[var(--color-highlight-soft)]">
                     <td className="whitespace-nowrap px-4 py-2">
                       <span className="flex items-center gap-2">
-                        <span className={`font-mono ${nameTone(a)}`}>{a.name}</span>
+                        <Name a={a} />
                         {a.part_of && <span className="text-xs text-[var(--color-text-muted)]">with {a.part_of}</span>}
                       </span>
                     </td>
@@ -348,7 +345,7 @@ export default function DeployPage() {
               {apps.map(row).map(({ a, s, props }) => (
                 <li key={a.name} className="space-y-1.5 px-4 py-3">
                   <div className="flex items-center gap-2">
-                    <span className={`font-mono text-sm ${nameTone(a)}`}>{a.name}</span>
+                    <Name a={a} />
                     <span className={`ml-auto text-xs ${s.tone}`}>{s.text}</span>
                   </div>
                   <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)]">

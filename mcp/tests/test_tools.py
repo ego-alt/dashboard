@@ -590,19 +590,17 @@ async def test_download_comic_asks_for_nothing_when_an_issue_doesnt_exist(config
 async def test_homehub_status(config, backend, fake):
     fake.on("GET", "dashboard", r"/stack/status")(lambda r, m: httpx.Response(200, json={
         "apps": [
-            {"name": "tapes", "title": "Tapes", "kind": "core", "container_name": "music", "container": {"state": "healthy"},
+            {"name": "tapes", "title": "Tapes", "kind": "app", "container_name": "tapes", "container": {"state": "healthy"},
              "pi": {"state": "live", "sha": "1dad86bc", "at": "2026-12-22T08:00:00Z"}, "latest": {"sha": "f78d6780"}, "queued": False},
-            {"name": "capture", "title": "Capture", "kind": "phone", "release": {"version_name": "1.4", "published_at": None}},
         ],
-        "uptime_24h": {"music": 97.5}, "github_problem": None,
+        "uptime_24h": {"tapes": 97.5}, "github_problem": None,
         "backup": {"available": True, "state": "failed", "finished_at": None, "error": "DNS lookup failed"},
         "system": {"cpu_percent": 4.2, "memory_percent": 61, "disk_percent": 31, "data_disk_percent": 40, "cpu_temp_c": 48.6}}))
     err, text = await run(config, backend, "homehub_status")
     lines = text.splitlines()
     assert lines[1].startswith("  Tapes: healthy, deployed 1dad86b ") and lines[1].endswith(", GitHub has newer f78d678, up 97.5% of the last 24h")
-    assert lines[2] == "  Capture (phone app): release 1.4, published ?"
-    assert lines[3] == "Backup: FAILED, last finished ?. Error: DNS lookup failed"
-    assert lines[4] == "Pi: CPU 4%, memory 61%, SD card 31% full, media disk 40% full, 49°C"
+    assert lines[2] == "Backup: FAILED, last finished ?. Error: DNS lookup failed"
+    assert lines[3] == "Pi: CPU 4%, memory 61%, SD card 31% full, media disk 40% full, 49°C"
     assert fake.last().headers["x-forwarded-user"] == "grey" and fake.last().url.host == "dash.test"
 
 
