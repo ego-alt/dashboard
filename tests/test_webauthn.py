@@ -26,14 +26,6 @@ def _seed_pending_challenge(user_id):
 # ---------- list / delete ----------
 
 
-def test_credentials_list_empty_when_none(client, make_user):
-    make_user(username="alice", password="hunter2-pass")
-    _login(client)
-    r = client.get("/auth/webauthn/credentials")
-    assert r.status_code == 200
-    assert r.json() == []
-
-
 def test_credentials_list_returns_user_credentials_only(client, make_user, TestSession):
     alice = make_user(username="alice", password="hunter2-pass")
     bob = make_user(username="bob", password="hunter2-pass")

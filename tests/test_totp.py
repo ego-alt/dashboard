@@ -31,9 +31,7 @@ def test_totp_setup_requires_auth(client):
     assert client.post("/auth/totp/setup").status_code == 401
 
 
-def test_totp_setup_returns_secret_and_qr(client, make_user, TestSession):
-    make_user(username="alice", password="hunter2-pass")
-    _login_first_factor(client)
+def test_totp_setup_returns_secret_and_qr(client, alice, TestSession):
 
     r = client.post("/auth/totp/setup")
     assert r.status_code == 200
@@ -51,9 +49,7 @@ def test_totp_setup_returns_secret_and_qr(client, make_user, TestSession):
     assert user.totp_enabled is False
 
 
-def test_totp_setup_rejected_when_already_enabled(client, make_user, TestSession):
-    make_user(username="alice", password="hunter2-pass")
-    _login_first_factor(client)
+def test_totp_setup_rejected_when_already_enabled(client, alice, TestSession):
     client.post("/auth/totp/setup")
     secret = _user_row(TestSession).totp_secret
     client.post("/auth/totp/enable", data={"code": _current_code(secret)})
@@ -66,10 +62,8 @@ def test_totp_setup_rejected_when_already_enabled(client, make_user, TestSession
 
 
 def test_totp_enable_with_correct_code_returns_recovery_codes(
-    client, make_user, TestSession
+    client, alice, TestSession
 ):
-    make_user(username="alice", password="hunter2-pass")
-    _login_first_factor(client)
     client.post("/auth/totp/setup")
     secret = _user_row(TestSession).totp_secret
 
@@ -90,9 +84,7 @@ def test_totp_enable_with_correct_code_returns_recovery_codes(
     assert not any(c in user.totp_recovery_codes for c in body["recovery_codes"])
 
 
-def test_totp_enable_with_wrong_code_fails(client, make_user):
-    make_user(username="alice", password="hunter2-pass")
-    _login_first_factor(client)
+def test_totp_enable_with_wrong_code_fails(client, alice):
     client.post("/auth/totp/setup")
 
     r = client.post("/auth/totp/enable", data={"code": "000000"})
@@ -103,13 +95,18 @@ def test_totp_enable_with_wrong_code_fails(client, make_user):
 
 
 def _enrolled_user(client, make_user, TestSession):
+    return _enrol(client, make_user, TestSession)[0]
+
+
+def _enrol(client, make_user, TestSession):
+    """A signed-out user with 2FA on: their secret and recovery codes."""
     make_user(username="alice", password="hunter2-pass")
     _login_first_factor(client)
     client.post("/auth/totp/setup")
     secret = _user_row(TestSession).totp_secret
-    client.post("/auth/totp/enable", data={"code": _current_code(secret)})
+    codes = client.post("/auth/totp/enable", data={"code": _current_code(secret)}).json()["recovery_codes"]
     client.post("/logout")
-    return secret
+    return secret, codes
 
 
 def test_login_with_2fa_user_returns_needs_2fa(client, make_user, TestSession):
@@ -199,10 +196,8 @@ def test_expired_pending_session_says_so(client, make_user, TestSession):
     assert r.json()["detail"] == "no pending session"
 
 
-def test_full_session_cannot_be_used_for_totp_verify(client, make_user):
+def test_full_session_cannot_be_used_for_totp_verify(client, alice):
     """A user without 2FA enrolled still has a full session — /verify rejects it."""
-    make_user(username="alice", password="hunter2-pass")
-    _login_first_factor(client)
     r = client.post("/auth/totp/verify", data={"code": "000000"})
     assert r.status_code == 401
 
@@ -211,35 +206,11 @@ def test_full_session_cannot_be_used_for_totp_verify(client, make_user):
 
 
 def test_recovery_code_works_once(client, make_user, TestSession):
-    _enrolled_user(client, make_user, TestSession)
-    # Re-enroll to recover the plaintext recovery codes.
-    _login_first_factor(client)
-    # We're enrolled, so login returns needs_2fa — finish with TOTP first.
-    db = TestSession()
-    try:
-        secret = db.query(User).one().totp_secret
-    finally:
-        db.close()
-    client.post("/auth/totp/verify", data={"code": _current_code(secret)})
-
-    # Reset and re-enroll so we have plaintext codes returned to us.
-    client.post("/auth/totp/disable", data={"code": _current_code(secret)})
-    client.post("/auth/totp/setup")
-    new_secret = _user_row(TestSession).totp_secret
-    enable = client.post("/auth/totp/enable", data={"code": _current_code(new_secret)})
-    recovery_codes = enable.json()["recovery_codes"]
-
-    # Log out, log back in via first factor, then verify with a recovery code.
-    client.post("/logout")
-    _login_first_factor(client)
-    r = client.post("/auth/totp/verify", data={"code": recovery_codes[0]})
-    assert r.status_code == 200
-
-    # Second use of the same recovery code must fail (one-time).
-    client.post("/logout")
-    _login_first_factor(client)
-    r = client.post("/auth/totp/verify", data={"code": recovery_codes[0]})
-    assert r.status_code == 401
+    _, codes = _enrol(client, make_user, TestSession)
+    for status in (200, 401):
+        _login_first_factor(client)
+        assert client.post("/auth/totp/verify", data={"code": codes[0]}).status_code == status
+        client.post("/logout")
 
 
 # ---------- disable ----------
@@ -274,9 +245,7 @@ def test_totp_disable_with_wrong_code_fails(client, make_user, TestSession):
 # ---------- /me exposure ----------
 
 
-def test_me_includes_totp_enabled_flag(client, make_user, TestSession):
-    make_user(username="alice", password="hunter2-pass")
-    _login_first_factor(client)
+def test_me_includes_totp_enabled_flag(client, alice, TestSession):
     r = client.get("/me")
     assert r.json()["totp_enabled"] is False
 

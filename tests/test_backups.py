@@ -4,6 +4,8 @@ its state (running, interrupted, failed, stale or healthy) from the status file.
 import json
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 
 def _utc(dt):
     return dt.strftime("%Y-%m-%dT%H:%M:%SZ")
@@ -50,38 +52,19 @@ def test_fresh_run_is_healthy(client, make_user, monkeypatch, tmp_path):
     assert r["age_seconds"] is not None
 
 
-def test_old_run_is_stale(client, make_user, monkeypatch, tmp_path):
-    p = tmp_path / "status.json"
-    p.write_text(json.dumps({
-        "ok": True,
-        "finished_at": _utc(datetime.now(timezone.utc) - timedelta(days=3)),
-    }))
-    monkeypatch.setattr("app.routes.backups._BACKUP_STATUS_FILE", str(p))
-    _admin(client, make_user)
-    r = client.get("/backups/status").json()
-    assert r["available"] is True and r["state"] == "stale"
-
-
-def _state(client, make_user, monkeypatch, tmp_path, data):
+@pytest.mark.parametrize("ok, finished, running, state", [
+    (True, timedelta(days=3), None, "stale"),
+    (False, timedelta(0), None, "failed"),
+    (False, timedelta(days=1), timedelta(minutes=2), "running"),
+    (True, timedelta(days=1), timedelta(hours=7), "interrupted"),
+])
+def test_state(client, make_user, monkeypatch, tmp_path, ok, finished, running, state):
+    now = datetime.now(timezone.utc)
+    data = {"ok": ok, "finished_at": _utc(now - finished)}
+    if running:
+        data["running_since"] = _utc(now - running)
     p = tmp_path / "status.json"
     p.write_text(json.dumps(data))
     monkeypatch.setattr("app.routes.backups._BACKUP_STATUS_FILE", str(p))
     _admin(client, make_user)
-    return client.get("/backups/status").json()["state"]
-
-
-def test_failed_run(client, make_user, monkeypatch, tmp_path):
-    data = {"ok": False, "finished_at": _utc(datetime.now(timezone.utc)), "error": "failed during: pruning"}
-    assert _state(client, make_user, monkeypatch, tmp_path, data) == "failed"
-
-
-def test_a_run_going_now_is_running(client, make_user, monkeypatch, tmp_path):
-    now = datetime.now(timezone.utc)
-    data = {"ok": False, "finished_at": _utc(now - timedelta(days=1)), "running_since": _utc(now - timedelta(minutes=2))}
-    assert _state(client, make_user, monkeypatch, tmp_path, data) == "running"
-
-
-def test_a_run_that_never_finished_is_interrupted(client, make_user, monkeypatch, tmp_path):
-    now = datetime.now(timezone.utc)
-    data = {"ok": True, "finished_at": _utc(now - timedelta(days=1)), "running_since": _utc(now - timedelta(hours=7))}
-    assert _state(client, make_user, monkeypatch, tmp_path, data) == "interrupted"
+    assert client.get("/backups/status").json()["state"] == state

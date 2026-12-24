@@ -2,10 +2,11 @@
 
 from datetime import datetime, timedelta, timezone
 
+import pytest
+
 from app.auth import SESSION_COOKIE, SESSION_TTL, purge_expired_sessions
 from app.main import limiter
 from app.models import LoginEvent, UserSession
-
 
 # ---------- public endpoints ----------
 
@@ -19,76 +20,24 @@ def test_ping_is_public(client):
 # ---------- unauthenticated rejection ----------
 
 
-def test_me_requires_auth(client):
-    assert client.get("/me").status_code == 401
-
-
-def test_verify_requires_auth(client):
-    assert client.get("/auth/verify").status_code == 401
-
-
-def test_containers_requires_auth(client):
-    assert client.get("/containers").status_code == 401
-
-
-def test_stats_requires_auth(client):
-    assert client.get("/stats/system").status_code == 401
-
-
-# ---------- login ----------
-
-
-def test_login_bad_password(client, make_user):
-    make_user(username="alice", password="hunter2")
-    r = client.post("/login", data={"username": "alice", "password": "wrong"})
-    assert r.status_code == 401
-
-
-def test_login_unknown_user(client):
-    r = client.post("/login", data={"username": "ghost", "password": "x"})
-    assert r.status_code == 401
-
-
-def test_login_success_sets_cookie_and_returns_user(client, make_user):
-    make_user(username="alice", password="hunter2-pass")
-    r = client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
-    assert r.status_code == 200
-    assert r.json() == {"ok": True, "username": "alice"}
-    assert SESSION_COOKIE in r.cookies
+@pytest.mark.parametrize("path", ["/me", "/auth/verify", "/containers", "/stats/system"])
+def test_signed_out_requests_are_refused(client, path):
+    assert client.get(path).status_code == 401
 
 
 # ---------- authenticated state ----------
 
 
-def test_me_after_login_returns_user(client, make_user):
-    make_user(username="alice", password="hunter2-pass", is_admin=False)
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
-    r = client.get("/me")
-    assert r.status_code == 200
-    body = r.json()
-    assert body["username"] == "alice"
-    assert body["is_admin"] is False
-
-
-def test_verify_after_login_returns_xuser_header(client, make_user):
-    make_user(username="alice", password="hunter2-pass")
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
-    r = client.get("/auth/verify")
-    assert r.status_code == 200
-    assert r.headers.get("x-user") == "alice"
-
-
-def test_logout_clears_session(client, make_user):
-    make_user(username="alice", password="hunter2-pass")
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
-    assert client.get("/me").status_code == 200
+def test_signed_in_until_you_sign_out(client, alice):
+    me = client.get("/me").json()
+    assert me["username"] == "alice" and me["is_admin"] is False
+    verified = client.get("/auth/verify")
+    assert verified.status_code == 200 and verified.headers.get("x-user") == "alice"
     assert client.post("/logout").status_code == 200
     assert client.get("/me").status_code == 401
 
 
-def test_expired_session_is_rejected(client, make_user, TestSession):
-    make_user(username="alice", password="hunter2-pass")
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
+def test_expired_session_is_rejected(client, alice, TestSession):
     db = TestSession()
     try:
         sess = db.query(UserSession).one()
@@ -103,16 +52,12 @@ def test_expired_session_is_rejected(client, make_user, TestSession):
 # ---------- authorization ----------
 
 
-def test_non_admin_cannot_start_container(client, make_user):
-    make_user(username="alice", password="hunter2-pass", is_admin=False)
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
+def test_non_admin_cannot_start_container(client, alice):
     assert client.post("/containers/abc/start").status_code == 403
 
 
-def test_non_admins_see_no_containers_logs_or_stats(client, make_user):
+def test_non_admins_see_no_containers_logs_or_stats(client, alice):
     """They get the app tiles (/services, /uptime); the machinery is for admins."""
-    make_user(username="alice", password="hunter2-pass", is_admin=False)
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
     for path in ("/containers", "/containers/abc/logs", "/stats/system", "/stats/containers/abc"):
         assert client.get(path).status_code == 403, path
 
@@ -130,41 +75,26 @@ def test_login_cookie_has_secure_attributes(client, make_user):
     assert SESSION_COOKIE in set_cookie
 
 
-def test_logout_clears_cookie_with_path(client, make_user):
-    make_user(username="alice", password="hunter2-pass")
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
+def test_logout_clears_cookie_with_path(client, alice):
     r = client.post("/logout")
     set_cookie = r.headers.get("set-cookie", "")
     assert f"{SESSION_COOKIE}=" in set_cookie
     assert "Max-Age=0" in set_cookie or 'expires=Thu, 01 Jan 1970' in set_cookie.lower()
 
 
-def test_session_cookie_secure_when_env_set(client, make_user, monkeypatch):
-    monkeypatch.setenv("SESSION_COOKIE_SECURE", "1")
-    make_user(username="alice", password="hunter2-pass")
-    r = client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
-    assert "Secure" in r.headers.get("set-cookie", "")
-
-
-def test_session_cookie_not_secure_over_plain_http(client, make_user, monkeypatch):
-    """When env var is unset and the connection is plain http, don't mark Secure
-    (otherwise the cookie would never be sent back)."""
+@pytest.mark.parametrize("env, proto, secure", [
+    ("1", None, True),
+    (None, "https", True),      # nginx passes on that the page came over HTTPS
+    (None, None, False),        # over plain http the browser would never send it back
+])
+def test_when_the_session_cookie_is_secure(client, make_user, monkeypatch, env, proto, secure):
     monkeypatch.delenv("SESSION_COOKIE_SECURE", raising=False)
+    if env:
+        monkeypatch.setenv("SESSION_COOKIE_SECURE", env)
     make_user(username="alice", password="hunter2-pass")
-    r = client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
-    assert "Secure" not in r.headers.get("set-cookie", "")
-
-
-def test_session_cookie_secure_when_forwarded_proto_is_https(client, make_user, monkeypatch):
-    """Default to Secure when nginx forwards us as HTTPS."""
-    monkeypatch.delenv("SESSION_COOKIE_SECURE", raising=False)
-    make_user(username="alice", password="hunter2-pass")
-    r = client.post(
-        "/login",
-        data={"username": "alice", "password": "hunter2-pass"},
-        headers={"X-Forwarded-Proto": "https"},
-    )
-    assert "Secure" in r.headers.get("set-cookie", "")
+    r = client.post("/login", data={"username": "alice", "password": "hunter2-pass"},
+                    headers={"X-Forwarded-Proto": proto} if proto else {})
+    assert ("Secure" in r.headers["set-cookie"]) is secure
 
 
 # ---------- session sweeping ----------
@@ -194,63 +124,29 @@ def test_purge_expired_sessions_deletes_and_returns_count(client, make_user, Tes
 # ---------- audit log ----------
 
 
-def test_login_records_audit_event_on_success(client, make_user, TestSession):
+@pytest.mark.parametrize("username, password, status, reason", [
+    ("alice", "hunter2-pass", 200, None),
+    ("alice", "wrong", 401, "bad-password"),
+    ("ghost", "x", 401, "unknown-user"),
+])
+def test_every_login_is_recorded(client, make_user, TestSession, username, password, status, reason):
     user = make_user(username="alice", password="hunter2-pass")
-    r = client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
-    assert r.status_code == 200
-
-    db = TestSession()
-    try:
-        events = db.query(LoginEvent).all()
-        assert len(events) == 1
-        assert events[0].success is True
-        assert events[0].username == "alice"
-        assert events[0].user_id == user.id
-        assert events[0].reason is None
-    finally:
-        db.close()
-
-
-def test_login_records_audit_event_on_bad_password(client, make_user, TestSession):
-    user = make_user(username="alice", password="hunter2-pass")
-    r = client.post("/login", data={"username": "alice", "password": "wrong"})
-    assert r.status_code == 401
-
-    db = TestSession()
-    try:
-        events = db.query(LoginEvent).all()
-        assert len(events) == 1
-        assert events[0].success is False
-        assert events[0].reason == "bad-password"
-        assert events[0].user_id == user.id
-    finally:
-        db.close()
-
-
-def test_login_records_audit_event_on_unknown_user(client, TestSession):
-    r = client.post("/login", data={"username": "ghost", "password": "x"})
-    assert r.status_code == 401
-
-    db = TestSession()
-    try:
-        events = db.query(LoginEvent).all()
-        assert len(events) == 1
-        assert events[0].success is False
-        assert events[0].reason == "unknown-user"
-        assert events[0].user_id is None
-        assert events[0].username == "ghost"
-    finally:
-        db.close()
+    r = client.post("/login", data={"username": username, "password": password})
+    assert r.status_code == status and (SESSION_COOKIE in r.cookies) is (status == 200)
+    if status == 200:
+        assert r.json() == {"ok": True, "username": "alice"}
+    with TestSession() as db:
+        event = db.query(LoginEvent).one()
+        assert (event.username, event.success, event.reason) == (username, status == 200, reason)
+        assert event.user_id == (user.id if username == "alice" else None)
 
 
 # ---------- sliding session expiry ----------
 
 
-def test_session_slides_when_past_half_life(client, make_user, TestSession):
+def test_session_slides_when_past_half_life(client, alice, TestSession):
     """A session more than half-expired gets extended on the next authenticated
     request — active users don't get logged out mid-use."""
-    make_user(username="alice", password="hunter2-pass")
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
 
     db = TestSession()
     try:
@@ -274,10 +170,8 @@ def test_session_slides_when_past_half_life(client, make_user, TestSession):
         db.close()
 
 
-def test_session_does_not_slide_when_fresh(client, make_user, TestSession):
+def test_session_does_not_slide_when_fresh(client, alice, TestSession):
     """A brand-new session isn't re-extended on every request — bounded writes."""
-    make_user(username="alice", password="hunter2-pass")
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
 
     db = TestSession()
     try:
@@ -297,31 +191,18 @@ def test_session_does_not_slide_when_fresh(client, make_user, TestSession):
 # ---------- origin check (CSRF surface) ----------
 
 
-def test_post_with_mismatched_origin_is_rejected(client, make_user):
-    make_user(username="alice", password="hunter2-pass")
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
+def test_post_with_mismatched_origin_is_rejected(client, alice):
     r = client.post("/logout", headers={"Origin": "https://attacker.example"})
     assert r.status_code == 403
 
 
-def test_post_with_matching_origin_is_accepted(client, make_user):
-    make_user(username="alice", password="hunter2-pass")
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
+def test_post_with_matching_origin_is_accepted(client, alice):
     r = client.post("/logout", headers={"Origin": "http://testserver"})
     assert r.status_code == 200
 
 
-def test_post_without_origin_header_is_accepted(client, make_user):
-    """Non-browser clients (cli, curl, our TestClient) don't set Origin."""
-    make_user(username="alice", password="hunter2-pass")
-    r = client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
-    assert r.status_code == 200
-
-
-def test_get_with_mismatched_origin_is_not_rejected(client, make_user):
+def test_get_with_mismatched_origin_is_not_rejected(client, alice):
     """The origin check only applies to state-changing methods."""
-    make_user(username="alice", password="hunter2-pass")
-    client.post("/login", data={"username": "alice", "password": "hunter2-pass"})
     r = client.get("/me", headers={"Origin": "https://anywhere.example"})
     assert r.status_code == 200
 

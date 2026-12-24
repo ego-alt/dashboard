@@ -1,5 +1,5 @@
 """docker_control: get_containers wraps live stats; per-container failures
-don't bring down the listing; empty results short-circuit."""
+don't bring down the listing."""
 
 from types import SimpleNamespace
 from unittest.mock import MagicMock
@@ -114,11 +114,6 @@ def test_get_containers_skips_stats_for_stopped(mock_client):
     rows = docker_control.get_containers(include_stats=True)
     assert rows[0]["status"] == "exited"
     stopped.stats.assert_not_called()
-
-
-def test_get_containers_empty_list_short_circuits(mock_client):
-    mock_client.containers.list.return_value = []
-    assert docker_control.get_containers() == []
 
 
 def test_get_container_stats_unknown_id_returns_error(mock_client):

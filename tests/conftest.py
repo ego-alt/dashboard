@@ -74,3 +74,11 @@ def make_user(TestSession):
             db.close()
 
     return _make
+
+
+@pytest.fixture
+def alice(client, make_user):
+    """A signed-in user who isn't an admin."""
+    user = make_user(username="alice", password="hunter2-pass")
+    assert client.post("/login", data={"username": "alice", "password": "hunter2-pass"}).status_code == 200
+    return user

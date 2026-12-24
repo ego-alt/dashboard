@@ -16,7 +16,7 @@ def test_unauthenticated_services_is_401(client):
     assert client.get("/services").status_code == 401
 
 
-def test_enabled_service_discovered(client, make_user, monkeypatch):
+def test_enabled_service_discovered(client, alice, monkeypatch):
     monkeypatch.setattr(
         services,
         "list_service_candidates",
@@ -33,8 +33,6 @@ def test_enabled_service_discovered(client, make_user, monkeypatch):
             )
         ],
     )
-    make_user(username="al", password="hunter2-pass")
-    client.post("/login", data={"username": "al", "password": "hunter2-pass"})
     body = client.get("/services").json()
     assert len(body) == 1
     assert body[0] == {
@@ -53,32 +51,20 @@ def test_enabled_service_discovered(client, make_user, monkeypatch):
     }
 
 
-def test_container_without_enable_label_excluded(client, make_user, monkeypatch):
+def test_containers_without_the_label_or_a_route_are_left_out(client, alice, monkeypatch):
     monkeypatch.setattr(
         services,
         "list_service_candidates",
         lambda: [
             _candidate("dashboard", **{"homehub.route": "/"}),  # no enable
             _candidate("randomdb"),  # no labels at all
+            _candidate("x", **{"homehub.enable": "true"}),  # no route
         ],
     )
-    make_user(username="al", password="hunter2-pass")
-    client.post("/login", data={"username": "al", "password": "hunter2-pass"})
     assert client.get("/services").json() == []
 
 
-def test_enabled_but_no_route_skipped(client, make_user, monkeypatch):
-    monkeypatch.setattr(
-        services,
-        "list_service_candidates",
-        lambda: [_candidate("x", **{"homehub.enable": "true"})],
-    )
-    make_user(username="al", password="hunter2-pass")
-    client.post("/login", data={"username": "al", "password": "hunter2-pass"})
-    assert client.get("/services").json() == []
-
-
-def test_stopped_container_reported_stopped_and_name_default(client, make_user, monkeypatch):
+def test_stopped_container_reported_stopped_and_name_default(client, alice, monkeypatch):
     monkeypatch.setattr(
         services,
         "list_service_candidates",
@@ -90,15 +76,13 @@ def test_stopped_container_reported_stopped_and_name_default(client, make_user, 
             )
         ],
     )
-    make_user(username="al", password="hunter2-pass")
-    client.post("/login", data={"username": "al", "password": "hunter2-pass"})
     svc = client.get("/services").json()[0]
     assert svc["status"] == "stopped"
     assert svc["display_name"] == "calendar"  # falls back to container name
     assert svc["icon"] is None
 
 
-def test_unhealthy_running_container_is_degraded(client, make_user, monkeypatch):
+def test_unhealthy_running_container_is_degraded(client, alice, monkeypatch):
     monkeypatch.setattr(
         services,
         "list_service_candidates",
@@ -112,21 +96,17 @@ def test_unhealthy_running_container_is_degraded(client, make_user, monkeypatch)
             }
         ],
     )
-    make_user(username="al", password="hunter2-pass")
-    client.post("/login", data={"username": "al", "password": "hunter2-pass"})
     svc = client.get("/services").json()[0]
     assert svc["state"] == "degraded"
     assert svc["since"] == "2026-10-16T01:00:00Z"
 
 
-def test_daemon_down_is_503_with_last_known_services(client, make_user, monkeypatch):
+def test_daemon_down_is_503_with_last_known_services(client, alice, monkeypatch):
     monkeypatch.setattr(
         services,
         "list_service_candidates",
         lambda: [_candidate("library", **{"homehub.enable": "1", "homehub.route": "/library/"})],
     )
-    make_user(username="al", password="hunter2-pass")
-    client.post("/login", data={"username": "al", "password": "hunter2-pass"})
     assert client.get("/services").status_code == 200
 
     def boom():
@@ -141,7 +121,7 @@ def test_daemon_down_is_503_with_last_known_services(client, make_user, monkeypa
     assert body["services"][0]["state"] == "unknown"
 
 
-def test_results_sorted_by_display_name(client, make_user, monkeypatch):
+def test_results_sorted_by_display_name(client, alice, monkeypatch):
     monkeypatch.setattr(
         services,
         "list_service_candidates",
@@ -150,8 +130,6 @@ def test_results_sorted_by_display_name(client, make_user, monkeypatch):
             _candidate("a", **{"homehub.enable": "true", "homehub.route": "/a/", "homehub.name": "Alpha"}),
         ],
     )
-    make_user(username="al", password="hunter2-pass")
-    client.post("/login", data={"username": "al", "password": "hunter2-pass"})
     names = [s["display_name"] for s in client.get("/services").json()]
     assert names == ["Alpha", "Zeta"]
 
