@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
 import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, removeApp } from '../api';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import PageHeader from '../components/PageHeader.jsx';
@@ -9,93 +9,56 @@ import { usePoll } from '../lib/usePoll';
 const short = (sha) => (sha ? sha.slice(0, 7) : '');
 
 const TONE = {
-  quiet: 'text-[var(--color-text-muted)]',
-  info: 'text-[var(--color-text-secondary)]',
   busy: 'text-[var(--color-accent)]',
   warn: 'text-amber-300',
   bad: 'text-[var(--color-danger)]',
 };
 
 // The deploy script's recorded states (see record in scripts/deploy.sh), for
-// the commit each one names.
+// the commit each one names: a word for the list, a sentence for the drawer.
 const PI = {
-  'waiting-for-ci': { text: 'New commit: CI running', tone: TONE.info },
-  'no-ci': { text: 'New commit has no CI run, so it won’t deploy', tone: TONE.warn },
-  'ci-failed': { text: 'New commit failed CI', tone: TONE.bad },
-  deploying: { text: 'Deploying', tone: TONE.busy },
-  failed: { text: 'Didn’t start: fix and push again', tone: TONE.bad },
-  'rolled-back': { text: 'Rolled back: the new commit didn’t start', tone: TONE.warn },
-  'rollback-failed': { text: 'Rollback failed too: the Pi tries again every 30 min', tone: TONE.bad },
+  'waiting-for-ci': { word: 'building…', text: 'Its newest commit is in CI.', tone: TONE.busy },
+  'no-ci': { word: 'no CI run', text: 'Its newest commit has no CI run, so it won’t deploy.', tone: TONE.warn },
+  'ci-failed': { word: 'failed CI', text: 'Its newest commit failed CI.', tone: TONE.bad },
+  deploying: { word: 'deploying…', text: 'The Pi is starting it.', tone: TONE.busy },
+  failed: { word: 'didn’t start', text: 'It didn’t start: fix it and push again.', tone: TONE.bad },
+  'rolled-back': { word: 'rolled back', text: 'Its newest commit didn’t start, so the one before runs.', tone: TONE.warn },
+  'rollback-failed': { word: 'not running', text: 'The rollback failed too: the Pi tries again every 30 min.', tone: TONE.bad },
 };
 
 // GitHub's view of a commit the Pi hasn't looked at yet (it checks every 5 minutes).
 const GITHUB = {
-  running: { text: 'New commit: CI running', tone: TONE.info },
-  failed: { text: 'New commit failed CI', tone: TONE.bad },
-  passed: { text: 'New commit: deploying within 5 min', tone: TONE.busy },
-  none: { text: 'New commit has no CI run, so it won’t deploy', tone: TONE.warn },
+  running: PI['waiting-for-ci'],
+  failed: PI['ci-failed'],
+  passed: { word: 'deploying soon…', text: 'Its newest commit passed CI and deploys within 5 min.', tone: TONE.busy },
+  none: PI['no-ci'],
 };
 
-/** One line saying where an app stands: the Pi's recorded state while it's
- * about GitHub's newest commit, else what GitHub says about that commit. */
-function standing(a, checking) {
-  if (a.kind === 'phone') {
-    return a.release
-      ? { text: `Phone app: release ${a.release.version_name}`, tone: TONE.quiet }
-      : { text: 'Phone app: no release yet (its CI publishes them)', tone: TONE.warn };
-  }
-  if (a.queued) return { text: 'Queued: the Pi is on it', tone: TONE.busy };
-  const pi = PI[a.pi?.state] && a.pi;
+const FIRST = { word: 'first deploy…', text: 'Waiting for its first deploy.', tone: TONE.busy };
+const QUEUED = { word: 'queued…', text: 'The Pi is on it.', tone: TONE.busy };
+const NO_RELEASE = { word: 'no release yet', text: 'Its CI publishes the releases.', tone: TONE.warn };
+
+/** What's happening to an app, or null when it's up to date: the Pi's recorded
+ * state while it's about GitHub's newest commit, else what GitHub says of it. */
+function standing(a) {
+  if (a.kind === 'phone') return a.release ? null : NO_RELEASE;
+  if (a.queued) return QUEUED;
+  const pi = PI[a.pi?.state];
   // These hold whatever GitHub says: the Pi is busy, or what runs is broken.
-  if (pi && (pi.state === 'deploying' || pi.state === 'rollback-failed')) return PI[pi.state];
-  if (!a.container && a.kind === 'app') return { text: 'Waiting for its first deploy', tone: TONE.busy };
-  const latest = a.latest?.sha;
-  if (pi && (!latest || pi.sha === latest)) return PI[pi.state];
-  if (!a.latest) return { text: checking ? 'Checking GitHub…' : 'GitHub not reachable', tone: TONE.quiet };
-  if (latest !== a.running) return GITHUB[a.latest.ci] || GITHUB.none;
-  return { text: 'Up to date', tone: TONE.quiet };
+  if (pi && ['deploying', 'rollback-failed'].includes(a.pi.state)) return pi;
+  if (!a.container && a.kind === 'app') return FIRST;
+  if (pi && (!a.latest || a.pi.sha === a.latest.sha)) return pi;
+  return a.latest && a.latest.sha !== a.running ? GITHUB[a.latest.ci] || GITHUB.none : null;
 }
 
-function CommitCell({ commit, ci }) {
-  if (!commit) return <span className="text-[var(--color-text-muted)]">—</span>;
-  return (
-    <span className="flex items-center gap-2 whitespace-nowrap">
-      <span className="font-mono text-xs text-[var(--color-text-primary)]">{short(commit.sha)}</span>
-      {ci && (
-        <span
-          className={`text-xs ${ci === 'passed' ? 'text-green-400' : ci === 'failed' ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}
-          title={`CI ${ci}`}
-        >
-          {ci === 'passed' ? '✓' : ci === 'failed' ? '✕' : ci === 'running' ? '…' : '–'}
-        </span>
-      )}
-      <span className="text-xs text-[var(--color-text-muted)]">{ago(commit.at)}</span>
-    </span>
-  );
+/** What changed last: a phone app's version, or the commit's message without its size. */
+function change(a) {
+  return a.kind === 'phone' ? a.release?.version_name : a.latest?.message.replace(/^(tiny|small|medium|large)\//, '');
 }
 
-/** The same three actions on every row, so the table reads the same throughout. */
-function Actions({ a, busy, onDeploy, onLog, onRemove }) {
-  const core = a.kind === 'core';
-  const phone = a.kind === 'phone';
-  return (
-    <span className="flex items-center justify-end gap-3">
-      <button className="btn-link text-xs" disabled={phone} onClick={() => onLog(a)}
-        title={phone ? 'Nothing runs on the Pi: its builds are on GitHub' : 'What the Pi did on its last deploys'}>Log</button>
-      <button className="btn-link text-xs" disabled={busy || a.queued || phone} onClick={() => onDeploy(a)}
-        title={phone ? 'A phone app ships when its CI publishes a release'
-          : a.part_of
-            ? `Start it again on ${a.part_of}'s commit`
-            : 'Deploy the latest commit now (it still has to pass CI)'}>
-        Deploy now
-      </button>
-      <button className="btn-link btn-link-danger text-xs"
-        disabled={busy || core} onClick={() => onRemove(a)}
-        title={core ? 'Part of the stack itself: it can’t be removed here' : 'Stop it and take it off the stack'}>
-        Remove
-      </button>
-    </span>
-  );
+function shippedAt(a) {
+  if (a.kind === 'phone') return a.release?.published_at;
+  return a.pi?.sha === a.running ? a.pi?.at : null;
 }
 
 function AddApp({ onAdded, onClose }) {
@@ -215,11 +178,9 @@ export default function DeployPage() {
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState('');
-  const [busy, setBusy] = useState({});
-  const [logFor, setLogFor] = useState(null);
-
+  const [busy, setBusy] = useState(false);
+  const [open, setOpen] = useState(null);         // the app whose drawer is open
   const [latest, setLatest] = useState({});        // name → latest commit, from GitHub
-  const [checking, setChecking] = useState(false);
   const asking = useRef(false);
 
   // The Pi's side first (instant), then GitHub's (seconds when not cached).
@@ -236,7 +197,6 @@ export default function DeployPage() {
     }
     if (r.apps.every((a) => a.latest) || asking.current) return;
     asking.current = true;
-    setChecking(true);
     try {
       const l = await deployLatest();
       setLatest(l.latest || {});
@@ -245,7 +205,6 @@ export default function DeployPage() {
       setGithubProblem('GitHub isn’t answering.');
     } finally {
       asking.current = false;
-      setChecking(false);
     }
   }, []);
 
@@ -256,45 +215,48 @@ export default function DeployPage() {
   const active = (apps || []).some((a) => a.queued || a.pi?.state === 'deploying' || (a.kind === 'app' && !a.container));
   usePoll(load, active ? 5000 : 30000);
 
-  async function run(a, fn, message) {
-    setBusy((b) => ({ ...b, [a.name]: true }));
+  async function run(fn, message) {
+    setBusy(true);
     try {
-      await fn(a.name);
+      await fn(current.name);
       setNotice(message);
       await load();
     } catch (e) {
       setNotice(e.body?.detail || 'That didn’t work.');
     } finally {
-      setBusy((b) => ({ ...b, [a.name]: false }));
+      setBusy(false);
     }
   }
 
-  const fetchLog = useCallback(async () => (await deployLog(logFor, 300)).lines.join('\n'), [logFor]);
+  function remove() {
+    const warning = current.kind === 'phone'
+      ? `Take ${current.title} off Phone apps? Copies already on phones stay installed.`
+      : `Remove ${current.title} from the stack? Its container stops; its repo and data stay on the Pi.`;
+    if (!window.confirm(warning)) return;
+    run(removeApp, `Removing ${current.title}.`);
+    setOpen(null);
+  }
 
-  const row = (app) => {
-    const a = { ...app, latest: app.latest || latest[app.name] || null };   // GitHub's answer, when it's in
-    const s = standing(a, checking);
-    return { a, s, props: {
-      a, busy: !!busy[a.name],
-      onDeploy: (x) => run(x, deployNow, `Asked the Pi to deploy ${x.name}.`),
-      onLog: (x) => setLogFor(x.name),
-      onRemove: (x) => window.confirm(x.kind === 'phone'
-        ? `Take ${x.name} off Phone apps? Copies already on phones stay installed.`
-        : `Remove ${x.name} from the stack? Its container stops; its repo and data stay on the Pi.`)
-        && run(x, removeApp, `Removing ${x.name}.`),
-    } };
-  };
+  // The MCP server ships with the dashboard: it shows there, and only when it's in trouble.
+  const all = (apps || []).map((a) => ({ ...a, latest: a.latest || latest[a.name] || null }));
+  const rows = all.filter((a) => !a.part_of).map((a) => {
+    const states = [a, ...all.filter((p) => p.part_of === a.name)].map(standing);
+    return { ...a, state: states.find(Boolean) };
+  });
+  const current = rows.find((a) => a.name === open);
+  const notes = current?.release?.notes;
+  const phone = current?.kind === 'phone';
+  const fetchText = useMemo(
+    () => (phone ? async () => notes || '' : async () => (await deployLog(open, 200)).lines.join('\n')),
+    [open, phone, notes],
+  );
+  const close = useCallback(() => setOpen(null), []);
 
   return (
     <div>
       <PageHeader
         title="Deploy"
-        aside={
-          <>
-            <button className="btn btn-secondary" onClick={load}>Refresh</button>
-            {!adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add an app</button>}
-          </>
-        }
+        aside={!adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add an app</button>}
       />
 
       {adding && (
@@ -304,66 +266,48 @@ export default function DeployPage() {
         />
       )}
 
-      <Panel
-        flush
-        title="On the Pi"
-        description="Commits that pass CI deploy on their own within 5 minutes; a deploy that doesn't come up healthy is rolled back."
-        aside={notice && <span className="text-xs text-[var(--color-text-secondary)]">{notice}</span>}
-      >
-        {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
-        {githubProblem && <p className="px-4 pt-3 text-sm text-amber-300">{githubProblem}</p>}
-        {apps === null ? (
-          <p className="px-4 py-6 text-[var(--color-text-muted)]">{error ? '' : 'Loading…'}</p>
-        ) : (
-          <div className="@container">
-            <table className="hidden min-w-full text-sm @3xl:table">
-              <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
-                <tr>
-                  <th className="px-4 py-2 font-medium">App</th>
-                  <th className="px-3 py-2 font-medium">Running</th>
-                  <th className="px-3 py-2 font-medium">Latest on GitHub</th>
-                  <th className="px-3 py-2 font-medium">Status</th>
-                  <th className="px-4 py-2"></th>
-                </tr>
-              </thead>
-              <tbody className="divide-y divide-[var(--color-border)]">
-                {apps.map(row).map(({ a, s, props }) => (
-                  <tr key={a.name} className="hover:bg-[var(--color-highlight-soft)]">
-                    <td className="whitespace-nowrap px-4 py-2">
-                      <span className="flex items-center gap-2">
-                        <span className="font-mono text-[var(--color-text-primary)]">{a.name}</span>
-                        {a.part_of && <span className="text-xs text-[var(--color-text-muted)]">with {a.part_of}</span>}
-                      </span>
-                    </td>
-                    <td className="px-3 py-2"><CommitCell commit={a.running ? { sha: a.running, at: a.pi?.sha === a.running ? a.pi.at : null } : null} /></td>
-                    <td className="px-3 py-2" title={a.latest?.message}><CommitCell commit={a.latest} ci={a.latest?.ci} /></td>
-                    <td className={`px-3 py-2 text-xs ${s.tone}`}>{s.text}</td>
-                    <td className="whitespace-nowrap px-4 py-2 text-right"><Actions {...props} /></td>
-                  </tr>
-                ))}
-              </tbody>
-            </table>
-            <ul className="divide-y divide-[var(--color-border)] @3xl:hidden">
-              {apps.map(row).map(({ a, s, props }) => (
-                <li key={a.name} className="space-y-1.5 px-4 py-3">
-                  <div className="flex items-center gap-2">
-                    <span className="font-mono text-sm text-[var(--color-text-primary)]">{a.name}</span>
-                    <span className={`ml-auto text-xs ${s.tone}`}>{s.text}</span>
-                  </div>
-                  <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)]">
-                    <span>running <span className="font-mono">{short(a.running) || '—'}</span></span>
-                    <span>latest <span className="font-mono">{short(a.latest?.sha) || '—'}</span></span>
-                    <span className="ml-auto"><Actions {...props} /></span>
-                  </div>
-                </li>
-              ))}
-            </ul>
-          </div>
-        )}
-      </Panel>
+      {notice && <p className="mb-3 text-sm text-[var(--color-text-secondary)]" aria-live="polite">{notice}</p>}
+      {error && <p className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
+      {githubProblem && <p className="mb-3 text-sm text-amber-300">{githubProblem}</p>}
+      {apps === null ? (
+        !error && <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+      ) : (
+        <ul className="bp-card divide-y divide-[var(--color-border)] overflow-hidden">
+          {rows.map((a) => (
+            <li key={a.name}>
+              <button
+                onClick={() => setOpen(a.name)}
+                className="flex w-full cursor-pointer flex-wrap items-baseline gap-x-4 gap-y-0.5 px-4 py-2.5 text-left text-sm hover:bg-[var(--color-highlight-soft)] sm:flex-nowrap"
+              >
+                <span className="flex-1 text-[var(--color-text-primary)] sm:w-28 sm:flex-none">{a.title}</span>
+                <span className={`shrink-0 text-xs sm:order-last ${a.state ? a.state.tone : 'text-[var(--color-text-muted)]'}`}>
+                  {a.state ? a.state.word : ago(shippedAt(a))}
+                </span>
+                <span className="w-full truncate text-[var(--color-text-secondary)] sm:w-auto sm:min-w-0 sm:flex-1">{change(a)}</span>
+              </button>
+            </li>
+          ))}
+        </ul>
+      )}
 
-      {logFor && (
-        <LogsDrawer title={`deploy · ${logFor}`} fetchText={fetchLog} onClose={() => setLogFor(null)} />
+      {current && (
+        <LogsDrawer key={open} title={current.title} still={phone} fetchText={fetchText} onClose={close}>
+          <p className={`text-sm ${current.state ? current.state.tone : 'text-[var(--color-text-secondary)]'}`}>
+            {current.state ? current.state.text : phone ? `Version ${change(current)}, installed from Services.` : `Up to date, on ${short(current.running) || 'an unknown commit'}.`}
+          </p>
+          <div className="mt-2 flex gap-4 text-xs empty:hidden">
+            {!phone && (
+              <button className="btn-link" disabled={busy || current.queued} onClick={() => run(deployNow, `Asked the Pi to deploy ${current.title}.`)}>
+                Deploy now
+              </button>
+            )}
+            {current.kind !== 'core' && (
+              <button className="btn-link btn-link-danger" disabled={busy} onClick={remove}>
+                Remove
+              </button>
+            )}
+          </div>
+        </LogsDrawer>
       )}
     </div>
   );
