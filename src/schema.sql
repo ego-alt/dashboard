@@ -90,6 +90,12 @@ CREATE TABLE IF NOT EXISTS app_hours (
     PRIMARY KEY (app, hour)
 );
 CREATE INDEX IF NOT EXISTS ix_app_hours_hour ON app_hours (hour);
+-- 2026-12-25: 大鵰 is counted as chat and terminal. Remove once it has run.
+INSERT INTO app_hours (app, hour, calls, input, cached, output)
+    SELECT '大鵰 chat', hour, calls, input, cached, output FROM app_hours WHERE app = '大鵰'
+    ON CONFLICT (app, hour) DO UPDATE SET calls = calls + excluded.calls, input = input + excluded.input,
+        cached = cached + excluded.cached, output = output + excluded.output;
+DELETE FROM app_hours WHERE app = '大鵰';
 
 CREATE TABLE IF NOT EXISTS tool_hours (
     app VARCHAR(60) NOT NULL,

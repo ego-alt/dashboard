@@ -19,7 +19,11 @@ use crate::error::{Result, refuse};
 use crate::stamp::Stamp;
 
 pub fn routes() -> Router<Arc<App>> {
-    Router::new().route("/models/calls", post(call)).route("/models/tools", post(tools)).route("/models/usage", get(usage))
+    Router::new()
+        .route("/models/calls", post(call))
+        .route("/models/hours", post(hours))
+        .route("/models/tools", post(tools))
+        .route("/models/usage", get(usage))
 }
 
 #[derive(Serialize)]
@@ -64,6 +68,38 @@ fn named(name: &str, most: usize) -> Result<()> {
         return Err(refuse(422, "a name is empty or too long"));
     }
     Ok(())
+}
+
+/// An app's calls in one hour: totals, so sending them twice is harmless.
+#[derive(Deserialize)]
+struct Hour {
+    hour: Stamp,
+    calls: u32,
+    input: u32,
+    cached: u32,
+    output: u32,
+}
+
+#[derive(Deserialize)]
+struct Hours {
+    app: String,
+    hours: Vec<Hour>,
+}
+
+/// Calls by the hour, from an app that counts its own.
+async fn hours(State(app): Ctx, _: Caller, Body(made): Body<Hours>) -> Result<impl IntoResponse> {
+    named(&made.app, 60)?;
+    let mut db = app.db.lock();
+    let change = db.transaction()?;
+    for h in &made.hours {
+        change
+            .prepare_cached(
+                "INSERT OR REPLACE INTO app_hours (app, hour, calls, input, cached, output) VALUES (?, ?, ?, ?, ?, ?)",
+            )?
+            .execute(params![made.app, h.hour.hour(), h.calls, h.input, h.cached, h.output])?;
+    }
+    change.commit()?;
+    Ok(done())
 }
 
 /// One tool's calls in one hour: totals, so sending them twice is harmless.

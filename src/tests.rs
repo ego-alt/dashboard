@@ -822,6 +822,15 @@ async fn apps_report_their_own_calls() {
     let today = json!({"date": Utc::now().date_naive().to_string(), "calls": 2, "input": 200, "cached": 160, "output": 20});
     assert_eq!(usage["apps"], json!([{"app": "Library", "days": [today]}]));
     assert_eq!(usage["prices"].as_array().unwrap().len(), 3);
+
+    let mut agent = home.visitor().with("x-internal-auth", "s3cret");
+    let made = json!({"app": "terminal", "hours": [{"hour": Utc::now().to_rfc3339(), "calls": 3, "input": 30, "cached": 20, "output": 6}]});
+    assert_eq!(home.visitor().json("/models/hours", made.clone()).await.status, 401);
+    for _ in 0..2 {
+        assert_eq!(agent.json("/models/hours", made.clone()).await.status, 200);
+    }
+    let apps = root.get("/models/usage?days=1").await.json()["apps"].clone();
+    assert_eq!((&apps[1]["app"], &apps[1]["days"][0]["calls"]), (&json!("terminal"), &json!(3)));
 }
 
 #[tokio::test]
