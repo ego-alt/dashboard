@@ -182,6 +182,39 @@ class UptimeHour(Base):
     down: Mapped[int] = mapped_column(Integer, nullable=False, default=0)
 
 
+class Device(Base):
+    """A device that reports itself (app/device_reporter.py): its key's hash
+    and its latest report. The Pi isn't one: the dashboard reads it directly."""
+
+    __tablename__ = "devices"
+
+    id: Mapped[int] = mapped_column(Integer, primary_key=True)
+    name: Mapped[str] = mapped_column(String(60), unique=True, nullable=False)
+    key_hash: Mapped[str] = mapped_column(String(64), unique=True, nullable=False)
+    created_at: Mapped[datetime] = mapped_column(
+        UtcDateTime, default=lambda: datetime.now(timezone.utc), nullable=False
+    )
+    last_seen: Mapped[Optional[datetime]] = mapped_column(UtcDateTime, nullable=True)
+    #: JSON: {"metrics": {...}, "services": [...], "models": [...]}
+    report: Mapped[str] = mapped_column(Text, nullable=False, default="{}")
+
+
+class ModelHour(Base):
+    """What one model on one device was asked in one UTC hour."""
+
+    __tablename__ = "model_hours"
+
+    device_id: Mapped[int] = mapped_column(
+        Integer, ForeignKey("devices.id", ondelete="CASCADE"), primary_key=True
+    )
+    model: Mapped[str] = mapped_column(String(120), primary_key=True)
+    hour: Mapped[datetime] = mapped_column(UtcDateTime, primary_key=True, index=True)
+    calls: Mapped[int] = mapped_column(Integer, nullable=False)
+    input: Mapped[int] = mapped_column(Integer, nullable=False)
+    cached: Mapped[int] = mapped_column(Integer, nullable=False)
+    output: Mapped[int] = mapped_column(Integer, nullable=False)
+
+
 #: Services are discovered from Docker container labels (``homehub.*``), not
 #: persisted here — see ``app/services.py``. No Service ORM model by design.
 

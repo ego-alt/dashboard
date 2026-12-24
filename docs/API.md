@@ -33,6 +33,11 @@ Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show
 | `/uptime` | GET | user | Uptime strips: `days=1` → 24 hourly buckets, else daily; `tz` = the viewer's UTC offset in minutes |
 | `/stats/system` | GET | admin | Host CPU, memory, disk, temperature |
 | `/stats/containers/{id}` | GET | admin | One container's CPU, memory, network |
+| `/devices` | GET / POST | admin | The other devices with their latest report and whether they're online / add one (`name`; its key is returned **once**) |
+| `/devices/{id}` | DELETE | admin | Forget a device, its key and its history |
+| `/devices/report` | POST | device key | A device's report: readings, services, models, and its models' calls by hour (totals, so a repeat is harmless) |
+| `/devices/reporter.py` | GET | public | The script a device runs |
+| `/models/usage` | GET | admin | Calls and tokens per local day (`days`, `tz`), and Claude's prices |
 | `/backups/status` | GET | admin | Last backup run (reads the status file the backup script writes), with its `state`: running, interrupted, failed, stale or healthy |
 | `/stack/status` | GET | admin (session, API token or the mcp container) | Read-only summary for assistants: each app's deploy state and container, uptime over 24 hours, the last backup, the Pi's load. No logs |
 | `/deploy/apps` | GET / POST | admin | The stack's apps with the commit the Pi has checked out (`running`) and the deploy script's recorded state (`pi`: state, sha, at) / add an app from GitHub (`name`); a phone app is listed, not deployed |
