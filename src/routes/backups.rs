@@ -40,12 +40,12 @@ pub fn read(app: &App) -> Result<Value> {
     let Ok(text) = std::fs::read_to_string(&app.config.backup_status) else { return Ok(json!({"available": false})) };
     let mut run: Value = serde_json::from_str(&text).map_err(|_| refuse(500, "backup status file unreadable"))?;
     let age = seconds_since(run["finished_at"].as_str());
-    let (mut state, devices) = (state(&run, age), devices::sent(app)?);
-    if state == "healthy" && devices.iter().any(|d| d.late) {
+    let (mut state, sent) = (state(&run, age), devices::sent(app)?);
+    if state == "healthy" && sent.iter().any(|d| d.late) {
         state = "late";
     }
     (run["state"], run["age_seconds"], run["available"]) = (json!(state), json!(age), json!(true));
-    run["devices"] = json!(devices);
+    run["sent"] = json!(sent);
     Ok(run)
 }
 

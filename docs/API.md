@@ -41,7 +41,7 @@ Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show
 | `/devices/backup/{app}` | PUT | device key | An app's data as a tar (90 MB at most), kept for the nightly backup |
 | `/models/calls` | POST | the stack's apps (`X-Internal-Auth`) or a device key | One model call from the app that made it (`app`, `input` with `cached` in it, `cached`, `output`) |
 | `/models/usage` | GET | admin | Calls and tokens per local day (`days`, `tz`), each app's part (in all and per day) and what no app reported (`other`) since the apps began reporting, and Claude's prices |
-| `/backups/status` | GET | admin | Last backup run (reads the status file the backup script writes), with its `state`: running, interrupted, failed, stale, late or healthy, and when each device last sent its data (`devices`, `late` after a day) |
+| `/backups/status` | GET | admin | Last backup run (reads the status file the backup script writes), with its `state`: running, interrupted, failed, stale, late or healthy, and when each app on another device last sent its data (`sent`, `late` after a day) |
 | `/stack/status` | GET | admin (session, API token or the mcp container) | Read-only summary for assistants: each app's deploy state and container, uptime over 24 hours, the last backup, the Pi's load. No logs |
 | `/deploy/apps` | GET / POST | admin | The stack's apps with the commit the Pi has checked out (`running`) and the deploy script's recorded state (`pi`: state, sha, at), and the apps on other devices that Deploy covers (`kind: device`) / add an app from GitHub (`name`); a phone app joins `/phone-apps` instead |
 | `/deploy/apps/latest` | GET | admin | Each app's latest commit on GitHub with its CI result |

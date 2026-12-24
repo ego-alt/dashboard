@@ -790,7 +790,7 @@ async fn a_device_does_what_its_apps_allow() {
 
     let run = json!({"ok": true, "finished_at": Stamp::now().iso()});
     std::fs::write(&home.app.config.backup_status, run.to_string()).unwrap();
-    assert_eq!(root.get("/backups/status").await.json()["devices"], json!([]));
+    assert_eq!(root.get("/backups/status").await.json()["sent"], json!([]));
     assert_eq!(mac.put("/devices/backup/..%2Fdashboard", "x").await.status, 400);
     assert_eq!(root.put("/devices/backup/dadiao", "x").await.status, 401);
     assert_eq!(mac.put("/devices/backup/dadiao", "tar").await.status, 200);
@@ -798,12 +798,13 @@ async fn a_device_does_what_its_apps_allow() {
     assert_eq!(std::fs::read_to_string(&kept).unwrap(), "tar");
 
     let backups = root.get("/backups/status").await.json();
-    assert_eq!((&backups["state"], &backups["devices"][0]["late"]), (&json!("healthy"), &json!(false)));
+    assert_eq!((&backups["state"], &backups["sent"][0]["late"]), (&json!("healthy"), &json!(false)));
     let old = std::time::SystemTime::now() - std::time::Duration::from_secs(25 * 3600);
     std::fs::File::options().write(true).open(kept).unwrap().set_modified(old).unwrap();
     let backups = root.get("/backups/status").await.json();
-    let device = &backups["devices"][0];
-    assert_eq!((&backups["state"], &device["name"], &device["late"]), (&json!("late"), &json!("Mac mini"), &json!(true)));
+    let sent = &backups["sent"][0];
+    assert_eq!((&backups["state"], &sent["late"]), (&json!("late"), &json!(true)));
+    assert_eq!((&sent["app"], &sent["device"]), (&json!("大鵰"), &json!("Mac mini")));
 }
 
 #[tokio::test]

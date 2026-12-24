@@ -340,28 +340,31 @@ fn backups(app: &App, id: i64, name: &str) -> PathBuf {
     app.config.database.with_file_name("devices").join(format!("{id}-{plain}"))
 }
 
-fn oldest_backup(app: &App, id: i64, name: &str) -> Option<Stamp> {
-    let files = std::fs::read_dir(backups(app, id, name)).ok()?.flatten();
-    let tars = files.filter(|f| f.path().extension().is_some_and(|e| e == "tar"));
-    tars.filter_map(|f| f.metadata().ok()?.modified().ok()).min().map(|t| Stamp(t.into()))
-}
-
-/// A device whose apps' data comes here to be backed up.
+/// An app on a device whose data comes here to be backed up.
 #[derive(Serialize)]
 pub struct Sent {
-    name: String,
+    app: String,
+    device: String,
     at: Stamp,
     /// Nothing for a day, so the nightly backup holds an old copy.
     pub late: bool,
 }
 
+/// Named as the app names itself, when its repo tells which one it is, or else after its folder.
 pub fn sent(app: &App) -> Result<Vec<Sent>> {
-    let all = app.db.all("SELECT id, name FROM devices ORDER BY created_at", [], |r| Ok((r.get(0)?, r.get::<_, String>(1)?)))?;
-    let sent = |(id, name): (i64, String)| {
-        let at = oldest_backup(app, id, &name)?;
-        Some(Sent { name, late: at.ago() > TimeDelta::hours(LATE_HOURS), at })
-    };
-    Ok(all.into_iter().filter_map(sent).collect())
+    let mut all = vec![];
+    for d in devices(app)? {
+        let Ok(files) = std::fs::read_dir(backups(app, d.id, &d.name)) else { continue };
+        for path in files.flatten().map(|f| f.path()).filter(|p| p.extension().is_some_and(|e| e == "tar")) {
+            let folder = path.file_stem().unwrap_or_default().to_string_lossy();
+            let from = |s: &&Service| s.code.as_ref().is_some_and(|c| c.repo.rsplit('/').next() == Some(&*folder));
+            let name = d.latest.services.iter().find(from).map_or(folder.to_string(), |s| s.name.clone());
+            let at = Stamp(path.metadata()?.modified()?.into());
+            all.push(Sent { app: name, device: d.name.clone(), at, late: at.ago() > TimeDelta::hours(LATE_HOURS) });
+        }
+    }
+    all.sort_by(|a, b| (&a.device, &a.app).cmp(&(&b.device, &b.app)));
+    Ok(all)
 }
 
 async fn back_up(State(app): Ctx, device: Device, Path(name): Path<String>, data: Bytes) -> Result<impl IntoResponse> {
