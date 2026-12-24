@@ -87,7 +87,7 @@ export default function BackupsPage() {
         <div>
           <dt className="text-[var(--color-text-muted)]">Duration</dt>
           <dd className="text-[var(--color-text-primary)]">
-            {s.duration_seconds != null ? `${s.duration_seconds}s` : '—'}
+            {s.duration_seconds != null ? age(s.duration_seconds) : '—'}
           </dd>
         </div>
         <div>
