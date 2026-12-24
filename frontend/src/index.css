@@ -14,7 +14,7 @@
   --color-border: #35485e;             /* slate structural line */
   --color-text-primary: #d4dde8;       /* soft slate-200 */
   --color-text-secondary: #a4b3c4;
-  --color-text-muted: #6c7e93;         /* dimmed annotation */
+  --color-text-muted: #8b9cb0;         /* dimmed annotation, still 5:1 on a card */
   --color-accent: #6f9bc4;             /* slate-blue / steel "ink" */
   --color-accent-hover: #8fb4d8;
   --color-on-accent: #0f1a26;          /* dark text on accent fills */
@@ -138,7 +138,7 @@ body {
   gap: 12px;
   height: 0.75rem;
   overflow: visible;
-  font-size: 0.75rem; /* .btn-link sets font: inherit, so links here inherit this */
+  font-size: var(--text-xs); /* .btn-link sets font: inherit, so links here inherit this */
 }
 .bp-panel-flush { padding: 0; overflow: hidden; }
 .bp-panel-flush > .bp-panel-head {
@@ -223,10 +223,10 @@ body {
 .btn-secondary:hover:not(:disabled) { background: var(--color-highlight-soft); border-color: var(--color-accent); color: var(--color-text-primary); }
 .btn-danger    { background: var(--color-danger); border-color: var(--color-danger); color: var(--color-on-accent); }
 .btn-danger:hover:not(:disabled) { background: var(--color-danger-hover); border-color: var(--color-danger-hover); color: var(--color-on-accent-hover); }
-.btn-ghost     { background: transparent; border-color: transparent; color: var(--color-text-muted); padding: var(--space-2); }
+.btn-ghost     { background: transparent; border-color: transparent; color: var(--color-text-muted); padding-inline: var(--space-2); }
 .btn-ghost:hover:not(:disabled) { color: var(--color-text-primary); }
 /* Bare text actions for table rows and inline lists (Monitor, Users, Settings). */
-.btn-link { background: none; border: none; padding: 0; font: inherit; cursor: pointer; color: var(--color-text-secondary); transition: color 0.2s ease; }
+.btn-link { flex-shrink: 0; white-space: nowrap; background: none; border: none; padding: 0; font: inherit; cursor: pointer; color: var(--color-text-secondary); transition: color 0.2s ease; }
 .btn-link:hover:not(:disabled) { color: var(--color-text-primary); text-decoration: underline; }
 .btn-link:disabled { color: var(--color-text-muted); cursor: not-allowed; }
 .btn-link-danger { color: var(--color-danger); }
@@ -244,8 +244,35 @@ body {
     line-height: 1.25rem;
     transition: border-color 0.2s ease;
 }
+input[type='checkbox'] { accent-color: var(--color-accent); }
+label:has(> input[type='checkbox']) { min-height: 34px; }
 .input:focus { outline: none; border-color: var(--color-accent); }
 .input::placeholder { color: var(--color-text-muted); }
+
+/* Phones and other touch screens: nothing smaller than 14px, inputs at 16px (or iOS
+ * zooms in on them), and at least 44px to tap. */
+@media (max-width: 639px), (pointer: coarse) {
+  :root {
+    --text-xs: 0.875rem;
+    --text-xs--line-height: 1.25rem;
+    --control-py: 11px;
+  }
+  .input { font-size: 1rem; }
+  .btn { min-width: 44px; min-height: 44px; }
+  .btn-link { display: inline-flex; align-items: center; justify-content: center; min-width: 44px; min-height: 44px; margin-block: -8px; }
+  label:has(> input[type='checkbox']) { min-width: 44px; min-height: 44px; }
+  input[type='checkbox'] { width: 18px; height: 18px; }
+  summary { padding-block: 12px; }
+}
+
+/* Messages (Notice.jsx): above the phone nav, or at the foot of the window. */
+.bp-notice {
+  position: fixed;
+  bottom: calc(56px + env(safe-area-inset-bottom));
+  background: var(--color-bg-chrome);
+  box-shadow: 0 8px 24px rgba(0, 0, 0, 0.4);
+}
+@media (min-width: 640px) { .bp-notice { bottom: 24px; } }
 
 /* A phone app's details (HomePage.jsx): a sheet from the bottom on phones, a
  * panel in the middle on wider screens. A <dialog>, so it sits above the

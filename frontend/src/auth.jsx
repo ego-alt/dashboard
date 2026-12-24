@@ -7,6 +7,7 @@ const AuthCtx = createContext(null);
 export function AuthProvider({ children }) {
   // undefined = not yet resolved, null = anonymous, object = logged in.
   const [user, setUser] = useState(undefined);
+  const [expired, setExpired] = useState(false);
 
   // Re-reads /me while keeping the current user on screen: only the very
   // first load shows "Loading…". (Blanking the user here used to unmount the
@@ -14,7 +15,10 @@ export function AuthProvider({ children }) {
   const refresh = useCallback(
     () =>
       apiJson('/me')
-        .then(setUser)
+        .then((u) => {
+          setUser(u);
+          setExpired(false);
+        })
         .catch(() => setUser(null)),
     [],
   );
@@ -24,10 +28,14 @@ export function AuthProvider({ children }) {
   }, [refresh]);
 
   useEffect(() => {
-    const onExpired = () => setUser((u) => (u ? null : u));
+    const onExpired = () => {
+      if (!user) return;
+      setUser(null);
+      setExpired(true);
+    };
     window.addEventListener(AUTH_EXPIRED, onExpired);
     return () => window.removeEventListener(AUTH_EXPIRED, onExpired);
-  }, []);
+  }, [user]);
 
   const logout = useCallback(async () => {
     await apiLogout();
@@ -35,7 +43,7 @@ export function AuthProvider({ children }) {
   }, []);
 
   return (
-    <AuthCtx.Provider value={{ user, refresh, logout }}>
+    <AuthCtx.Provider value={{ user, expired, refresh, logout }}>
       {children}
     </AuthCtx.Provider>
   );

@@ -17,7 +17,7 @@ export default function MonitorHeader({ aside }) {
             key={t.to}
             to={t.to}
             className={(here) =>
-              `-mb-px border-b-2 py-2 text-sm ${
+              `-mb-px border-b-2 py-3 text-sm sm:py-2 ${
                 here
                   ? 'border-[var(--color-accent)] text-[var(--color-text-primary)]'
                   : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'

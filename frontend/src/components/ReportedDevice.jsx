@@ -48,7 +48,7 @@ export default function ReportedDevice({ device: d, uptime, now, startOpen, onRe
       <div className="flex items-center justify-between gap-4 px-4 py-2.5 text-xs text-[var(--color-text-secondary)]">
         <span>{d.online && heard}</span>
         <button onClick={remove} className="btn-link btn-link-danger">
-          Remove
+          Remove device
         </button>
       </div>
     </DeviceCard>

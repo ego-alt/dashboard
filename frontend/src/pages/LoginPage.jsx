@@ -14,7 +14,7 @@ function safeNext(raw) {
 }
 
 export default function LoginPage({ pages }) {
-  const { user, refresh } = useAuth();
+  const { user, expired, refresh } = useAuth();
   const { searchParams } = useAddress();
   const [stage, setStage] = useState('credentials'); // 'credentials' | 'totp'
   const [username, setUsername] = useState('');
@@ -50,7 +50,7 @@ export default function LoginPage({ pages }) {
     } catch (err) {
       setError(
         err.status === 401
-          ? 'Invalid username or password.'
+          ? 'Wrong username or password.'
           : err.status === 429
             ? 'Too many attempts. Try again in a minute.'
             : 'Something went wrong. Try again.',
@@ -90,41 +90,40 @@ export default function LoginPage({ pages }) {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[var(--color-bg-inset)] px-4">
-      <div className="w-full max-w-sm bp-card p-8">
+      <div className="w-full max-w-sm bp-card p-6 sm:p-8">
         <h1 className="mb-1 text-xl font-semibold text-[var(--color-text-primary)]">Home</h1>
-        <p className="mb-6 text-sm text-[var(--color-text-muted)]">
+        <p className={`mb-6 text-sm ${expired ? 'text-amber-300' : 'text-[var(--color-text-secondary)]'}`}>
           {stage === 'credentials'
-            ? 'Sign in to continue.'
+            ? expired
+              ? 'Your session ended. Sign in again to carry on where you were.'
+              : 'Sign in to open your services.'
             : 'Enter the 6-digit code from your authenticator app, or a recovery code.'}
         </p>
 
         {stage === 'credentials' && (
           <form onSubmit={onCredentialsSubmit} className="space-y-4">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-[var(--color-text-secondary)]">
-                Username
-              </label>
+            <label className="block text-sm font-medium text-[var(--color-text-secondary)]">
+              Username
               <input
                 ref={focus}
                 autoComplete="username"
+                autoCapitalize="none"
                 value={username}
                 onInput={(e) => setUsername(e.target.value)}
-                className="input"
+                className="input mt-1 font-normal"
               />
-            </div>
-            <div>
-              <label className="mb-1 block text-sm font-medium text-[var(--color-text-secondary)]">
-                Password
-              </label>
+            </label>
+            <label className="block text-sm font-medium text-[var(--color-text-secondary)]">
+              Password
               <input
                 type="password"
                 autoComplete="current-password"
                 value={password}
                 onInput={(e) => setPassword(e.target.value)}
-                className="input"
+                className="input mt-1 font-normal"
               />
-            </div>
-            {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
+            </label>
+            {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
             <button
               type="submit"
               disabled={busy || !username || !password}
@@ -137,21 +136,19 @@ export default function LoginPage({ pages }) {
 
         {stage === 'totp' && (
           <form onSubmit={onTotpSubmit} className="space-y-4">
-            <div>
-              <label className="mb-1 block text-sm font-medium text-[var(--color-text-secondary)]">
-                Code
-              </label>
+            <label className="block text-sm font-medium text-[var(--color-text-secondary)]">
+              Code
               <input
                 ref={focus}
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 value={code}
                 onInput={(e) => setCode(e.target.value)}
-                className="input font-mono"
+                className="input mt-1 font-normal font-mono"
                 placeholder="123456"
               />
-            </div>
-            {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
+            </label>
+            {error && <p role="alert" className="text-sm text-[var(--color-danger)]">{error}</p>}
             <button
               type="submit"
               disabled={busy || !code}

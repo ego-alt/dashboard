@@ -74,12 +74,12 @@ function PowerButton() {
       <button
         onClick={shutDown}
         disabled={state === 'asking' || state === 'sent'}
-        className="btn btn-ghost"
-        style={{ padding: '6px' }}
+        className="btn btn-ghost text-sm"
         title={label}
         aria-label={label}
       >
         <PowerIcon />
+        <span className="hidden md:inline">Shut down</span>
       </button>
     </>
   );
@@ -102,7 +102,7 @@ function TopBar() {
     <header className="bp-topbar">
       {/* One row: tabs at the left edge, account at the right edge. On phones
           the tabs move to the bottom bar. */}
-      <div className="flex items-center gap-4 px-4 py-[11.5px] sm:px-6">
+      <div className="flex h-[54px] items-center gap-4 px-4 sm:px-6">
         <span className="bp-brand">Home</span>
         <nav className="hidden gap-1 sm:flex">
           {navItems(user).map((n) => (
@@ -111,19 +111,17 @@ function TopBar() {
             </NavLink>
           ))}
         </nav>
-        <div className="ml-auto flex items-center gap-3">
-          <span className="text-sm text-[var(--color-text-muted)]">
+        <div className="ml-auto flex min-w-0 items-center gap-1">
+          <span className="mr-2 truncate text-sm text-[var(--color-text-muted)]">
             {user?.display_name || user?.username}
           </span>
           {user?.is_admin && <PowerButton />}
           <button
             onClick={logout}
-            className="btn btn-ghost"
-            style={{ padding: '6px' }}
-            title="Sign out"
-            aria-label="Sign out"
+            className="btn btn-ghost whitespace-nowrap text-sm"
           >
             <DoorIcon />
+            Sign out
           </button>
         </div>
       </div>
@@ -163,7 +161,7 @@ function Shell({ children }) {
       <TopBar />
       {/* Narrows to make room when a side pane (the logs) is open. */}
       <div className="bp-main-wrap">
-        <main className="mx-auto max-w-5xl px-4 pt-6 pb-24 sm:pb-6">{children}</main>
+        <main className="mx-auto max-w-7xl px-4 pt-4 pb-32 sm:pt-6 sm:pb-6">{children}</main>
       </div>
       <BottomNav />
     </div>

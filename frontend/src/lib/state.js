@@ -2,7 +2,7 @@
 
 export const STATE = {
   up: { dot: 'bg-green-500', text: 'text-green-300', label: 'up' },
-  degraded: { dot: 'bg-amber-500', text: 'text-amber-300', label: 'degraded' },
+  degraded: { dot: 'bg-amber-500', text: 'text-amber-300', label: 'not answering' },
   starting: { dot: 'bg-amber-500', text: 'text-amber-300', label: 'starting' },
   down: { dot: 'bg-red-500', text: 'text-red-300', label: 'down' },
   unknown: { dot: 'bg-slate-400', text: 'text-[var(--color-text-muted)]', label: 'unknown' },

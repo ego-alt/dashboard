@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import { Chevron } from './FoldRow.jsx';
 import { StateDot } from './Status.jsx';
 
 // Bars go amber, then red, so a filling disk reads at a glance.
@@ -23,14 +24,14 @@ function Metric({ label, value, percent, colour = tone(percent, 75, 90) }) {
   );
 }
 
-const gb = (mb) => (mb / 1024).toFixed(1);
+const gb = (mb) => Number((mb / 1024).toFixed(1));
 
 /** The readings a device sends (or `/stats/system`, for the Pi). */
 function Metrics({ m }) {
   const memory = m.memory_total ? (100 * m.memory_used) / m.memory_total : null;
   const disk = m.disk_total ? (100 * m.disk_used) / m.disk_total : null;
   return (
-    <dl className="grid grid-cols-2 gap-x-6 gap-y-3 @2xl:grid-cols-4">
+    <dl className="grid grid-cols-2 gap-x-4 gap-y-3 @2xl:gap-x-6 @2xl:grid-cols-4">
       {m.cpu_percent != null && (
         <Metric label="CPU" value={`${Math.round(m.cpu_percent)}%`} percent={m.cpu_percent} />
       )}
@@ -67,9 +68,7 @@ export default function DeviceCard({ name, state, note, metrics, message, stale 
               <span className="block truncate font-semibold text-[var(--color-text-primary)]">{name}</span>
               <span className="block text-xs text-[var(--color-text-secondary)]">{note}</span>
             </span>
-            <svg viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 text-[var(--color-text-muted)] ${open ? 'rotate-180' : ''}`} aria-hidden>
-              <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
-            </svg>
+            <Chevron open={open} />
           </button>
           <div className={`min-w-0 flex-1 transition-opacity ${stale ? 'opacity-50' : ''}`}>
             {metrics ? <Metrics m={metrics} /> : <p className="text-sm text-[var(--color-text-secondary)]">{message}</p>}
