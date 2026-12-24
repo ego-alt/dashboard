@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { focus } from '../lib/focus';
+import { useCallback, useEffect, useState } from 'preact/hooks';
 import { clock, sentence } from '../lib/format';
 import {
   listUsers,
@@ -51,11 +52,11 @@ function PasswordForm({ user, onDone, onCancel }) {
     <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
       <span className="text-xs text-[var(--color-text-muted)]">New password for {name}</span>
       <input
-        autoFocus
+        ref={focus}
         type={show ? 'text' : 'password'}
         autoComplete="new-password"
         value={pw}
-        onChange={(e) => setPw(e.target.value)}
+        onInput={(e) => setPw(e.target.value)}
         placeholder="8+ characters"
         className="input font-mono sm:w-56"
       />
@@ -180,8 +181,7 @@ export default function UsersPage() {
   async function remove(u) {
     if (
       !window.confirm(
-        `Delete "${u.username}"? Removes their account, sessions, API tokens ` +
-          `and passkeys. This cannot be undone.`,
+        `Delete "${u.username}"? Removes their account, sessions and API tokens. This cannot be undone.`,
       )
     ) {
       return;
@@ -225,7 +225,7 @@ export default function UsersPage() {
           <input
             required
             value={form.username}
-            onChange={(e) => setForm({ ...form, username: e.target.value })}
+            onInput={(e) => setForm({ ...form, username: e.target.value })}
             className={inputCls}
           />
         </label>
@@ -233,7 +233,7 @@ export default function UsersPage() {
           Display name
           <input
             value={form.display_name}
-            onChange={(e) => setForm({ ...form, display_name: e.target.value })}
+            onInput={(e) => setForm({ ...form, display_name: e.target.value })}
             className={inputCls}
           />
         </label>
@@ -243,7 +243,7 @@ export default function UsersPage() {
             required
             type="password"
             value={form.password}
-            onChange={(e) => setForm({ ...form, password: e.target.value })}
+            onInput={(e) => setForm({ ...form, password: e.target.value })}
             className={inputCls}
           />
         </label>

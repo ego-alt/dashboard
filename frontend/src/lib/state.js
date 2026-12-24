@@ -1,4 +1,4 @@
-/** Service/container states, as the API reports them (see container_state). */
+/** Service/container states, as the API reports them. */
 
 export const STATE = {
   up: { dot: 'bg-green-500', text: 'text-green-300', label: 'up' },

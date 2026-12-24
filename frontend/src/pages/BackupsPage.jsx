@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useState } from 'react';
+import { useCallback, useEffect, useState } from 'preact/hooks';
 import { backupStatus } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
 import Panel from '../components/Panel.jsx';

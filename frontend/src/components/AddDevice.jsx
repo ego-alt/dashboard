@@ -1,4 +1,5 @@
-import { useState } from 'react';
+import { focus } from '../lib/focus';
+import { useState } from 'preact/hooks';
 import { addDevice } from '../api';
 import { sentence } from '../lib/format';
 import Panel from './Panel.jsx';
@@ -62,7 +63,7 @@ export default function AddDevice({ onAdded }) {
         <form onSubmit={submit} className="flex flex-wrap items-end gap-3">
           <label className="min-w-48 flex-1 text-sm text-[var(--color-text-secondary)]">
             Name
-            <input className="input mt-1" value={name} onChange={(e) => setName(e.target.value)} maxLength={60} required autoFocus />
+            <input className="input mt-1" value={name} onInput={(e) => setName(e.target.value)} maxLength={60} required ref={focus} />
           </label>
           <button className="btn btn-primary text-sm">Add</button>
         </form>

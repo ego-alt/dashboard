@@ -1,7 +1,7 @@
-import { useState } from 'react';
-import { Routes, Route, Navigate, NavLink } from 'react-router-dom';
+import { useState } from 'preact/hooks';
 import { apiJson } from './api.js';
-import { RequireAuth, useAuth } from './auth.jsx';
+import { useAuth } from './auth.jsx';
+import { NavLink, Redirect, useAddress } from './lib/router.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import BackupsPage from './pages/BackupsPage.jsx';
@@ -11,6 +11,16 @@ import UsersPage from './pages/UsersPage.jsx';
 import SettingsPage from './pages/SettingsPage.jsx';
 import DeployPage from './pages/DeployPage.jsx';
 
+const PAGES = {
+  '/': HomePage,
+  '/settings': SettingsPage,
+  '/admin/monitor': MonitorPage,
+  '/admin/monitor/models': ModelsPage,
+  '/admin/monitor/backups': BackupsPage,
+  '/admin/deploy': DeployPage,
+  '/admin/users': UsersPage,
+};
+
 // Closed-door "sign out" glyph — matches the door icon the calendar/library apps use.
 function DoorIcon() {
   return (
@@ -18,9 +28,9 @@ function DoorIcon() {
       <path
         d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M4 21h16"
         stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
       />
       <circle cx="15" cy="12.5" r="1.1" fill="currentColor" />
     </svg>
@@ -34,9 +44,9 @@ function PowerIcon() {
       <path
         d="M12 3v8M6.6 6.6a8 8 0 1 0 10.8 0"
         stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
       />
     </svg>
   );
@@ -65,7 +75,7 @@ function PowerButton() {
         onClick={shutDown}
         disabled={state === 'asking' || state === 'sent'}
         className="btn btn-ghost"
-        style={{ padding: 6 }}
+        style={{ padding: '6px' }}
         title={label}
         aria-label={label}
       >
@@ -77,8 +87,8 @@ function PowerButton() {
 
 function navItems(user) {
   return [
-    { to: '/', label: 'Services', end: true },
-    user?.is_admin && { to: '/admin/monitor', label: 'Monitor' },
+    { to: '/', label: 'Services' },
+    user?.is_admin && { to: '/admin/monitor', label: 'Monitor', within: true },
     user?.is_admin && { to: '/admin/deploy', label: 'Deploy' },
     user?.is_admin && { to: '/admin/users', label: 'Users' },
     { to: '/settings', label: 'Settings' },
@@ -87,8 +97,7 @@ function navItems(user) {
 
 function TopBar() {
   const { user, logout } = useAuth();
-  const linkCls = ({ isActive }) =>
-    `bp-nav-link${isActive ? ' bp-nav-link-active' : ''}`;
+  const linkCls = (here) => `bp-nav-link${here ? ' bp-nav-link-active' : ''}`;
   return (
     <header className="bp-topbar">
       {/* One row: tabs at the left edge, account at the right edge. On phones
@@ -97,7 +106,7 @@ function TopBar() {
         <span className="bp-brand">Home</span>
         <nav className="hidden gap-1 sm:flex">
           {navItems(user).map((n) => (
-            <NavLink key={n.to} to={n.to} end={n.end} className={linkCls}>
+            <NavLink key={n.to} to={n.to} within={n.within} className={linkCls}>
               {n.label}
             </NavLink>
           ))}
@@ -110,7 +119,7 @@ function TopBar() {
           <button
             onClick={logout}
             className="btn btn-ghost"
-            style={{ padding: 6 }}
+            style={{ padding: '6px' }}
             title="Sign out"
             aria-label="Sign out"
           >
@@ -134,10 +143,10 @@ function BottomNav() {
         <NavLink
           key={n.to}
           to={n.to}
-          end={n.end}
-          className={({ isActive }) =>
+          within={n.within}
+          className={(here) =>
             `flex-1 py-3 text-center text-sm ${
-              isActive ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'
+              here ? 'text-[var(--color-accent)]' : 'text-[var(--color-text-muted)]'
             }`
           }
         >
@@ -161,62 +170,19 @@ function Shell({ children }) {
   );
 }
 
-function AdminOnly({ children }) {
-  const { user } = useAuth();
-  return user?.is_admin ? children : <Navigate to="/" replace />;
-}
-
-const admin = (page) => (
-  <RequireAuth>
-    <AdminOnly>
-      <Shell>{page}</Shell>
-    </AdminOnly>
-  </RequireAuth>
-);
-
+/** The page at this address, once it's known who's asking. An unknown address shows Services. */
 export default function App() {
+  const { user } = useAuth();
+  const { pathname, search } = useAddress();
+  if (pathname === '/login') return <LoginPage pages={PAGES} />;
+  if (user === undefined)
+    return <div className="flex min-h-screen items-center justify-center text-[var(--color-text-muted)]">Loading…</div>;
+  if (user === null) return <Redirect to={`/login?next=${encodeURIComponent(pathname + search)}`} />;
+  if (pathname.startsWith('/admin/') && !user.is_admin) return <Redirect to="/" />;
+  const Page = PAGES[pathname] ?? HomePage;
   return (
-    <Routes>
-      <Route path="/login" element={<LoginPage />} />
-      <Route
-        path="/"
-        element={
-          <RequireAuth>
-            <Shell>
-              <HomePage />
-            </Shell>
-          </RequireAuth>
-        }
-      />
-      {/* Old paths. /users is also an API route, so the server redirects
-          browser visits to it (see list_users_endpoint). */}
-      <Route path="/monitor" element={<Navigate to="/admin/monitor" replace />} />
-      <Route path="/users" element={<Navigate to="/admin/users" replace />} />
-      <Route path="/admin/deploy" element={admin(<DeployPage />)} />
-      <Route path="/admin/monitor" element={admin(<MonitorPage />)} />
-      <Route path="/admin/monitor/models" element={admin(<ModelsPage />)} />
-      <Route path="/admin/monitor/backups" element={admin(<BackupsPage />)} />
-      <Route path="/admin/users" element={admin(<UsersPage />)} />
-      <Route
-        path="/settings"
-        element={
-          <RequireAuth>
-            <Shell>
-              <SettingsPage />
-            </Shell>
-          </RequireAuth>
-        }
-      />
-      <Route
-        path="*"
-        element={
-          <RequireAuth>
-            <Shell>
-              <HomePage />
-            </Shell>
-          </RequireAuth>
-        }
-      />
-    </Routes>
+    <Shell>
+      <Page />
+    </Shell>
   );
 }

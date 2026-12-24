@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { Link } from '../lib/router.jsx';
 import { apiJson, backupStatus, containerAction, phoneApps, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
 import PageHeader from '../components/PageHeader.jsx';
@@ -21,7 +21,7 @@ function sinceText(s) {
 }
 
 /** One line under the heading: everything fine, or what needs you. Admins
- * also see the last backup and the fullest disk. */
+ * also see the last backup and the disk. */
 function StatusLine({ services, dockerDown, host, backup }) {
   const problems = services.filter((s) => s.state === 'down' || s.state === 'degraded');
   const parts = [];
@@ -31,7 +31,7 @@ function StatusLine({ services, dockerDown, host, backup }) {
   else if (problems.length === 0) parts.push(`all ${services.length} services up`);
   else
     for (const s of problems)
-      parts.push(`${s.display_name} ${s.state}${s.since ? ` since ${clock(s.since)}` : ''}`);
+      parts.push(`${s.title} ${s.state}${s.since ? ` since ${clock(s.since)}` : ''}`);
 
   if (backup) {
     const line = !backup.available
@@ -47,12 +47,8 @@ function StatusLine({ services, dockerDown, host, backup }) {
     if (['interrupted', 'failed', 'stale'].includes(backup.state)) bad = true;
   }
   if (host) {
-    const disks = [host.disk_percent, host.data_disk_percent].filter((p) => p != null);
-    if (disks.length) {
-      const fullest = Math.max(...disks);
-      if (fullest >= 90) bad = true;
-      parts.push(`disk ${Math.round(fullest)}\u00a0%`);
-    }
+    if (host.disk_percent >= 90) bad = true;
+    if (host.disk_percent != null) parts.push(`disk ${Math.round(host.disk_percent)}\u00a0%`);
   }
 
   return (
@@ -76,24 +72,24 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
   return (
     <div
       className={`bp-card bp-ticks relative flex h-full min-h-[var(--tile-h)] flex-col gap-5 px-5 py-5 ${down ? '' : 'bp-card-link'}`}
-      title={down ? `${s.display_name} is down` : undefined}
+      title={down ? `${s.title} is down` : undefined}
     >
       {/* The whole tile opens the app in a new tab, unless the app is down. */}
       {!down && (
         <a
-          href={s.route_prefix}
+          href={s.route}
           target="_blank"
           rel="noopener"
           className="absolute inset-0 z-0"
-          aria-label={`Open ${s.display_name} in a new tab`}
+          aria-label={`Open ${s.title} in a new tab`}
         />
       )}
       <div className="flex items-start gap-3">
         <span className={down ? 'opacity-60' : ''}>
-          <ServiceIcon icon={s.icon} iconUrl={s.icon_url} accent={s.accent} name={s.display_name} slug={s.slug} />
+          <ServiceIcon icon={s.icon} iconUrl={s.icon_url} accent={s.accent} name={s.title} slug={s.name} />
         </span>
         <div className={`min-w-0 flex-1 ${down ? 'opacity-60' : ''}`}>
-          <div className="font-medium text-[var(--color-text-primary)]">{s.display_name}</div>
+          <div className="font-medium text-[var(--color-text-primary)]">{s.title}</div>
           {s.description && (
             <div className="mt-0.5 truncate text-sm text-[var(--color-text-muted)]" title={s.description}>
               {s.description}
@@ -113,7 +109,7 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
       <div className="flex items-center gap-3">
         <UptimeStrip
           data={uptime30}
-          name={s.container_name}
+          name={s.name}
           showPct={!actions}
           className="flex-1"
         />
@@ -125,7 +121,7 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
               </button>
             )}
             <Link
-              to={`/admin/monitor?logs=${encodeURIComponent(s.container_name)}`}
+              to={`/admin/monitor?logs=${encodeURIComponent(s.name)}`}
               className="btn-link text-xs"
             >
               Logs
@@ -159,7 +155,7 @@ function StateBadge({ state }) {
   if (state === 'current')
     return (
       <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-[var(--color-bg-elevated)] bg-green-400 text-[var(--color-bg-elevated)]">
-        <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" aria-hidden><path d="M2.5 6.2l2.2 2.2 4.8-4.9" fill="none" stroke="currentColor" strokeWidth="2" strokeLinecap="round" strokeLinejoin="round" /></svg>
+        <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" aria-hidden><path d="M2.5 6.2l2.2 2.2 4.8-4.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </span>
     );
   return null;
@@ -319,12 +315,12 @@ export default function HomePage() {
   );
 
   async function start(s) {
-    setStarting(s.slug);
+    setStarting(s.name);
     try {
-      await containerAction(s.container_name, 'start');
+      await containerAction(s.name, 'start');
       setError('');
     } catch (e) {
-      setError(`Couldn’t start ${s.display_name}: ${e.body?.detail || 'no response'}`);
+      setError(`Couldn’t start ${s.title}: ${e.body?.detail || 'no response'}`);
     } finally {
       await loadServices();
       setStarting(null);
@@ -353,12 +349,12 @@ export default function HomePage() {
         <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3">
           {services.map((s) => (
             <Tile
-              key={s.slug}
+              key={s.name}
               s={s}
               uptime30={uptime30}
               isAdmin={isAdmin}
               onStart={start}
-              busy={starting === s.slug}
+              busy={starting === s.name}
             />
           ))}
         </div>

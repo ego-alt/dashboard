@@ -1,4 +1,5 @@
-import { useCallback, useEffect, useState } from 'react';
+import { focus } from '../lib/focus';
+import { useCallback, useEffect, useState } from 'preact/hooks';
 import { useAuth } from '../auth.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Panel from '../components/Panel.jsx';
@@ -7,11 +8,9 @@ import {
   changePassword,
   createApiToken,
   deleteApiToken,
-  deletePasskey,
   disableTotp,
   enableTotp,
   listApiTokens,
-  listPasskeys,
   listSessions,
   loginEvents,
   regenerateRecoveryCodes,
@@ -19,7 +18,6 @@ import {
   revokeSession,
   setupTotp,
 } from '../api';
-import { passkeysSupported, registerPasskey } from '../webauthn';
 
 function RecoveryCodes({ codes, onDone }) {
   const [copied, setCopied] = useState(false);
@@ -69,7 +67,7 @@ function RecoveryCodes({ codes, onDone }) {
 }
 
 /**
- * Account settings: password, 2FA, passkeys, where you're signed in, and API
+ * Account settings: password, 2FA, where you're signed in, and API
  * tokens.
  *
  * 2FA enrollment:
@@ -86,7 +84,6 @@ export default function SettingsPage() {
       <div className="space-y-6">
       <PasswordSection />
       <TwoFactorSection />
-      <PasskeysSection />
       <SessionsSection />
       <ApiTokensSection />
       </div>
@@ -141,7 +138,7 @@ function PasswordSection() {
             type={show ? 'text' : 'password'}
             autoComplete="current-password"
             value={current}
-            onChange={(e) => setCurrent(e.target.value)}
+            onInput={(e) => setCurrent(e.target.value)}
             className="input mt-1"
           />
         </label>
@@ -151,7 +148,7 @@ function PasswordSection() {
             type={show ? 'text' : 'password'}
             autoComplete="new-password"
             value={next}
-            onChange={(e) => setNext(e.target.value)}
+            onInput={(e) => setNext(e.target.value)}
             placeholder="8+ characters"
             className="input mt-1"
           />
@@ -299,11 +296,11 @@ function TwoFactorSection() {
           </details>
           <form onSubmit={onConfirmEnable} className="space-y-3">
             <input
-              autoFocus
+              ref={focus}
               autoComplete="one-time-code"
               inputMode="numeric"
               value={code}
-              onChange={(e) => setCode(e.target.value)}
+              onInput={(e) => setCode(e.target.value)}
               placeholder="123456"
               className="input font-mono"
             />
@@ -341,10 +338,10 @@ function TwoFactorSection() {
                   : 'To turn 2FA off, enter a code from your authenticator app or a recovery code.'}
               </p>
               <input
-                autoFocus
+                ref={focus}
                 autoComplete="one-time-code"
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onInput={(e) => setCode(e.target.value)}
                 placeholder="123456"
                 className="input font-mono"
               />
@@ -384,7 +381,6 @@ const LOGIN_REASONS = {
   'needs-2fa': 'password ok, waiting for 2FA',
   'totp-totp': 'with 2FA',
   'totp-recovery': 'with a recovery code',
-  passkey: 'with a passkey',
 };
 
 // This device plus the most recent others; the rest behind "Show all".
@@ -638,133 +634,13 @@ function ApiTokensSection() {
           </label>
           <input
             value={newName}
-            onChange={(e) => setNewName(e.target.value)}
+            onInput={(e) => setNewName(e.target.value)}
             placeholder="Capture on my phone, …"
             className="input text-sm"
           />
         </div>
         <button type="submit" disabled={busy} className="btn btn-primary text-sm">
           Generate token
-        </button>
-      </form>
-      {error && <p className="mt-2 text-sm text-[var(--color-danger)]">{error}</p>}
-    </Panel>
-  );
-}
-
-function PasskeysSection() {
-  const [passkeys, setPasskeys] = useState(null);
-  const [busy, setBusy] = useState(false);
-  const [error, setError] = useState('');
-  const [newName, setNewName] = useState('');
-
-  useEffect(() => {
-    listPasskeys()
-      .then(setPasskeys)
-      .catch(() => setPasskeys([]));
-  }, []);
-
-  async function onAdd(e) {
-    e.preventDefault();
-    setBusy(true);
-    setError('');
-    try {
-      await registerPasskey(newName || 'Passkey');
-      const fresh = await listPasskeys();
-      setPasskeys(fresh);
-      setNewName('');
-    } catch (err) {
-      if (err?.name !== 'NotAllowedError') {
-        setError('Could not register passkey.');
-      }
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  async function onDelete(id) {
-    if (!confirm('Remove this passkey?')) return;
-    setBusy(true);
-    setError('');
-    try {
-      await deletePasskey(id);
-      const fresh = await listPasskeys();
-      setPasskeys(fresh);
-    } catch {
-      setError('Could not remove passkey.');
-    } finally {
-      setBusy(false);
-    }
-  }
-
-  if (!passkeysSupported()) {
-    return (
-      <Panel
-        title="Passkeys"
-        description="This browser doesn't support WebAuthn. Open the dashboard in a recent browser to enroll a passkey."
-      />
-    );
-  }
-
-  return (
-    <Panel
-      title="Passkeys"
-      description="Sign in without a password using your device's built-in authenticator (Touch ID, Windows Hello, security key, etc.). A passkey alone is a strong factor — 2FA isn't asked for again on top of it."
-    >
-
-      {passkeys === null ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
-      ) : passkeys.length === 0 ? (
-        <p className="mb-3 text-sm text-[var(--color-text-muted)]">No passkeys yet.</p>
-      ) : (
-        <ul className="mb-3 divide-y divide-[var(--color-border)]">
-          {passkeys.map((k) => (
-            <li
-              key={k.id}
-              className="flex items-center justify-between py-2 text-sm"
-            >
-              <div>
-                <div className="font-medium text-[var(--color-text-primary)]">{k.name}</div>
-                <div className="text-xs text-[var(--color-text-muted)]">
-                  added {day(k.created_at)}
-                  {k.last_used_at && (
-                    <>
-                      {' '}
-                      · last used {day(k.last_used_at)}
-                    </>
-                  )}
-                </div>
-              </div>
-              <button
-                onClick={() => onDelete(k.id)}
-                disabled={busy}
-                className="btn-link btn-link-danger text-xs"
-              >
-                Remove
-              </button>
-            </li>
-          ))}
-        </ul>
-      )}
-
-      <form onSubmit={onAdd} className="flex items-end gap-2">
-        <div className="flex-1">
-          <label className="mb-1 block text-xs text-[var(--color-text-muted)]">
-            Nickname for this device
-          </label>
-          <input
-            value={newName}
-            onChange={(e) => setNewName(e.target.value)}
-            placeholder="iPhone, Yubikey, …"
-            className="input text-sm"
-          />
-        </div>
-        <button
-          type="submit"
-          disabled={busy}
-          className="btn btn-primary text-sm"
-        >
-          Add passkey
         </button>
       </form>
       {error && <p className="mt-2 text-sm text-[var(--color-danger)]">{error}</p>}

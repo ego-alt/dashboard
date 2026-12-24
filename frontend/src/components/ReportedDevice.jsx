@@ -4,7 +4,7 @@ import { PROBLEM_RANK, STATE } from '../lib/state';
 import DeviceCard from './DeviceCard.jsx';
 import { StateDot, UptimeStrip } from './Status.jsx';
 
-/** A device that reports itself (app/device_reporter.py). View only: the
+/** A device that reports itself (device/reporter.py). View only: the
  * dashboard has no way into it. */
 export default function ReportedDevice({ device: d, uptime, now, startOpen, onRemoved }) {
   const up = d.services.filter((s) => s.state === 'up').length;

@@ -1,4 +1,4 @@
-import { useEffect, useRef, useState } from 'react';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 /** True while the tab is visible — polling pauses for a backgrounded tab. */
 export function usePageVisible() {

@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'react';
+import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { containerLogs } from '../api';
 import { time } from '../lib/format';
 import { usePoll } from '../lib/usePoll';

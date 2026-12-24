@@ -1,26 +1,21 @@
-import { useEffect, useState } from 'react';
-import { useNavigate, useSearchParams } from 'react-router-dom';
+import { focus } from '../lib/focus';
+import { useEffect, useState } from 'preact/hooks';
+import { navigate, useAddress } from '../lib/router.jsx';
 import { login, verifyTotp } from '../api';
 import { useAuth } from '../auth.jsx';
-import { passkeysSupported, signInWithPasskey } from '../webauthn';
-
-// Paths this SPA renders itself; anything else under the host (/calendar/,
-// /oauth/consent, …) is another app behind nginx and needs a full page load.
-const SPA_PATHS = new Set(['/', '/admin/monitor', '/admin/users', '/settings', '/login']);
 
 // Only same-origin paths: "//evil.example" and "/\\evil.example" are
 // protocol-relative URLs to another host.
-export function safeNext(raw) {
+function safeNext(raw) {
   if (!raw || !raw.startsWith('/') || raw.startsWith('//') || raw.startsWith('/\\')) {
     return '/';
   }
   return raw;
 }
 
-export default function LoginPage() {
+export default function LoginPage({ pages }) {
   const { user, refresh } = useAuth();
-  const navigate = useNavigate();
-  const [params] = useSearchParams();
+  const { searchParams } = useAddress();
   const [stage, setStage] = useState('credentials'); // 'credentials' | 'totp'
   const [username, setUsername] = useState('');
   const [password, setPassword] = useState('');
@@ -28,22 +23,15 @@ export default function LoginPage() {
   const [error, setError] = useState('');
   const [busy, setBusy] = useState(false);
 
-  const next = safeNext(params.get('next'));
+  const next = safeNext(searchParams.get('next'));
 
-  function goNext() {
-    const path = next.split(/[?#]/)[0];
-    if (SPA_PATHS.has(path)) {
-      navigate(next, { replace: true });
-    } else {
-      window.location.replace(next);
-    }
-  }
-
-  // Already signed in (e.g. sent here by nginx for a page that then worked).
+  // Signed in, now or already: on to where they were going. An address that isn't one of
+  // these pages (/calendar/, /oauth/consent) is another app's, which needs a full load.
   useEffect(() => {
-    if (user) goNext();
-    // eslint-disable-next-line react-hooks/exhaustive-deps
-  }, [user]);
+    if (!user) return;
+    if (next.split(/[?#]/)[0] in pages) navigate(next, { replace: true });
+    else window.location.replace(next);
+  }, [user, next, pages]);
 
   if (user) return null;
 
@@ -58,7 +46,7 @@ export default function LoginPage() {
         setBusy(false);
         return;
       }
-      await refresh(); // sets `user`; the effect above moves on
+      await refresh(); // sets `user`, and the effect above moves on
     } catch (err) {
       setError(
         err.status === 401
@@ -71,31 +59,16 @@ export default function LoginPage() {
     }
   }
 
-  async function onPasskeySignIn() {
-    setBusy(true);
-    setError('');
-    try {
-      await signInWithPasskey();
-      await refresh(); // sets `user`; the effect above moves on
-    } catch (err) {
-      // NotAllowedError is the browser saying "user cancelled" — quiet.
-      if (err?.name !== 'NotAllowedError') {
-        setError('Passkey sign-in failed. Try again or use your password.');
-      }
-      setBusy(false);
-    }
-  }
-
   async function onTotpSubmit(e) {
     e.preventDefault();
     setBusy(true);
     setError('');
     try {
       await verifyTotp(code);
-      await refresh(); // sets `user`; the effect above moves on
+      await refresh(); // sets `user`, and the effect above moves on
     } catch (err) {
       if (err.status === 401 && err.body?.detail === 'no pending session') {
-        // The password step only holds for 5 minutes (MFA_PENDING_TTL).
+        // The password step only holds for 5 minutes.
         backToCredentials('That took more than 5 minutes. Sign in again.');
       } else {
         setError(
@@ -132,10 +105,10 @@ export default function LoginPage() {
                 Username
               </label>
               <input
-                autoFocus
+                ref={focus}
                 autoComplete="username"
                 value={username}
-                onChange={(e) => setUsername(e.target.value)}
+                onInput={(e) => setUsername(e.target.value)}
                 className="input"
               />
             </div>
@@ -147,7 +120,7 @@ export default function LoginPage() {
                 type="password"
                 autoComplete="current-password"
                 value={password}
-                onChange={(e) => setPassword(e.target.value)}
+                onInput={(e) => setPassword(e.target.value)}
                 className="input"
               />
             </div>
@@ -159,23 +132,6 @@ export default function LoginPage() {
             >
               {busy ? 'Signing in…' : 'Sign in'}
             </button>
-            {passkeysSupported() && (
-              <>
-                <div className="my-2 flex items-center gap-3 text-xs text-[var(--color-text-muted)]">
-                  <span className="h-px flex-1 bg-[var(--color-bg-inset)]" />
-                  or
-                  <span className="h-px flex-1 bg-[var(--color-bg-inset)]" />
-                </div>
-                <button
-                  type="button"
-                  onClick={onPasskeySignIn}
-                  disabled={busy}
-                  className="btn btn-secondary w-full"
-                >
-                  Sign in with passkey
-                </button>
-              </>
-            )}
           </form>
         )}
 
@@ -186,11 +142,11 @@ export default function LoginPage() {
                 Code
               </label>
               <input
-                autoFocus
+                ref={focus}
                 autoComplete="one-time-code"
                 inputMode="numeric"
                 value={code}
-                onChange={(e) => setCode(e.target.value)}
+                onInput={(e) => setCode(e.target.value)}
                 className="input font-mono"
                 placeholder="123456"
               />

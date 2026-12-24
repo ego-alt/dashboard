@@ -1,5 +1,5 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
-import { useSearchParams } from 'react-router-dom';
+import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { navigate, useAddress } from '../lib/router.jsx';
 import { apiJson, containerAction, listDevices, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
 import LogsDrawer from '../components/LogsDrawer.jsx';
@@ -23,8 +23,7 @@ const UPTIME_POLL_MS = 60_000;
 // Devices report once a minute.
 const DEVICES_POLL_MS = 15_000;
 
-// Mirrors the backend PROTECTED_CONTAINERS default — controls are hidden for
-// these even for admins; the server is the real backstop (returns 409).
+// The server refuses to stop these (src/routes/containers.rs), so there are no buttons for it.
 const PROTECTED = new Set(['dashboard', 'home-nginx']);
 
 function fmtRate(kbs) {
@@ -64,12 +63,9 @@ function sortContainers(rows) {
 }
 
 function uptimeText(c, now) {
-  if (c.state === 'down') {
-    const s = secondsSince(c.finished_at, now);
-    return s == null ? 'down' : `down ${age(s)}`;
-  }
-  const s = secondsSince(c.started_at, now);
-  return s == null ? '' : `up ${age(s)}`;
+  const s = secondsSince(c.since, now);
+  const word = c.state === 'down' ? 'down' : 'up';
+  return s == null ? (word === 'down' ? word : '') : `${word} ${age(s)}`;
 }
 
 function cpuText(c) {
@@ -88,7 +84,7 @@ function StateCell({ c, pending }) {
     return <span className="text-xs text-[var(--color-text-secondary)]">{VERBS[pending].pending}</span>;
   const s = STATE[c.state] || STATE.unknown;
   return (
-    <span className={`flex items-center gap-1.5 text-xs ${s.text}`} title={c.health ? `health: ${c.health} · docker: ${c.status}` : `docker: ${c.status}`}>
+    <span className={`flex items-center gap-1.5 text-xs ${s.text}`} title={`docker: ${c.status}`}>
       <StateDot state={c.state} />
       {s.label}
     </span>
@@ -135,7 +131,7 @@ function Actions({ c, isAdmin, pending, onAction, onLogs }) {
 export default function MonitorPage() {
   const { user } = useAuth();
   const isAdmin = !!user?.is_admin;
-  const [params, setParams] = useSearchParams();
+  const { pathname, searchParams } = useAddress();
   const [containers, setContainers] = useState(null);
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState(null);
@@ -238,24 +234,10 @@ export default function MonitorPage() {
   const sorted = useMemo(() => (containers ? sortContainers(containers) : []), [containers]);
 
   // ?logs=<name> (from a Services tile) opens that container's logs.
-  const logsName = params.get('logs');
+  const logsName = searchParams.get('logs');
   const logsFor = logsName ? sorted.find((c) => c.name === logsName) : null;
-  const openLogs = useCallback(
-    (c) => setParams((p) => ({ ...Object.fromEntries(p), logs: c.name }), { replace: true }),
-    [setParams],
-  );
-  const closeLogs = useCallback(
-    () =>
-      setParams(
-        (p) => {
-          const next = Object.fromEntries(p);
-          delete next.logs;
-          return next;
-        },
-        { replace: true },
-      ),
-    [setParams],
-  );
+  const openLogs = useCallback((c) => navigate(`${pathname}?logs=${encodeURIComponent(c.name)}`, { replace: true }), [pathname]);
+  const closeLogs = useCallback(() => navigate(pathname, { replace: true }), [pathname]);
 
   useEffect(() => {
     if (!notice) return undefined;

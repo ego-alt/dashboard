@@ -1,34 +1,35 @@
-import { defineConfig } from 'vite'
+import { readdirSync, readFileSync, writeFileSync } from 'node:fs'
+import { join } from 'node:path'
+import { brotliCompressSync, gzipSync } from 'node:zlib'
 import tailwindcss from '@tailwindcss/vite'
-import react from '@vitejs/plugin-react'
+import { defineConfig } from 'vite'
 
-const API_TARGET = process.env.DASHBOARD_API_TARGET || 'http://localhost:8000'
+const SERVER = process.env.DASHBOARD_API_TARGET || 'http://localhost:8000'
 
-// Backend paths the SPA calls same-origin. Proxied in dev so `npm run dev`
-// behaves like production (served behind nginx) without needing CORS.
-// `/login` + `/logout` are also client routes — the bypass returns the SPA
-// shell for browser navigations (Accept: text/html) and only proxies
-// XHR/fetch (Accept: */*) through to the backend.
-const API_PATHS = ['/login', '/logout', '/me', '/auth', '/ping', '/containers', '/stats', '/services', '/users', '/backups', '/uptime', '/devices', '/models']
+// The server's own addresses. A browser opening one of them gets the page (as /login does).
+const ENDPOINTS = ['/login', '/logout', '/me', '/auth', '/ping', '/containers', '/stats', '/services', '/users', '/backups',
+  '/uptime', '/devices', '/models', '/deploy', '/phone-apps', '/system']
 
-function apiProxy() {
-  const proxy = {}
-  for (const path of API_PATHS) {
-    proxy[path] = {
-      target: API_TARGET,
-      changeOrigin: true,
-      bypass(req) {
-        const accept = req.headers.accept || ''
-        if (req.method === 'GET' && accept.includes('text/html')) {
-          return '/index.html'
-        }
-      },
+const proxied = {
+  target: SERVER,
+  bypass: (req) => (req.method === 'GET' && req.headers.accept?.includes('text/html') ? '/index.html' : undefined),
+}
+
+/** Leaves a .br and a .gz beside each text file, so the server never compresses anything. */
+const compress = {
+  name: 'compress',
+  apply: 'build',
+  writeBundle({ dir }) {
+    for (const file of readdirSync(dir, { recursive: true }).filter((f) => /\.(js|css|html|svg)$/.test(f))) {
+      const text = readFileSync(join(dir, file))
+      writeFileSync(join(dir, `${file}.br`), brotliCompressSync(text))
+      writeFileSync(join(dir, `${file}.gz`), gzipSync(text, { level: 9 }))
     }
-  }
-  return proxy
+  },
 }
 
 export default defineConfig({
-  plugins: [tailwindcss(), react()],
-  server: { proxy: apiProxy() },
+  plugins: [tailwindcss(), compress],
+  oxc: { jsx: { runtime: 'automatic', importSource: 'preact' } },
+  server: { proxy: Object.fromEntries(ENDPOINTS.map((path) => [path, proxied])) },
 })

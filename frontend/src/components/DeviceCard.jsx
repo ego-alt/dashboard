@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState } from 'preact/hooks';
 import { StateDot } from './Status.jsx';
 
 // Bars go amber, then red, so a filling disk reads at a glance.
@@ -29,7 +29,6 @@ const gb = (mb) => (mb / 1024).toFixed(1);
 function Metrics({ m }) {
   const memory = m.memory_total ? (100 * m.memory_used) / m.memory_total : null;
   const disk = m.disk_total ? (100 * m.disk_used) / m.disk_total : null;
-  const data = m.data_disk_percent;
   return (
     <dl className="grid grid-cols-2 gap-x-6 gap-y-3 @2xl:grid-cols-4">
       {m.cpu_percent != null && (
@@ -43,9 +42,6 @@ function Metrics({ m }) {
       )}
       {m.cpu_temp_c != null && (
         <Metric label="CPU temp" value={`${m.cpu_temp_c.toFixed(1)} °C`} percent={(m.cpu_temp_c / 85) * 100} colour={tone(m.cpu_temp_c, 70, 80)} />
-      )}
-      {m.data_mount && (
-        <Metric label={`Data ${m.data_mount}`} value={`${m.data_disk_used}/${m.data_disk_total} GB`} percent={data} />
       )}
     </dl>
   );
@@ -72,7 +68,7 @@ export default function DeviceCard({ name, state, note, metrics, message, stale 
               <span className="block text-xs text-[var(--color-text-secondary)]">{note}</span>
             </span>
             <svg viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 text-[var(--color-text-muted)] ${open ? 'rotate-180' : ''}`} aria-hidden>
-              <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" strokeWidth="1.5" />
+              <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
             </svg>
           </button>
           <div className={`min-w-0 flex-1 transition-opacity ${stale ? 'opacity-50' : ''}`}>

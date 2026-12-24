@@ -1,4 +1,4 @@
-import { useState } from 'react';
+import { useState } from 'preact/hooks';
 import { listDevices, modelUsage } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
 import Panel from '../components/Panel.jsx';
@@ -189,7 +189,7 @@ export default function ModelsPage() {
       <div className="mb-4 flex flex-wrap gap-x-5 gap-y-3">
         <label className={label}>
           Period
-          <select className="input" value={period} onChange={(e) => choose(Number(e.target.value))}>
+          <select className="input" value={period} onInput={(e) => choose(Number(e.target.value))}>
             {PERIODS.map((n) => (
               <option key={n} value={n}>
                 Last {n} days
@@ -200,7 +200,7 @@ export default function ModelsPage() {
         {usage && (
           <label className={label}>
             Compare with
-            <select className="input" value={against} onChange={(e) => setAgainst(e.target.value)}>
+            <select className="input" value={against} onInput={(e) => setAgainst(e.target.value)}>
               {usage.prices.map((p) => (
                 <option key={p.id} value={p.id}>
                   {p.name}

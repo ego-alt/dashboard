@@ -42,16 +42,16 @@ function BookIcon() {
       <path
         d="M4 19.5A2.5 2.5 0 0 1 6.5 17H20"
         stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
       />
       <path
         d="M6.5 2H20v20H6.5A2.5 2.5 0 0 1 4 19.5v-15A2.5 2.5 0 0 1 6.5 2Z"
         stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
       />
     </svg>
   );
@@ -63,9 +63,9 @@ function CalendarIcon() {
       <path
         d="M8 2v4M16 2v4M3 10h18M5 4h14a2 2 0 0 1 2 2v14a2 2 0 0 1-2 2H5a2 2 0 0 1-2-2V6a2 2 0 0 1 2-2Z"
         stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
       />
     </svg>
   );
@@ -77,12 +77,12 @@ function MusicIcon() {
       <path
         d="M9 18V5l12-2v13"
         stroke="currentColor"
-        strokeWidth="1.75"
-        strokeLinecap="round"
-        strokeLinejoin="round"
+        stroke-width="1.75"
+        stroke-linecap="round"
+        stroke-linejoin="round"
       />
-      <circle cx="6" cy="18" r="3" stroke="currentColor" strokeWidth="1.75" />
-      <circle cx="18" cy="16" r="3" stroke="currentColor" strokeWidth="1.75" />
+      <circle cx="6" cy="18" r="3" stroke="currentColor" stroke-width="1.75" />
+      <circle cx="18" cy="16" r="3" stroke="currentColor" stroke-width="1.75" />
     </svg>
   );
 }

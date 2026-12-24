@@ -72,40 +72,6 @@ export async function disableTotp(code) {
   return postForm('/auth/totp/disable', { code });
 }
 
-// ---------- WebAuthn / passkeys ----------
-
-export async function registerPasskeyBegin() {
-  return apiJson('/auth/webauthn/register/begin', { method: 'POST' });
-}
-
-export async function registerPasskeyFinish(body) {
-  return apiJson('/auth/webauthn/register/finish', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-}
-
-export async function listPasskeys() {
-  return apiJson('/auth/webauthn/credentials');
-}
-
-export async function deletePasskey(id) {
-  return apiJson(`/auth/webauthn/credentials/${id}`, { method: 'DELETE' });
-}
-
-export async function loginPasskeyBegin() {
-  return apiJson('/auth/webauthn/login/begin', { method: 'POST' });
-}
-
-export async function loginPasskeyFinish(body) {
-  return apiJson('/auth/webauthn/login/finish', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(body),
-  });
-}
-
 // ---------- API tokens (for native apps, e.g. Capture) ----------
 
 export async function listApiTokens() {
@@ -267,7 +233,7 @@ export async function deployLog(name, tail = 300) {
   return apiJson(`/deploy/apps/${encodeURIComponent(name)}/log?tail=${tail}`);
 }
 
-// ---------- Phone apps (Services; see app/routes/phone_apps.py) ----------
+// ---------- Phone apps (Services; see src/routes/phone_apps.rs) ----------
 
 export async function phoneApps() {
   return apiJson('/phone-apps');

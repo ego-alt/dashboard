@@ -1,4 +1,4 @@
-import { NavLink } from 'react-router-dom';
+import { NavLink } from '../lib/router.jsx';
 import PageHeader from './PageHeader.jsx';
 
 const TABS = [
@@ -16,10 +16,9 @@ export default function MonitorHeader({ aside }) {
           <NavLink
             key={t.to}
             to={t.to}
-            end
-            className={({ isActive }) =>
+            className={(here) =>
               `-mb-px border-b-2 py-2 text-sm ${
-                isActive
+                here
                   ? 'border-[var(--color-accent)] text-[var(--color-text-primary)]'
                   : 'border-transparent text-[var(--color-text-secondary)] hover:text-[var(--color-text-primary)]'
               }`
