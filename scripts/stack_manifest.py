@@ -24,14 +24,17 @@ homestack.toml (everything but `title` is optional):
     health = "/healthz"              # a path that answers 2xx when the app is up
     data = "/app/instance"           # a folder kept across deploys
                                      # (on the Pi: <stack>/<name>/instance)
+    folders = ["books"]              # the device's shared folders it uses, each at /data/<folder>;
+                                     # it runs only where they are (FOLDER_BOOKS in the device's .env)
+    path = "music"                   # its address, when it isn't the repo's name
 
     [env]                            # extra environment; "${VAR}" reads the Pi's .env
     FETCH_EVERY_MINUTES = "15"
 
-The app is served at /<name>/ (its repo's name) behind the dashboard's
+The app is served at /<path>/ (its repo's name unless it sets one) behind the dashboard's
 sign-in. Every request carries X-Forwarded-User (who) and X-Forwarded-Prefix
-(/<name>), and the container gets APPLICATION_ROOT=/<name> and
-AUTH_PROXY_HEADER=X-Forwarded-User.
+(/<path>), and the container gets APPLICATION_ROOT=/<path> and
+AUTH_PROXY_HEADER=X-Forwarded-User. Private settings go in a .env beside the clone on the Pi.
 
 Standard library only: the Pi's deploy script uses this. The Deploy tab goes by the
 same rules (src/manifest.rs); tests/manifests.json holds both to them.
@@ -41,7 +44,7 @@ import tomllib
 
 NAME_RE = re.compile(r"^[a-z][a-z0-9-]{1,30}$")
 # Routes the stack already uses, and containers it already runs.
-RESERVED = {"dashboard", "library", "calendar", "music", "tapes", "mcp", "nginx", "home-nginx",
+RESERVED = {"dashboard", "mcp", "nginx", "home-nginx",
             "api", "auth", "login", "logout", "oauth", "static", "assets", "admin", "settings",
             "monitor", "users", "me", "backups", "deploy", "healthz", "ping", "authorize", "token",
             "register", "revoke"}
@@ -50,6 +53,7 @@ _PACKAGE = re.compile(r"^[a-zA-Z][a-zA-Z0-9_]*(\.[a-zA-Z][a-zA-Z0-9_]*)+$")
 ICON_MAX_BYTES = 64 * 1024
 TILE_BG = "#141d28"                  # the dashboard's --color-bg-inset, behind every tile icon
 _HEX = re.compile(r"^#[0-9a-fA-F]{6}$")
+_FOLDER = re.compile(r"^[a-z]+$")
 _ENV_KEY = re.compile(r"^[A-Z_][A-Z0-9_]*$")
 
 
@@ -99,6 +103,12 @@ def parse(text: str) -> dict:
     data = raw.get("data")
     if data is not None and not (isinstance(data, str) and data.startswith("/")):
         raise ManifestError("data must be an absolute path inside the container, like /app/instance.")
+    folders = raw.get("folders", [])
+    if not isinstance(folders, list) or not all(isinstance(f, str) and _FOLDER.match(f) for f in folders):
+        raise ManifestError('folders must be a list of names, like ["books"].')
+    path = raw.get("path", "")
+    if not isinstance(path, str) or (path and name_problem(path)):
+        raise ManifestError("path must be lowercase letters, digits and dashes, and not one the stack uses.")
     icon = str(raw.get("icon", "")).strip()
     if icon and not (icon.endswith(".svg") and not icon.startswith("/") and ".." not in icon.split("/")):
         raise ManifestError("icon must be the path of an .svg file in the repo, like icon.svg.")
@@ -120,5 +130,7 @@ def parse(text: str) -> dict:
         "port": port,
         "health": health,
         "data": data,
+        "folders": folders,
+        "path": path,
         "env": {k: str(v) for k, v in env.items()},
     }

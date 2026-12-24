@@ -68,6 +68,28 @@ def test_render_compose_and_routes(tmp_path):
     assert "services: {}" in (state_dir / "generated" / "compose.apps.yml").read_text()
 
 
+def test_an_app_runs_only_where_its_folders_are(tmp_path, capsys):
+    stack, state_dir = tmp_path / "stack", tmp_path / "state"
+    (state_dir / "apps").mkdir(parents=True)
+    (stack / "dashboard").mkdir(parents=True)
+    for name, extra in {"tapes": 'path = "music"\nfolders = ["music"]', "films": 'folders = ["films"]'}.items():
+        (stack / name).mkdir()
+        (stack / name / "homestack.toml").write_text(f'title = "{name}"\ndata = "/app/instance"\n{extra}\n')
+        (state_dir / "apps" / f"{name}.json").write_text(json.dumps({"name": name, "repo": f"ego-alt/{name}"}))
+    (stack / "dashboard" / ".env").write_text("SECRET=x\nFOLDER_MUSIC=/mnt/tapes\nFOLDER_BOOKS=\n")
+
+    stack_render.render(state_dir, stack)
+    compose = (state_dir / "generated" / "compose.apps.yml").read_text()
+    assert '"/mnt/tapes:/data/music"' in compose and "films" not in compose
+    assert 'homehub.route: "/music/"' in compose and 'APPLICATION_ROOT: "/music"' in compose
+    assert f'path: "{stack / "tapes" / ".env"}"' in compose and "required: false" in compose
+    assert [p.name for p in (state_dir / "generated" / "nginx").iterdir()] == ["tapes.locations"]
+    route = (state_dir / "generated" / "nginx" / "tapes.locations").read_text()
+    assert "location /music/ {" in route and "location = /music/healthz {" in route and "http://tapes:8000;" in route
+    assert json.loads((state_dir / "generated" / "folders.json").read_text()) == ["music"]
+    assert "films needs folders this device doesn't have: films" in capsys.readouterr().err
+
+
 def test_an_app_without_a_manifest_gets_no_route_yet(tmp_path):
     (tmp_path / "state" / "apps").mkdir(parents=True)
     (tmp_path / "state" / "apps" / "new.json").write_text(json.dumps({"name": "new-app", "repo": "ego-alt/new-app"}))
@@ -79,9 +101,9 @@ def test_every_route_that_says_who_you_are_sends_the_secret_too():
     """An app trusts X-Forwarded-User only with X-Internal-Auth (docs/APPS.md, the contract), so
     a route that passes one on without the other would sign everyone out of that app."""
     conf = (ROOT / "nginx" / "conf.d" / "home.conf").read_text()
-    blocks = conf.split("location ")[1:]
-    named = [b for b in blocks if "X-Forwarded-User $user;" in b]
-    assert len(named) >= 3 and all("X-Internal-Auth $internal_auth;" in b for b in named)
+    routes = conf + stack_render.nginx_locations("situation", stack_manifest.parse('title = "Situation"'))
+    named = [b for b in routes.split("location ")[1:] if "X-Forwarded-User $user;" in b]
+    assert len(named) == 1 and all("X-Internal-Auth $internal_auth;" in b for b in named)
     assert "include /etc/nginx/internal/*.conf;" in conf
     template = (ROOT / "nginx" / "templates" / "internal-auth.conf.template").read_text()
     assert '"${INTERNAL_AUTH_SECRET}"' in template and "$internal_auth" in template

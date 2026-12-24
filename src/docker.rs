@@ -41,6 +41,10 @@ pub struct Container {
     pub labels: HashMap<String, String>,
 }
 
+fn yes(label: &str) -> bool {
+    ["1", "true", "yes", "on"].contains(&label.trim().to_lowercase().as_str())
+}
+
 impl Container {
     pub fn name(&self) -> &str {
         self.names.first().map_or("", |n| n.trim_start_matches('/'))
@@ -66,7 +70,7 @@ impl Container {
 
     /// Whether it has a tile on Services.
     pub fn on_services(&self) -> bool {
-        self.label("enable").is_some_and(|v| ["1", "true", "yes", "on"].contains(&v.to_lowercase().as_str()))
+        self.label("enable").is_some_and(yes)
     }
 }
 
@@ -176,9 +180,11 @@ impl Docker {
         .await)
     }
 
-    /// The name behind a name or an id, however it was written.
-    pub async fn name_of(&self, id: &str) -> Result<String> {
-        Ok(self.inspect(id).await?["Name"].as_str().unwrap_or("").trim_start_matches('/').to_string())
+    /// The name behind a name or an id, however it was written, and whether it's an app.
+    pub async fn identify(&self, id: &str) -> Result<(String, bool)> {
+        let facts = self.inspect(id).await?;
+        let name = facts["Name"].as_str().unwrap_or("").trim_start_matches('/').to_string();
+        Ok((name, facts["Config"]["Labels"]["homehub.enable"].as_str().is_some_and(yes)))
     }
 
     pub async fn act(&self, id: &str, verb: &str) -> Result<()> {

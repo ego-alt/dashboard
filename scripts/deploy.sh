@@ -2,8 +2,8 @@
 # Pull-based deploy for the home stack. Run every few minutes by the
 # home-stack-deploy systemd timer (install with scripts/install-deploy-timer.sh).
 #
-# For each repo (dashboard, library, calendar, tapes, and every app enabled in
-# the dashboard's Deploy tab), sitting side by side in one folder:
+# For each repo (the dashboard, and every app enabled in its Deploy tab),
+# sitting side by side in one folder:
 #   1. fetch its deploy branch; stop if nothing new
 #   2. only continue if the new commit's CI workflow passed on GitHub
 #   3. fast-forward, then restart that one service on the image CI built and
@@ -47,9 +47,6 @@ REQUIRE_CI=${DEPLOY_REQUIRE_CI:-1}
 # repo folder : deploy branch : compose service : container name
 REPOS=(
   "dashboard:master:dashboard:dashboard"
-  "library:master:library:library"
-  "calendar:master:calendar:calendar"
-  "tapes:main:music:music"
 )
 
 mkdir -p "$STATE_DIR"/{apps,requests,logs,generated/nginx}

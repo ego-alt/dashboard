@@ -23,10 +23,19 @@ accent = "#ffb020"               # that colour; it must stand out on the dark ti
 port = 8000                      # the port the container listens on (default 8000)
 health = "/healthz"              # answers 2xx when the app is up (default /healthz)
 data = "/app/instance"           # a folder kept across deploys, at <stack>/<name>/instance on the Pi
+folders = ["books"]              # the device's shared folders it uses, each at /data/<folder>
+path = "music"                   # its address, when it isn't the repo's name (only Tapes, at /music/)
 
 [env]                            # more environment; "${VAR}" reads the dashboard's .env on the Pi
 FETCH_EVERY_MINUTES = "15"
 ```
+
+This file is the only place an app is described: the compose service, the nginx route, the tile and the Deploy row are all made from it. Two things stay out of it:
+
+- **Private settings** (keys, the model to use) go in a `.env` beside the app's clone on the Pi, which its container reads.
+- **Where a shared folder is** belongs to the device: a `FOLDER_BOOKS=/mnt/backup/books` line in the dashboard's `.env`. An app that needs a folder the device doesn't have can't be added there.
+
+How the app starts belongs to its `Dockerfile`: the command, any migrations and a `HEALTHCHECK`.
 
 The rules live in `src/manifest.rs` for the Deploy tab and `scripts/stack_manifest.py` for the Pi; `tests/manifests.json` holds both to them.
 
@@ -36,7 +45,7 @@ What the stack gives every app:
 
 - **Sign-in.** nginx lets a request through only with a dashboard session (or a dashboard API token, for native apps), and adds `X-Forwarded-User`: who it is. Deciding which apps a user may open belongs here too, once it's built, so apps never need to know.
 - **Signed out.** When the session ends, nginx answers the page's requests with a 401 and `X-Signed-Out: 1`, and a full page load goes to the dashboard's sign-in.
-- **Its own path:** `/<name>/`, with the prefix removed before the request reaches the app and passed as `X-Forwarded-Prefix`. `APPLICATION_ROOT` is set to `/<name>` (in Flask, `ProxyFix(x_prefix=1)` makes `url_for` use it).
+- **Its own path:** `/<name>/` (or its `path`), with the prefix removed before the request reaches the app and passed as `X-Forwarded-Prefix`. `APPLICATION_ROOT` is set to `/<name>` (in Flask, `ProxyFix(x_prefix=1)` makes `url_for` use it).
 - **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, `INTERNAL_AUTH_SECRET` (empty until the Pi's `.env` sets it), and anything under `[env]`.
 - **A secret with the user header.** nginx and `mcp` send `X-Internal-Auth: <INTERNAL_AUTH_SECRET>` alongside `X-Forwarded-User` (nginx renders it from `nginx/templates/` into a tmpfs at start).
 - **Deploys, rollbacks and backups** (below), and websockets passed through.
@@ -104,7 +113,7 @@ All the repos sit side by side on the Pi, and each runs CI on GitHub on every pu
 
 The Pi **pulls** its deploys; nothing pushes to it. A systemd timer runs `scripts/deploy.sh` every 5 minutes, and a path unit runs it at once when the dashboard asks ("Deploy now"). For each repo it:
 
-1. fetches the deploy branch (`main` for tapes and situation, `master` for the rest);
+1. fetches the deploy branch (the repo's default when the app was added);
 2. stops unless there's a new commit **and** that commit's CI run passed (`scripts/ci.py` decides, by the same rule the Deploy tab uses: a run cancelled by a newer push doesn't count). A repo that matches GitHub but whose container runs another commit's image (after a reset by hand) is redeployed;
 3. fast-forwards, pulls the image CI published for that commit (tagged as the service's local `<service>:dev`) and restarts only that service; a repo with no image for the commit is built on the Pi instead. The last two pulled images of each repo are kept, for a rollback. A dashboard change also re-applies `docker-compose.yml` to the other services, reloads nginx (waiting for it if recreating its dependencies restarted it), and rebuilds the `mcp` container. Every run ends by starting nginx if it's found stopped, since it's the way in to everything. That last step is best-effort: a broken `mcp` shows as failed and never rolls the dashboard back, and "Deploy now" on its row starts just it again;
 4. waits for the container's health check. If it doesn't come up healthy, it rolls back to the previous commit (pulling that commit's image), and won't retry the bad commit until a newer one lands. If the rollback doesn't come up either, it tries the rollback again every 30 minutes.

@@ -56,6 +56,8 @@ CREATE TABLE IF NOT EXISTS uptime_hours (
     PRIMARY KEY (name, hour)
 );
 CREATE INDEX IF NOT EXISTS ix_uptime_hours_hour ON uptime_hours (hour);
+-- Tapes' container was called music until December 2026.
+UPDATE OR IGNORE uptime_hours SET name = 'tapes' WHERE name = 'music';
 
 CREATE TABLE IF NOT EXISTS devices (
     id INTEGER PRIMARY KEY,

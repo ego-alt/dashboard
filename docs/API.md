@@ -26,7 +26,7 @@ Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show
 | `/users/{id}` | DELETE | admin | Delete a user (purges their sessions and tokens) |
 | `/services` | GET | user | Hub tiles from `homehub.*` Docker labels, with state (up/starting/degraded/down) and since when; 503 with the last known tiles when Docker is unreachable |
 | `/containers` | GET | admin | Containers with their state, since when, and restart count (`?stats=1` adds CPU, memory, network) |
-| `/containers/{id}/start\|stop\|restart` | POST | admin | Container lifecycle (refuses the protected gateway containers with 409) |
+| `/containers/{id}/start\|stop\|restart` | POST | admin | Container lifecycle. Only apps stop; a part of the stack answers 409 |
 | `/containers/{id}/logs` | GET | admin | Recent log lines (`?tail=`) |
 | `/uptime` | GET | user | Uptime strips: `days=1` → 24 hourly buckets, else daily; `tz` = the viewer's UTC offset in minutes |
 | `/stats/system` | GET | admin | Host CPU, memory, disk, temperature |

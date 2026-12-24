@@ -17,7 +17,7 @@ from dataclasses import dataclass, field
 
 APPS = {
     "calendar": ("CALENDAR_URL", "http://calendar:5002"),
-    "tapes": ("TAPES_URL", "http://music:5003"),
+    "tapes": ("TAPES_URL", "http://tapes:5003"),
     "library": ("LIBRARY_URL", "http://library:5001"),
     "situation": ("SITUATION_URL", "http://situation:8000"),
     "web": ("SEARXNG_URL", "http://searxng:8080"),

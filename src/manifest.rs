@@ -12,10 +12,6 @@ const TILE: &str = "#141d28";
 /// Addresses the stack uses already.
 const RESERVED: &[&str] = &[
     "dashboard",
-    "library",
-    "calendar",
-    "music",
-    "tapes",
     "mcp",
     "nginx",
     "home-nginx",
@@ -52,6 +48,10 @@ pub struct Manifest {
     pub port: i64,
     pub health: String,
     pub data: Option<String>,
+    /// The device's shared folders it uses, each at /data/<folder>.
+    pub folders: Vec<String>,
+    /// Its address, when that isn't the repo's name.
+    pub path: String,
     pub env: BTreeMap<String, String>,
 }
 
@@ -102,6 +102,15 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
     must(health.starts_with('/'), "health must be a path starting with /.")?;
     let data = raw.get("data").map(|d| d.as_str().filter(|d| d.starts_with('/')).map(str::to_string));
     must(data != Some(None), "data must be an absolute path inside the container, like /app/instance.")?;
+    let folder =
+        |f: &Value| f.as_str().filter(|f| !f.is_empty() && f.bytes().all(|b| b.is_ascii_lowercase())).map(str::to_string);
+    let folders = match raw.get("folders") {
+        None => Some(vec![]),
+        Some(list) => list.as_array().and_then(|l| l.iter().map(folder).collect()),
+    };
+    let folders: Vec<String> = folders.ok_or("folders must be a list of names, like [\"books\"].")?;
+    let path = raw.get("path").map_or(Some(""), Value::as_str).filter(|p| p.is_empty() || name_problem(p).is_none());
+    let path = path.ok_or("path must be lowercase letters, digits and dashes, and not one the stack uses.")?;
     let icon = word("icon", "");
     let inside = icon.ends_with(".svg") && !icon.starts_with('/') && !icon.split('/').any(|p| p == "..");
     must(icon.is_empty() || inside, "icon must be the path of an .svg file in the repo, like icon.svg.")?;
@@ -126,6 +135,8 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
         port,
         health,
         data: data.flatten(),
+        folders,
+        path: path.into(),
         env,
     })
 }

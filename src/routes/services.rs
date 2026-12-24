@@ -32,7 +32,6 @@ pub struct Tile {
     name: String,
     title: String,
     route: String,
-    icon: Option<String>,
     icon_url: Option<String>,
     description: Option<String>,
     accent: Option<String>,
@@ -44,7 +43,7 @@ pub struct Tile {
 #[derive(Default)]
 pub struct LastSeen(Mutex<Vec<Tile>>);
 
-/// An added app's own icon, which the deploy script copies out of its repo.
+/// An app's own icon, which the deploy script copies out of its repo.
 fn icon_path(app: &App, name: &str) -> Option<PathBuf> {
     let path = app.config.deploy.join(format!("generated/icons/{name}.svg"));
     (valid_name(name) && path.is_file()).then_some(path)
@@ -56,7 +55,6 @@ async fn tile(app: &App, c: &Container) -> Option<Tile> {
         name: c.name().into(),
         title: c.title().into(),
         route: label("route")?,
-        icon: label("icon"),
         icon_url: icon_path(app, c.name()).map(|_| format!("/services/{}/icon.svg", c.name())),
         description: label("description"),
         accent: label("accent").filter(|a| valid_colour(a)),

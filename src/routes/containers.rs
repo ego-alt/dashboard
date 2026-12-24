@@ -1,6 +1,7 @@
 //! Monitor's containers (their state, logs, and start, stop and restart) and the Pi itself.
 
 use std::sync::Arc;
+use std::time::Duration;
 
 use axum::extract::{Path, Query, State};
 use axum::response::IntoResponse;
@@ -14,8 +15,8 @@ use crate::App;
 use crate::auth::Admin;
 use crate::error::{Result, refuse};
 
-/// Stopping either would cut off the very page that asked.
-const PROTECTED: &[&str] = &["dashboard", "home-nginx"];
+/// What carries this very request: they restart just after it's answered.
+const CARRIERS: &[&str] = &["dashboard", "home-nginx"];
 
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
@@ -45,10 +46,19 @@ async fn act(State(app): Ctx, _: Admin, Path((id, verb)): Path<(String, String)>
     if !["start", "stop", "restart"].contains(&verb.as_str()) {
         return Err(refuse(404, "no such action"));
     }
-    // Asked by its real name, so its long id doesn't get past the list.
-    let name = app.docker.name_of(checked(&id)?).await?;
-    if PROTECTED.contains(&name.as_str()) {
-        return Err(refuse(409, format!("refusing to {verb} '{name}': protected gateway container")));
+    // Known by its real name, so its long id doesn't get past the rules.
+    let (name, is_app) = app.docker.identify(checked(&id)?).await?;
+    if verb == "stop" && !is_app {
+        return Err(refuse(409, format!("{name} is part of the stack: it restarts, but doesn't stop.")));
+    }
+    if CARRIERS.contains(&name.as_str()) {
+        tokio::spawn(async move {
+            tokio::time::sleep(Duration::from_millis(500)).await;
+            if let Err(e) = app.docker.act(&name, &verb).await {
+                eprintln!("{verb} {name}: {e:?}");
+            }
+        });
+        return Ok(done());
     }
     app.docker.act(&id, &verb).await?;
     Ok(done())

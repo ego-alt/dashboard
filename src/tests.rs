@@ -619,19 +619,31 @@ async fn containers_come_with_their_readings() {
 }
 
 #[tokio::test]
-async fn containers_start_and_stop_but_never_the_gateway() {
+async fn apps_stop_and_the_stack_only_restarts() {
     let home = Home::new().await;
-    for name in ["dashboard", "home-nginx", "tapes"] {
-        home.docker.put(&format!("/containers/{name}/json"), json!({"Name": format!("/{name}")}));
-        home.docker.put(&format!("/containers/{name}/stop"), "");
+    for (name, labels) in [("tapes", json!({"homehub.enable": "true"})), ("mcp", json!({})), ("dashboard", json!({}))] {
+        let facts = json!({"Name": format!("/{name}"), "Config": {"Labels": labels}}).to_string();
+        home.docker.put(&format!("/containers/{name}/json"), &facts);
+        home.docker.put(&format!("/containers/{name}-id/json"), &facts);
+        for verb in ["stop", "restart"] {
+            home.docker.put(&format!("/containers/{name}/{verb}"), "");
+        }
     }
-    home.docker.put("/containers/abc123/json", json!({"Name": "/dashboard"}));
     let mut root = home.admin().await;
     assert_eq!(root.post("/containers/tapes/stop", &[]).await.json(), json!({"ok": true}));
-    for id in ["dashboard", "home-nginx", "abc123"] {
+    for id in ["mcp", "mcp-id", "dashboard", "dashboard-id"] {
         assert_eq!(root.post(&format!("/containers/{id}/stop"), &[]).await.status, 409, "{id}");
     }
     assert_eq!(home.docker.asked("/stop"), 1);
+    assert_eq!(root.post("/containers/mcp/restart", &[]).await.status, 200);
+    assert_eq!(home.docker.asked("/mcp/restart"), 1);
+
+    // The dashboard answers first, then restarts.
+    assert_eq!(root.post("/containers/dashboard-id/restart", &[]).await.status, 200);
+    assert_eq!(home.docker.asked("/dashboard/restart"), 0);
+    tokio::time::sleep(std::time::Duration::from_millis(800)).await;
+    assert_eq!(home.docker.asked("/dashboard/restart"), 1);
+
     assert_eq!(root.post("/containers/gone/start", &[]).await.detail(), "no such thing");
     assert_eq!(root.post("/containers/tapes/kill", &[]).await.status, 404);
     assert_eq!(root.post("/containers/..%2Fimages/start", &[]).await.status, 400);
@@ -794,21 +806,26 @@ const READY: Files = &[
 #[tokio::test]
 async fn the_deploy_tab_shows_the_pi_and_github_apart() {
     let home = Home::new().await;
-    home.docker.put("/containers/json", json!([container("music", "running", "Up", json!({}))]));
+    home.docker.put("/containers/json", json!([container("tapes", "running", "Up", json!({}))]));
+    home.write("apps/tapes.json", &json!({"name": "tapes", "repo": "ego-alt/tapes", "title": "Tapes"}).to_string());
+    home.write("phone-apps/scanner.json", &json!({"name": "scanner", "repo": "ego-alt/scanner"}).to_string());
     home.write("status.json", &json!({
         "_heads": {"dashboard": "abc", "tapes": "old"}, "tapes": {"state": "rolled-back", "sha": "bad", "at": "2026-12-24T01:02:03+00:00"},
     }).to_string());
     let mut root = home.admin().await;
     let list = root.get("/deploy/apps").await.json();
     let names: Vec<_> = list["apps"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["dashboard", "mcp", "library", "calendar", "tapes"]);
-    assert_eq!((&list["apps"][1]["running"], &list["apps"][1]["part_of"]), (&json!("abc"), &json!("dashboard")));
-    let tapes = &list["apps"][4];
+    assert_eq!(names, ["tapes", "scanner", "dashboard", "mcp"]);
+    assert_eq!((&list["apps"][3]["running"], &list["apps"][3]["part_of"]), (&json!("abc"), &json!("dashboard")));
+    let tapes = &list["apps"][0];
     assert_eq!(
         (&tapes["running"], &tapes["pi"]["sha"], &tapes["container"]["state"], &tapes["latest"]),
         (&json!("old"), &json!("bad"), &json!("up"), &Value::Null)
     );
-    assert_eq!(home.github.asked.lock().unwrap().iter().filter(|a| !a.contains("/range/")).count(), 0);
+    assert_eq!(
+        home.github.asked.lock().unwrap().iter().filter(|a| !a.contains("/range/") && !a.contains("/releases")).count(),
+        0
+    );
 
     home.github.put(
         "/repos/ego-alt/dashboard/commits/master",
@@ -822,7 +839,7 @@ async fn the_deploy_tab_shows_the_pi_and_github_apart() {
     assert_eq!(latest["dashboard"], json!({"sha": "def", "message": "small/fix", "at": "2026-12-24T01:00:00Z", "ci": "passed"}));
     assert_eq!((&latest["mcp"], &latest["tapes"]), (&latest["dashboard"], &Value::Null));
     assert_eq!(home.github.asked("/repos/ego-alt/dashboard/commits/master"), 1);
-    assert_eq!(root.get("/deploy/apps").await.json()["apps"][0]["latest"]["sha"], "def");
+    assert_eq!(root.get("/deploy/apps").await.json()["apps"][2]["latest"]["sha"], "def");
 
     home.write("logs/dashboard.log", &(0..500).map(|i| format!("line {i}\n")).collect::<String>());
     assert_eq!(root.get("/deploy/apps/mcp/log?tail=2").await.json()["lines"], json!(["line 498", "line 499"]));
@@ -832,7 +849,11 @@ async fn the_deploy_tab_shows_the_pi_and_github_apart() {
 #[tokio::test]
 async fn an_app_joins_and_leaves() {
     let home = Home::new().await;
-    home.repos(&[("situation", false, READY), ("half-done", false, &[("Dockerfile", "FROM scratch")]), ("library", false, &[])]);
+    home.repos(&[
+        ("situation", false, READY),
+        ("half-done", false, &[("Dockerfile", "FROM scratch")]),
+        ("dashboard", false, &[]),
+    ]);
     let mut root = home.admin().await;
     let offered = root.get("/deploy/repos").await.json();
     assert_eq!(offered["repos"].as_array().unwrap().iter().map(|r| &r["name"]).collect::<Vec<_>>(), ["situation", "half-done"]);
@@ -859,14 +880,32 @@ async fn an_app_joins_and_leaves() {
         (&json!("ego-alt/situation"), &json!("main"), &json!("root"))
     );
     assert!(home.deploy("requests/situation").exists());
-    assert_eq!(root.get("/deploy/apps").await.json()["apps"][5]["queued"], true);
+    assert_eq!(root.get("/deploy/apps").await.json()["apps"][0]["queued"], true);
     assert_eq!(root.get("/deploy/repos/situation/check").await.json()["checks"][0]["detail"], "Already on the stack.");
 
     assert_eq!(root.post("/deploy/apps/mcp/deploy", &[]).await.status, 202);
     assert!(home.deploy("requests/mcp").exists());
-    assert_eq!(root.delete("/deploy/apps/library").await.status, 404);
+    assert_eq!(root.delete("/deploy/apps/dashboard").await.status, 404);
     assert_eq!(root.delete("/deploy/apps/situation").await.json(), json!({"removed": "situation"}));
     assert!(!home.deploy("apps/situation.json").exists());
+}
+
+#[tokio::test]
+async fn an_app_needs_its_folders_and_an_address_of_its_own() {
+    let home = Home::new().await;
+    let toml = "title = \"Radio\"\npath = \"music\"\nfolders = [\"music\", \"films\"]\n";
+    home.repos(&[("radio", false, &[("Dockerfile", "x"), ("homestack.toml", toml), (".github/workflows/ci.yml", "x")])]);
+    home.write("generated/folders.json", "[\"books\", \"music\"]");
+    let tile = json!({"homehub.enable": "true", "homehub.route": "/music/"});
+    home.docker.put("/containers/json", json!([container("tapes", "running", "Up", tile)]));
+    let mut root = home.admin().await;
+    let check = root.get("/deploy/repos/radio/check").await.json();
+    let problems: Vec<_> = check["checks"].as_array().unwrap().iter().map(|c| &c["detail"]).filter(|d| *d != "").collect();
+    assert_eq!(problems, ["/music/ is another app's address.", "The Pi has no shared folder called films."]);
+
+    home.write("generated/folders.json", "[\"films\", \"music\"]");
+    home.docker.put("/containers/json", json!([]));
+    assert_eq!(root.get("/deploy/repos/radio/check").await.json()["ok"], true);
 }
 
 #[tokio::test]

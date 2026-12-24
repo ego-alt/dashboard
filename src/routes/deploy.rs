@@ -72,45 +72,38 @@ pub fn added(app: &App, folder: &str) -> Vec<Added> {
     apps
 }
 
-/// Something the Pi deploys: one of the stack's own, or an app added here.
+/// Something the Pi deploys: an app added here, or a part of the stack itself. Each one's
+/// container has its name.
 struct Deployed {
     name: String,
     title: String,
     repo: String,
     branch: String,
-    container: String,
     kind: &'static str,
     /// Deployed with another: the MCP server comes with the dashboard.
     part_of: Option<&'static str>,
 }
 
+/// The apps, then the stack.
 fn deployed(app: &App) -> Vec<Deployed> {
-    let core = |name: &str, title: &str, repo: &str, branch: &str, container: &str| Deployed {
-        name: name.into(),
-        title: title.into(),
-        repo: format!("{}/{repo}", app.config.github_owner),
-        branch: branch.into(),
-        container: container.into(),
-        kind: "core",
-        part_of: None,
-    };
-    let mut apps = vec![
-        core("dashboard", "Dashboard", "dashboard", "master", "dashboard"),
-        Deployed { part_of: Some("dashboard"), ..core("mcp", "MCP server", "dashboard", "master", "mcp") },
-        core("library", "Library", "library", "master", "library"),
-        core("calendar", "Calendar", "calendar", "master", "calendar"),
-        core("tapes", "Tapes", "tapes", "main", "music"),
-    ];
-    apps.extend(added(app, "apps").into_iter().map(|a| Deployed {
-        container: a.name.clone(),
+    let apps = added(app, "apps").into_iter().map(|a| Deployed {
         title: if a.title.is_empty() { a.name.clone() } else { a.title },
         name: a.name,
         repo: a.repo,
         branch: a.branch,
         kind: "app",
         part_of: None,
-    }));
-    apps
+    });
+    let stack =
+        [("dashboard", "Dashboard", None), ("mcp", "MCP server", Some("dashboard"))].map(|(name, title, part_of)| Deployed {
+            name: name.into(),
+            title: title.into(),
+            repo: format!("{}/dashboard", app.config.github_owner),
+            branch: "master".into(),
+            kind: "stack",
+            part_of,
+        });
+    apps.chain(stack).collect()
 }
 
 /// Asks the deploy script to run now.
@@ -143,8 +136,8 @@ pub async fn rows(app: &Arc<App>) -> Vec<Value> {
             json!({
                 "running": status["_heads"][a.part_of.unwrap_or(&a.name)],
                 "pi": pi["state"].is_string().then(|| json!({"state": pi["state"], "sha": pi["sha"], "at": pi["at"]})),
-                "container": states.get(a.container.as_str()).map(|c| json!({"state": c.state(), "status": c.status})),
-                "container_name": a.container,
+                "container": states.get(a.name.as_str()).map(|c| json!({"state": c.state(), "status": c.status})),
+                "container_name": a.name,
                 "queued": app.config.deploy.join("requests").join(&a.name).exists(),
                 "latest": app.github.known_commit(&a.repo, &a.branch),
                 "name": a.name, "title": a.title, "kind": a.kind, "part_of": a.part_of, "repo": a.repo, "branch": a.branch,
@@ -153,12 +146,14 @@ pub async fn rows(app: &Arc<App>) -> Vec<Value> {
         .collect();
     let phones = added(app, "phone-apps");
     let releases = join_all(phones.iter().map(|p| github::last_release(app, &p.repo))).await;
-    rows.extend(phones.iter().zip(releases).map(|(a, release)| {
+    let phones = phones.iter().zip(releases).map(|(a, release)| {
         json!({
             "name": a.name, "title": a.title, "kind": "phone", "repo": a.repo, "branch": a.branch,
             "latest": app.github.known_commit(&a.repo, &a.branch), "release": release,
         })
-    }));
+    });
+    let stack = rows.iter().position(|r| r["kind"] == "stack").unwrap_or(rows.len());
+    rows.splice(stack..stack, phones);
     rows
 }
 
@@ -240,12 +235,25 @@ async fn checklist(app: &App, repo: Repo) -> Checklist {
     let name = app_name(&repo.repo);
     let taken = sources(app).contains_key(&name).then(|| "Already on the stack.".to_string());
 
+    let running = app.docker.list().await.unwrap_or_default();
+    let shared = std::fs::read_to_string(app.config.deploy.join("generated/folders.json")).ok();
+    let shared: Vec<String> = shared.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
+
     let mut checks = vec![];
     let mut add = |label: String, problem: Option<String>| {
         checks.push(Check { label, ok: problem.is_none(), detail: problem.unwrap_or_default() });
     };
-    let place = if phone { format!("Listed under Phone apps as {name}") } else { format!("Served at /{name}/") };
-    add(place, name_problem(&name).or(taken));
+    let path = manifest.as_ref().map(|m| m.path.as_str()).filter(|p| !p.is_empty()).unwrap_or(&name);
+    let place = if phone { format!("Listed under Phone apps as {name}") } else { format!("Served at /{path}/") };
+    let route = format!("/{path}/");
+    let clash = running.iter().any(|c| c.name() != name && c.label("route") == Some(&route));
+    let clash = clash.then(|| format!("{route} is another app's address."));
+    add(place, name_problem(&name).or(taken).or(clash));
+    let lacking: Vec<_> = manifest.iter().flat_map(|m| &m.folders).filter(|f| !shared.contains(f)).cloned().collect();
+    if manifest.as_ref().is_some_and(|m| !m.folders.is_empty()) {
+        let fix = format!("The Pi has no shared folder called {}.", lacking.join(" or "));
+        add("Shared folders".into(), (!lacking.is_empty()).then_some(fix));
+    }
     if !phone {
         add("Dockerfile".into(), dockerfile.is_none().then(|| "Add a Dockerfile at the repo's root.".into()));
     }

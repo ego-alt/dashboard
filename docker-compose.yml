@@ -35,16 +35,10 @@ services:
       - ./tls:/etc/nginx/tls:ro
       # X-Accel: nginx serves the audio bytes itself, so it needs the music
       # library mounted read-only at the path the /_audio/ alias points to.
-      - ${MUSIC_HOST_DIR:-../tapes/music}:/data/music:ro
+      - ${FOLDER_MUSIC:-../tapes/music}:/data/music:ro
     depends_on:
       dashboard:
         condition: service_healthy
-      library:
-        condition: service_started
-      calendar:
-        condition: service_started
-      music:
-        condition: service_started
 
   dashboard:
     build: .
@@ -77,130 +71,6 @@ services:
       - ${DEPLOY_STATE_HOST_DIR:-./data/deploy}:/deploy
     expose:
       - "8000"
-
-  library:
-    build: ../library
-    image: library:dev
-    container_name: library
-    restart: unless-stopped
-    # App-specific settings (LLM etc.) live in the repo's .env on each host.
-    env_file:
-      - path: ../library/.env
-        required: false   # per-host file; absent in a fresh checkout
-    environment:
-      APPLICATION_ROOT: /library
-      AUTH_PROXY_HEADER: X-Forwarded-User
-      BOOK_DIR: /data/books
-      COMIC_DIR: /data/comics
-      # A file kept on the USB disk: missing means the disk dropped off, and
-      # /healthz says so instead of serving empty shelves.
-      MEDIA_MARKER: .home-stack-media
-      SECRET_KEY: ${LIBRARY_SECRET_KEY:-}
-      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-}
-    volumes:
-      - ../library/instance:/app/instance
-      - ${LIBRARY_BOOK_DIR:-../library/books}:/data/books
-      # Comics (CBZs). Not in the restic backup: it's big and can be
-      # downloaded again.
-      - ${LIBRARY_COMIC_DIR:-../library/instance/comics}:/data/comics
-      # Where qBittorrent's downloads land, at the same path it writes them
-      # (see the qbittorrent service); the library imports finished files.
-      - ${TORRENT_DIR:-../library/instance/downloads}:/data/downloads
-    expose:
-      - "5001"
-    labels:
-      homehub.enable: "true"
-      homehub.name: "Library"
-      homehub.route: "/library/"
-      homehub.icon: "book"
-      homehub.description: "Books and comics"
-    # Apply any new database migrations, then serve (same pattern as calendar). Straight from the
-    # virtualenv: `uv run` would install the dev tools on every start. One worker with threads,
-    # to spare the Pi's memory.
-    command:
-      - sh
-      - -c
-      - .venv/bin/flask db upgrade && exec .venv/bin/gunicorn 'app:create_app()' --bind 0.0.0.0:5001 --workers 1 --threads 8 --timeout 120 --worker-class gthread
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5001/healthz')"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-
-  calendar:
-    build: ../calendar
-    image: calendar:dev
-    container_name: calendar
-    restart: unless-stopped
-    environment:
-      APPLICATION_ROOT: /calendar
-      AUTH_PROXY_HEADER: X-Forwarded-User
-      SECRET_KEY: ${CALENDAR_SECRET_KEY:-}
-      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-}
-    volumes:
-      - ../calendar/instance:/app/instance
-    expose:
-      - "5002"
-    labels:
-      homehub.enable: "true"
-      homehub.name: "Calendar"
-      homehub.route: "/calendar/"
-      homehub.icon: "calendar"
-      homehub.description: "Diary, moods and photos"
-    # One worker with threads: each worker loads its own copy of the search
-    # model (~150 MB), and the Pi has 1.8 GB for the whole stack.
-    command:
-      - sh
-      - -c
-      - .venv/bin/flask db upgrade && exec .venv/bin/gunicorn 'app:create_app()' --bind 0.0.0.0:5002 --workers 1 --threads 8 --timeout 120 --worker-class gthread
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5002/healthz')"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-
-  music:
-    build: ../tapes
-    image: music:dev
-    container_name: music
-    restart: unless-stopped
-    # App-specific settings live in the repo's .env on each host: the model's
-    # tag pass (LLM_BASE_URL, LLM_API_KEY, LLM_MODEL) and the rip extras
-    # (ART_LOOKUP, MUSICBRAINZ_CONTACT, FINGERPRINT_DEDUP).
-    env_file:
-      - path: ../tapes/.env
-        required: false   # per-host file; absent in a fresh checkout
-    environment:
-      APPLICATION_ROOT: /music
-      AUTH_PROXY_HEADER: X-Forwarded-User
-      MUSIC_DIR: /data/music
-      MEDIA_MARKER: .home-stack-media   # on the USB disk; see library above
-      USE_X_ACCEL: "1"
-      SECRET_KEY: ${MUSIC_SECRET_KEY:-}
-      INTERNAL_AUTH_SECRET: ${INTERNAL_AUTH_SECRET:-}
-    volumes:
-      - ../tapes/instance:/app/instance
-      # Writable: yt-dlp writes _downloads/ here. Pi: set MUSIC_HOST_DIR=/mnt/backup/tapes in .env
-      - ${MUSIC_HOST_DIR:-../tapes/music}:/data/music
-    expose:
-      - "5003"
-    labels:
-      homehub.enable: "true"
-      homehub.name: "Tapes"
-      homehub.route: "/music/"
-      homehub.icon: "music"
-      homehub.description: "Music and podcasts"
-    # No command: the image's own (gunicorn straight from the virtualenv, whose
-    # config runs the migrations). `uv run` installed the dev tools on every start.
-    healthcheck:
-      test: ["CMD", "python", "-c", "import urllib.request; urllib.request.urlopen('http://127.0.0.1:5003/healthz')"]
-      interval: 30s
-      timeout: 5s
-      retries: 3
-      start_period: 20s
-
 
   # Web search (searxng/settings.yml), for the MCP server's tools. nginx resolves it
   # per request, so the rest of the stack doesn't need it.
@@ -267,10 +137,9 @@ services:
       WEBUI_PORT: "8080"
     volumes:
       - ./data/qbittorrent:/config
-      # The same host dir the library mounts at /data/downloads, so the
-      # library's path_map maps qBittorrent's paths 1:1. On the Pi set
-      # TORRENT_DIR to the USB disk in .env, like LIBRARY_BOOK_DIR.
-      - ${TORRENT_DIR:-../library/instance/downloads}:/data/downloads
+      # The same shared folder the library sees at /data/downloads, so the
+      # library's path_map maps qBittorrent's paths 1:1.
+      - ${FOLDER_DOWNLOADS:-../library/instance/downloads}:/data/downloads
     ports:
       - "${QBIT_WEBUI:-127.0.0.1}:8081:8080"
     healthcheck:
@@ -294,7 +163,7 @@ services:
       MCP_PUBLIC_URL: ${MCP_PUBLIC_URL:-https://home.local}
       DASHBOARD_URL: http://dashboard:8000
       CALENDAR_URL: http://calendar:5002
-      TAPES_URL: http://music:5003
+      TAPES_URL: http://tapes:5003
       LIBRARY_URL: http://library:5001
       SITUATION_URL: http://situation:8000
       SEARXNG_URL: http://searxng:8080
