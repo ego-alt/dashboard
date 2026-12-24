@@ -21,42 +21,36 @@ function cost(d, price) {
   return ((d.input - d.cached) * price.input + d.cached * price.cached + d.output * price.output) / 1e6;
 }
 
-/** Rows of a name and its numbers. */
-function Table({ head, rows }) {
+/** Each app's part of the chosen total, then whatever else called the models. Choose an app to see only its trend. */
+function ByApp({ usage, price, metric, app, onChoose }) {
+  const parts = usage.other.calls > 0 ? [...usage.apps, { ...usage.other, app: 'everything else' }] : usage.apps;
+  if (!parts.length) return null;
+  const value = (a) => Math.max(0, metric.key === 'cost' ? cost(a, price) : a[metric.key]);
+  const max = Math.max(...parts.map(value));
+  const all = parts.reduce((n, a) => n + value(a), 0);
   return (
-    <table className="w-full text-sm sm:table-fixed">
-      <thead className="bg-[var(--color-bg-inset)] text-right text-[var(--color-text-muted)]">
-        <tr>
-          {head.map((h) => (
-            <th key={h} scope="col" className="px-2 py-2 font-medium sm:first:w-2/5 first:pl-4 first:text-left last:pr-4 sm:px-3">
-              {h}
-            </th>
-          ))}
-        </tr>
-      </thead>
-      <tbody className="divide-y divide-[var(--color-border)]">
-        {rows.map(([name, ...numbers]) => (
-          <tr key={name} className="hover:bg-[var(--color-highlight-soft)]">
-            <th scope="row" className="py-2 pl-4 pr-2 text-left font-mono font-normal lowercase text-[var(--color-text-primary)]">
-              {name}
-            </th>
-            {numbers.map((n, i) => (
-              <td key={head[i + 1]} className="whitespace-nowrap px-2 py-2 text-right font-mono text-xs text-[var(--color-text-secondary)] last:pr-4 sm:px-3">
-                {n}
-              </td>
-            ))}
-          </tr>
+    <Panel title={`${metric.label} by app`}>
+      <ul className="-mx-2">
+        {[...parts].sort((a, b) => value(b) - value(a)).map((a) => (
+          <li key={a.app}>
+            <button
+              onClick={() => onChoose(a.app === app ? '' : a.app)}
+              disabled={!a.days}
+              aria-pressed={a.app === app}
+              className={`grid w-full grid-cols-[6rem_1fr_4rem_2.5rem] items-center gap-3 rounded px-2 py-1.5 text-left text-sm sm:grid-cols-[9rem_1fr_5rem_3rem] ${
+                a.app === app ? 'bg-[var(--color-highlight-soft)]' : ''
+              } ${a.days ? 'cursor-pointer hover:bg-[var(--color-highlight-soft)]' : ''} ${app && a.app !== app ? 'opacity-50' : ''}`}
+            >
+              <span className="truncate font-mono lowercase text-[var(--color-text-primary)]">{a.app}</span>
+              <span className="h-3 rounded-r bg-[var(--color-accent)]" style={{ width: value(a) ? `max(2px, ${(100 * value(a)) / max}%)` : 0 }} />
+              <span className="text-right tabular-nums text-[var(--color-text-primary)]">{metric.show(value(a))}</span>
+              <span className="text-right text-xs tabular-nums text-[var(--color-text-muted)]">{share(value(a), all)}</span>
+            </button>
+          </li>
         ))}
-      </tbody>
-    </table>
+      </ul>
+    </Panel>
   );
-}
-
-/** Each app's part, as the apps report it, then whatever else called the models. */
-function appRows({ apps, other }, price) {
-  const row = (name, a) => [name, count(a.calls), tokens(a.input), tokens(a.output), dollars(Math.max(0, cost(a, price)))];
-  const rows = [...apps].sort((a, b) => cost(b, price) - cost(a, price)).map((a) => row(a.app, a));
-  return other.calls > 0 ? [...rows, row('everything else', other)] : rows;
 }
 
 function ModelServers({ devices }) {
@@ -86,6 +80,7 @@ function ModelServers({ devices }) {
 export default function ModelsPage() {
   const [period, setPeriod] = useState(7);
   const [app, setApp] = useState('');
+  const [chosen, setChosen] = useState('cost');
   const [against, setAgainst] = useState('sonnet');
   const [usage, setUsage] = useState(null);
   const [devices, setDevices] = useState([]);
@@ -112,11 +107,17 @@ export default function ModelsPage() {
   const only = usage?.apps.find((a) => a.app === app);
   const days = (only ?? usage)?.days.map((d) => ({ ...d, label: localDay(d.date), cost: cost(d, price) })) ?? [];
   const sum = (key) => total(days, key);
+  const metrics = price && [
+    { key: 'cost', label: 'Cost', total: sum('cost'), note: `if run on ${price.name.replace('Claude ', '')}`, show: dollars, least: 0.01 },
+    { key: 'calls', label: 'Calls', total: sum('calls'), note: 'answered', show: count, least: 1 },
+    { key: 'input', label: 'Input', total: sum('input'), note: `tokens, ${share(sum('cached'), sum('input'))} cached`, show: tokens, least: 1 },
+    { key: 'output', label: 'Output', total: sum('output'), note: 'tokens', show: tokens, least: 1 },
+  ];
 
   return (
     <div>
       <MonitorHeader />
-      <div className="mb-4 grid grid-cols-2 gap-3 sm:w-[30rem] sm:grid-cols-3">
+      <div className="mb-4 flex gap-3 sm:w-80">
         <select className="input" aria-label="Period" value={period} onInput={(e) => choose(Number(e.target.value))}>
           {PERIODS.map((n) => (
             <option key={n} value={n}>
@@ -125,23 +126,13 @@ export default function ModelsPage() {
           ))}
         </select>
         {usage && (
-          <>
-            <select className="input" aria-label="App" value={only?.app ?? ''} onInput={(e) => setApp(e.target.value)}>
-              <option value="">All apps</option>
-              {usage.apps.map((a) => (
-                <option key={a.app} value={a.app}>
-                  {a.app.toLowerCase()}
-                </option>
-              ))}
-            </select>
-            <select className="input col-span-2 sm:col-span-1" aria-label="Compare with" value={against} onInput={(e) => setAgainst(e.target.value)}>
-              {usage.prices.map((p) => (
-                <option key={p.id} value={p.id}>
-                  vs {p.name.replace('Claude ', '')}
-                </option>
-              ))}
-            </select>
-          </>
+          <select className="input" aria-label="Compare with" value={against} onInput={(e) => setAgainst(e.target.value)}>
+            {usage.prices.map((p) => (
+              <option key={p.id} value={p.id}>
+                vs {p.name.replace('Claude ', '')}
+              </option>
+            ))}
+          </select>
         )}
       </div>
       <div className="space-y-6">
@@ -154,20 +145,8 @@ export default function ModelsPage() {
           </Panel>
         ) : (
           <>
-            <UsageChart
-              days={days}
-              metrics={[
-                { key: 'cost', label: 'Cost', total: sum('cost'), note: `if run on ${price.name.replace('Claude ', '')}`, show: dollars, least: 0.01 },
-                { key: 'calls', label: 'Calls', total: sum('calls'), note: 'answered', show: count, least: 1 },
-                { key: 'input', label: 'Input', total: sum('input'), note: `tokens, ${share(sum('cached'), sum('input'))} cached`, show: tokens, least: 1 },
-                { key: 'output', label: 'Output', total: sum('output'), note: 'tokens', show: tokens, least: 1 },
-              ]}
-            />
-            {!only && (usage.apps.length > 0 || usage.other.calls > 0) && (
-              <Panel flush title="By app">
-                <Table head={['App', 'Calls', 'Input', 'Output', 'Cost']} rows={appRows(usage, price)} />
-              </Panel>
-            )}
+            <UsageChart metrics={metrics} days={days} chosen={chosen} onChoose={setChosen} />
+            <ByApp usage={usage} price={price} metric={metrics.find((m) => m.key === chosen)} app={only?.app} onChoose={setApp} />
           </>
         )}
         <ModelServers devices={devices} />

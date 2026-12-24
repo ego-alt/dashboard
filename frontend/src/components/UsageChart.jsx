@@ -10,12 +10,11 @@ function scale(max, least) {
 
 /**
  * Totals for the period, one of them drawn day by day: choose a total to see its
- * trend. A day's column shows all its numbers when it's hovered, tapped or focused.
+ * trend (`chosen`, a metric's key). A day's column shows all its numbers when it's hovered, tapped or focused.
  * `metrics` are `{ key, label, total, note, show, least }`, `days` are
  * `{ label, [key]: number }`.
  */
-export default function UsageChart({ metrics, days }) {
-  const [chosen, setChosen] = useState(metrics[0].key);
+export default function UsageChart({ metrics, days, chosen, onChoose }) {
   const [at, setAt] = useState(null);
   const metric = metrics.find((m) => m.key === chosen);
   const ticks = scale(Math.max(...days.map((d) => d[chosen])), metric.least);
@@ -33,7 +32,7 @@ export default function UsageChart({ metrics, days }) {
         {metrics.map((m) => (
           <button
             key={m.key}
-            onClick={() => setChosen(m.key)}
+            onClick={() => onChoose(m.key)}
             aria-pressed={m.key === chosen}
             className={`min-w-0 cursor-pointer border-b-2 px-2 py-2 text-left first:pl-4 sm:px-4 sm:py-3 ${
               m.key === chosen ? 'border-[var(--color-accent)]' : 'border-transparent hover:bg-[var(--color-highlight-soft)]'
