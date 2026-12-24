@@ -5,14 +5,14 @@ import { StateDot } from './Status.jsx';
 // Bars go amber, then red, so a filling disk reads at a glance.
 const tone = (value, amber, red) => (value >= red ? 'red' : value >= amber ? 'amber' : 'slate');
 
-const BAR_FILL = { slate: 'bg-[var(--color-text-muted)]', amber: 'bg-amber-500', red: 'bg-red-500' };
+const BAR_FILL = { slate: 'bg-[var(--color-text-muted)]', amber: 'bg-[var(--color-warn)]', red: 'bg-[var(--color-danger)]' };
 
 function Metric({ label, value, percent, colour = tone(percent, 75, 90) }) {
   return (
     <div>
       <div className="flex items-baseline justify-between gap-2">
         <dt className="text-xs text-[var(--color-text-muted)]">{label}</dt>
-        <dd className="whitespace-nowrap font-mono text-xs text-[var(--color-text-primary)]">{value}</dd>
+        <dd className="whitespace-nowrap text-xs text-[var(--color-text-primary)]">{value}</dd>
       </div>
       <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-inset)]">
         <div
@@ -71,7 +71,7 @@ export default function DeviceCard({ name, state, note, metrics, message, stale 
             <Chevron open={open} />
           </button>
           <div className={`min-w-0 flex-1 transition-opacity ${stale ? 'opacity-50' : ''}`}>
-            {metrics ? <Metrics m={metrics} /> : <p className="text-sm text-[var(--color-text-secondary)]">{message}</p>}
+            {metrics ? <Metrics m={metrics} /> : <p className={`text-sm text-[var(--color-text-secondary)] ${message ? '' : 'min-h-[76px] @2xl:min-h-0'}`}>{message}</p>}
           </div>
         </div>
       </div>

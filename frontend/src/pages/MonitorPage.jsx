@@ -2,6 +2,8 @@ import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks'
 import { navigate, useAddress } from '../lib/router.jsx';
 import { apiJson, containerAction, listDevices, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
+import Icon from '../components/Icon.jsx';
+import Loading from '../components/Loading.jsx';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import AddDevice from '../components/AddDevice.jsx';
 import DeviceCard from '../components/DeviceCard.jsx';
@@ -72,8 +74,8 @@ function uptimeText(c, now) {
 
 function cpuText(c) {
   if (c.cpu_percent == null) return '—';
-  if (c.cpu_percent > 0 && c.cpu_percent < 0.1) return '<0.1 %';
-  return `${c.cpu_percent.toFixed(1)} %`;
+  if (c.cpu_percent > 0 && c.cpu_percent < 0.1) return '<0.1%';
+  return `${c.cpu_percent.toFixed(1)}%`;
 }
 
 function netText(c) {
@@ -86,7 +88,7 @@ function StateCell({ c, pending }) {
     return <span className="text-xs text-[var(--color-text-secondary)]">{VERBS[pending].pending}</span>;
   const s = STATE[c.state] || STATE.unknown;
   return (
-    <span className={`flex items-center gap-1.5 text-xs ${s.text}`} title={`docker: ${c.status}`}>
+    <span className={`flex items-center gap-2 text-xs ${s.text}`} title={`docker: ${c.status}`}>
       <StateDot state={c.state} />
       {s.label}
     </span>
@@ -309,12 +311,12 @@ export default function MonitorPage() {
         state={piState}
         note={containers ? `${upCount} of ${sorted.length} apps up` : error ? 'apps unknown' : 'Loading…'}
         metrics={host}
-        message={hostError || 'Loading…'}
+        message={hostError}
         stale={stale || !!hostError}
       >
         {error && <p role="alert" className="px-4 py-3 text-sm text-[var(--color-danger)]">{error}{live && ' Trying again every few seconds.'}</p>}
         {containers === null ? (
-          !error && <p className="px-4 py-3 text-sm text-[var(--color-text-muted)]">Loading the apps…</p>
+          !error && <Loading rows={10} />
         ) : sorted.length === 0 ? (
           <p className="px-4 py-6 text-center text-[var(--color-text-muted)]">No containers</p>
         ) : (
@@ -341,7 +343,7 @@ export default function MonitorPage() {
                     <td className="whitespace-nowrap px-4 py-2">
                       <button
                         onClick={() => openLogs(c)}
-                        className="font-mono text-[var(--color-text-primary)] hover:underline"
+                        className="text-[var(--color-text-primary)] hover:underline"
                         title="Show logs"
                       >
                         {c.title}
@@ -354,20 +356,20 @@ export default function MonitorPage() {
                       {uptimeText(c, now)}
                       {c.restart_count > 0 && (
                         <span className="ml-2 text-xs text-[var(--color-text-muted)]" title={`Restarted ${c.restart_count} times by Docker`}>
-                          ↻{c.restart_count}
+                          <Icon name="restart" /> {c.restart_count}
                         </span>
                       )}
                     </td>
                     <td className="px-3 py-2">
                       <UptimeStrip data={uptime24} name={c.name} showSpan={false} />
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs text-[var(--color-text-secondary)]">
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-xs text-[var(--color-text-secondary)]">
                       {c.state === 'down' ? '—' : cpuText(c)}
                     </td>
-                    <td className="whitespace-nowrap px-3 py-2 text-right font-mono text-xs text-[var(--color-text-secondary)]">
+                    <td className="whitespace-nowrap px-3 py-2 text-right text-xs text-[var(--color-text-secondary)]">
                       {c.state === 'down' ? '—' : fmtMem(c)}
                     </td>
-                    <td className="hidden whitespace-pre px-3 py-2 text-right font-mono text-xs text-[var(--color-text-secondary)] @5xl:table-cell">
+                    <td className="hidden whitespace-pre px-3 py-2 text-right text-xs text-[var(--color-text-secondary)] @5xl:table-cell">
                       {netText(c)}
                     </td>
                     <td className="whitespace-nowrap px-4 py-2 text-right">

@@ -1,5 +1,6 @@
 import { useState } from 'preact/hooks';
 import { listDevices, modelUsage } from '../api';
+import Loading from '../components/Loading.jsx';
 import MonitorHeader from '../components/MonitorHeader.jsx';
 import Panel from '../components/Panel.jsx';
 import Problem from '../components/Problem.jsx';
@@ -67,7 +68,7 @@ function CostChart({ days }) {
           </button>
         ))}
       </div>
-      <div className="mt-1.5 flex text-xs text-[var(--color-text-muted)]">
+      <div className="mt-2 flex text-xs text-[var(--color-text-muted)]">
         {days.map((d, i) => (
           <span key={d.date} className="flex min-w-0 flex-1 justify-center">
             {(days.length - 1 - i) % every === 0 && <span className={`whitespace-nowrap ${((days.length - 1 - i) / every) % 2 ? 'max-sm:hidden' : ''}`}>{localDay(d.date)}</span>}
@@ -98,7 +99,7 @@ function Table({ head, rows }) {
               {name}
             </th>
             {numbers.map((n, i) => (
-              <td key={head[i + 1]} className="whitespace-nowrap px-2 py-2 text-right font-mono text-xs text-[var(--color-text-secondary)] last:pr-4 sm:px-3">
+              <td key={head[i + 1]} className="whitespace-nowrap px-2 py-2 text-right text-xs text-[var(--color-text-secondary)] last:pr-4 sm:px-3">
                 {n}
               </td>
             ))}
@@ -123,10 +124,10 @@ function ModelServers({ devices }) {
     <Panel flush title="Model servers" className="mt-4">
       <ul className="divide-y divide-[var(--color-border)]">
         {servers.map((m) => (
-          <li key={`${m.device}/${m.name}`} className="flex items-center gap-3 px-4 py-2.5 text-sm">
+          <li key={`${m.device}/${m.name}`} className="flex items-center gap-3 px-4 py-3 text-sm">
             <StateDot state={m.state} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-mono text-[var(--color-text-primary)]">{m.name}</span>
+              <span className="block truncate text-[var(--color-text-primary)]">{m.name}</span>
               <span className="block text-xs text-[var(--color-text-muted)]">{m.device}</span>
             </span>
             {m.tokens_per_second != null && (
@@ -192,7 +193,7 @@ export default function ModelsPage() {
       </div>
       {error && <Problem onRetry={() => load()} className="mb-4">{error}</Problem>}
       {!usage ? (
-        !error && <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+        !error && <Loading rows={5} className="bp-card px-4" />
       ) : !busy.length ? (
         <Panel>
           <p className="text-sm text-[var(--color-text-muted)]">No model calls in this period.</p>
@@ -200,7 +201,7 @@ export default function ModelsPage() {
       ) : (
         <>
           <Panel title="Would have cost" description={`On ${price.name} at list prices, roughly: Claude counts tokens a little differently.`}>
-            <div className="flex flex-wrap gap-x-10 gap-y-4">
+            <div className="flex flex-wrap gap-x-8 gap-y-4">
               <div className="flex-[1_1_10rem] text-3xl font-semibold text-[var(--color-text-primary)]">{dollars(sum('cost'))}</div>
               <CostChart days={days} />
             </div>

@@ -11,7 +11,7 @@ const TABS = [
 export default function MonitorHeader({ aside }) {
   return (
     <PageHeader title="Monitor" aside={aside}>
-      <nav aria-label="Monitor" className="mt-1 flex gap-5 border-b border-[var(--color-border)]">
+      <nav aria-label="Monitor" className="mt-1 flex gap-6 border-b border-[var(--color-border)]">
         {TABS.map((t) => (
           <NavLink
             key={t.to}

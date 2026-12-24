@@ -2,6 +2,8 @@ import { focus } from '../lib/focus';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { useAuth } from '../auth.jsx';
 import CopyButton from '../components/CopyButton.jsx';
+import Icon from '../components/Icon.jsx';
+import Loading from '../components/Loading.jsx';
 import Notice from '../components/Notice.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Panel from '../components/Panel.jsx';
@@ -36,11 +38,11 @@ function RecoveryCodes({ codes, onDone }) {
   }
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-amber-300">
+      <p className="text-sm font-medium text-[var(--color-warn)]">
         Save these recovery codes somewhere safe. They won't be shown again. Each one
         signs you in once if you lose your authenticator.
       </p>
-      <ul className="grid grid-cols-2 gap-2 rounded-lg bg-amber-500/15 p-3 font-mono text-sm text-amber-300">
+      <ul className="grid grid-cols-2 gap-2 rounded border border-[var(--color-warn)]/50 bg-[var(--color-bg-inset)] p-3 font-mono text-sm text-[var(--color-warn)]">
         {codes.map((c) => (
           <li key={c}>{c}</li>
         ))}
@@ -248,9 +250,9 @@ function TwoFactorSection() {
       title="Two-factor authentication"
       aside={
         <span
-          className={`rounded-full px-2 py-0.5 text-xs ${
+          className={`rounded px-2 py-0.5 text-xs ${
             user?.totp_enabled
-              ? 'bg-green-500/15 text-green-300'
+              ? 'bg-[var(--color-ok)]/10 text-[var(--color-ok)]'
               : 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]'
           }`}
         >
@@ -322,7 +324,7 @@ function TwoFactorSection() {
           <p className="text-sm text-[var(--color-text-secondary)]">
             Signing in asks for a code from your authenticator app.{' '}
             {left != null && (
-              <span className={left <= 2 ? 'text-amber-300' : ''}>
+              <span className={left <= 2 ? 'text-[var(--color-warn)]' : ''}>
                 {left} recovery {left === 1 ? 'code' : 'codes'} left.
               </span>
             )}
@@ -444,7 +446,7 @@ function SessionsSection() {
       {failed ? (
         <Problem onRetry={load}>Couldn’t load your devices.</Problem>
       ) : sessions === null ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+        <Loading rows={2} className="mb-3" />
       ) : (
         <ul className="mb-3 divide-y divide-[var(--color-border)]">
           {(showAll ? sessions : sessions.slice(0, SESSIONS_SHOWN)).map((s) => (
@@ -453,7 +455,7 @@ function SessionsSection() {
                 <div className="font-medium text-[var(--color-text-primary)]">
                   {device(s.user_agent)}
                   {s.current && (
-                    <span className="ml-2 text-xs font-normal text-green-300">this device</span>
+                    <span className="ml-2 text-xs font-normal text-[var(--color-ok)]">this device</span>
                   )}
                 </div>
                 <div className="text-xs text-[var(--color-text-muted)]">
@@ -487,8 +489,8 @@ function SessionsSection() {
           <ul className="mt-2 space-y-1 text-xs">
             {events.map((e, i) => (
               <li key={i} className="flex gap-3">
-                <span className={`w-3 ${e.success ? 'text-green-300' : 'text-[var(--color-danger)]'}`}>
-                  {e.success ? '✓' : '✗'}
+                <span className={`w-4 ${e.success ? 'text-[var(--color-ok)]' : 'text-[var(--color-danger)]'}`}>
+                  <Icon name={e.success ? 'check' : 'close'} />
                 </span>
                 <span className="w-20 shrink-0 text-[var(--color-text-muted)]">{clock(e.at)}</span>
                 <span className="text-[var(--color-text-secondary)]">
@@ -564,8 +566,8 @@ function ApiTokensSection() {
     >
 
       {freshToken && (
-        <div className="mb-3 space-y-2 rounded-lg bg-amber-500/15 p-3">
-          <p className="text-sm font-medium text-amber-300">
+        <div className="mb-3 space-y-2 rounded border border-[var(--color-warn)]/50 bg-[var(--color-bg-inset)] p-3">
+          <p className="text-sm font-medium text-[var(--color-warn)]">
             Copy this token now. It won’t be shown again.
           </p>
           <div className="flex items-center gap-2">
@@ -586,7 +588,7 @@ function ApiTokensSection() {
       {failed ? (
         <Problem onRetry={load} className="mb-3">Couldn’t load your tokens.</Problem>
       ) : tokens === null ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+        <Loading rows={2} className="mb-3" />
       ) : tokens.length === 0 ? (
         <p className="mb-3 text-sm text-[var(--color-text-muted)]">No tokens yet.</p>
       ) : (

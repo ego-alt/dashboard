@@ -1,6 +1,8 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, removeApp } from '../api';
+import Icon from '../components/Icon.jsx';
 import FoldRow from '../components/FoldRow.jsx';
+import Loading from '../components/Loading.jsx';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import Notice from '../components/Notice.jsx';
 import PageHeader from '../components/PageHeader.jsx';
@@ -14,7 +16,7 @@ const short = (sha) => (sha ? sha.slice(0, 7) : '');
 const TONE = {
   quiet: 'text-[var(--color-text-muted)]',
   busy: 'text-[var(--color-accent)]',
-  warn: 'text-amber-300',
+  warn: 'text-[var(--color-warn)]',
   bad: 'text-[var(--color-danger)]',
 };
 
@@ -81,11 +83,11 @@ function CommitCell({ commit, ci }) {
       <span className="font-mono text-xs text-[var(--color-text-primary)]">{short(commit.sha)}</span>
       {ci && (
         <span
-          className={`text-xs ${ci === 'passed' ? 'text-green-400' : ci === 'failed' ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}
+          className={`text-xs ${ci === 'passed' ? 'text-[var(--color-ok)]' : ci === 'failed' ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}
           aria-label={CHECKS[ci] ?? 'no checks'}
           title={CHECKS[ci] ?? 'no checks'}
         >
-          {ci === 'passed' ? '✓' : ci === 'failed' ? '✕' : ci === 'running' ? '…' : '–'}
+          {ci === 'passed' ? <Icon name="check" /> : ci === 'failed' ? <Icon name="close" /> : ci === 'running' ? '…' : '–'}
         </span>
       )}
       <span className="text-xs text-[var(--color-text-muted)]">{ago(commit.at)}</span>
@@ -191,7 +193,7 @@ function AddApp({ onAdded, onClose }) {
                       <ul className="space-y-1 text-sm">
                         {check.checks.map((c) => (
                           <li key={c.label} className="flex gap-2">
-                            <span className={c.ok ? 'text-green-400' : 'text-[var(--color-danger)]'}>{c.ok ? '✓' : '✕'}</span>
+                            <span className={c.ok ? 'text-[var(--color-ok)]' : 'text-[var(--color-danger)]'}><Icon name={c.ok ? 'check' : 'close'} /></span>
                             <span className="text-[var(--color-text-primary)]">{c.label}</span>
                             {c.detail && <span className="text-[var(--color-text-muted)]">{c.detail}</span>}
                           </li>
@@ -337,9 +339,9 @@ export default function DeployPage() {
         description="New commits go live on their own within 5 minutes, once their checks pass on GitHub. If one doesn’t start, the Pi goes back to the one before."
       >
         {error && <Problem onRetry={load} className="px-4 py-3">{error}</Problem>}
-        {githubProblem && <p className="px-4 py-3 text-sm text-amber-300">{githubProblem}</p>}
+        {githubProblem && <p className="px-4 py-3 text-sm text-[var(--color-warn)]">{githubProblem}</p>}
         {apps === null ? (
-          !error && <p className="px-4 py-3 text-sm text-[var(--color-text-muted)]">Loading…</p>
+          !error && <Loading rows={8} />
         ) : (
           <div className="@container">
             <table className="hidden min-w-full text-sm @3xl:table">
@@ -357,7 +359,7 @@ export default function DeployPage() {
                   <tr key={a.name} className="hover:bg-[var(--color-highlight-soft)]">
                     <td className="whitespace-nowrap px-4 py-2">
                       <span className="flex items-center gap-2">
-                        <span className="font-mono text-[var(--color-text-primary)]">{a.title}</span>
+                        <span className="text-[var(--color-text-primary)]">{a.title}</span>
                         {a.part_of && <span className="text-xs text-[var(--color-text-muted)]">with the dashboard</span>}
                       </span>
                     </td>

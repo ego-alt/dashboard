@@ -11,6 +11,7 @@ import {
 } from '../api';
 import { useAuth } from '../auth.jsx';
 import PageHeader from '../components/PageHeader.jsx';
+import Loading from '../components/Loading.jsx';
 import Notice from '../components/Notice.jsx';
 import Panel from '../components/Panel.jsx';
 import Problem from '../components/Problem.jsx';
@@ -220,7 +221,7 @@ export default function UsersPage() {
   if (loading)
     return (
       <PageHeader title="Users">
-        <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+        <Loading className="bp-card mt-4 px-4" />
       </PageHeader>
     );
 
@@ -359,7 +360,7 @@ export default function UsersPage() {
 
 function AdminToggle({ u, self, onToggle, label = false }) {
   return (
-    <label className="flex items-center gap-1.5">
+    <label className="flex items-center gap-2">
       <input
         type="checkbox"
         checked={u.is_admin}

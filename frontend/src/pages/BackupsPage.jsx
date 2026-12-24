@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { backupStatus } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
+import Loading from '../components/Loading.jsx';
 import Panel from '../components/Panel.jsx';
 import Problem from '../components/Problem.jsx';
 import { age, sentence } from '../lib/format';
@@ -50,7 +51,7 @@ export default function BackupsPage() {
   if (err)
     return card(<Problem onRetry={load}>{err}</Problem>);
   if (!s)
-    return card(<p className="text-sm text-[var(--color-text-muted)]">Loading…</p>);
+    return card(<Loading />);
   if (!s.available)
     return card(<p className="text-sm text-[var(--color-text-muted)]">No backup has run yet.</p>);
 
@@ -60,10 +61,10 @@ export default function BackupsPage() {
     stale: 'The nightly backup hasn’t run. Check its timer on the Pi.',
   }[s.state];
   const pill = s.state === 'healthy'
-    ? 'bg-green-500/15 text-green-300'
+    ? 'bg-[var(--color-ok)]/10 text-[var(--color-ok)]'
     : s.state === 'running'
       ? 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]'
-      : 'bg-red-500/15 text-red-300';
+      : 'bg-[var(--color-danger)]/10 text-[var(--color-danger)]';
 
   return card(
     <>
@@ -72,11 +73,11 @@ export default function BackupsPage() {
           {s.databases.map((d) => (
             <span
               key={d.app}
-              className={`rounded-full px-2 py-0.5 text-xs ${
-                d.ok ? 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]' : 'bg-red-500/15 text-red-300'
+              className={`rounded px-2 py-0.5 text-xs ${
+                d.ok ? 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]' : 'bg-[var(--color-danger)]/10 text-[var(--color-danger)]'
               }`}
             >
-              {sentence(d.app).slice(0, -1)} {d.ok ? '✓' : 'failed'}
+              {sentence(d.app).slice(0, -1)} {d.ok ? '' : 'failed'}
             </span>
           ))}
         </div>
@@ -103,6 +104,6 @@ export default function BackupsPage() {
       </dl>
       {problem && <p className="mt-3 text-sm text-[var(--color-danger)]">{problem}</p>}
     </>,
-    <span className={`rounded-full px-2 py-0.5 text-xs font-medium ${pill}`}>{s.state === 'stale' ? 'overdue' : s.state}</span>,
+    <span className={`rounded px-2 py-0.5 text-xs font-medium ${pill}`}>{s.state === 'stale' ? 'overdue' : s.state}</span>,
   );
 }

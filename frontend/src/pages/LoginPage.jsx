@@ -89,10 +89,10 @@ export default function LoginPage({ pages }) {
   }
 
   return (
-    <div className="flex min-h-screen items-center justify-center bg-[var(--color-bg-inset)] px-4">
-      <div className="w-full max-w-sm bp-card p-6 sm:p-8">
+    <div className="flex min-h-screen items-center justify-center px-4">
+      <div className="w-full max-w-sm bp-card bp-ticks p-6">
         <h1 className="mb-1 text-xl font-semibold text-[var(--color-text-primary)]">Home</h1>
-        <p className={`mb-6 text-sm ${expired ? 'text-amber-300' : 'text-[var(--color-text-secondary)]'}`}>
+        <p className={`mb-6 text-sm ${expired ? 'text-[var(--color-warn)]' : 'text-[var(--color-text-secondary)]'}`}>
           {stage === 'credentials'
             ? expired
               ? 'Your session ended. Sign in again to carry on where you were.'

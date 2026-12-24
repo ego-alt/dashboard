@@ -1,4 +1,5 @@
 import { useEffect } from 'preact/hooks';
+import Icon from './Icon.jsx';
 
 /** What came of something you did, over the page so it's in view wherever you did it.
  * `notice` is { text, bad?, undo? } or null; it goes by itself. */
@@ -27,7 +28,7 @@ export default function Notice({ notice, onClose }) {
         </button>
       )}
       <button onClick={onClose} className="btn btn-ghost" aria-label="Dismiss">
-        ×
+        <Icon name="close" />
       </button>
     </div>
   );

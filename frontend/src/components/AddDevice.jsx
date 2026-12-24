@@ -51,7 +51,7 @@ export default function AddDevice({ onAdded }) {
       }
     >
       {added ? (
-        <ol className="list-decimal space-y-4 pl-5 text-sm text-[var(--color-text-secondary)]">
+        <ol className="list-decimal space-y-4 pl-6 text-sm text-[var(--color-text-secondary)]">
           <li>
             Run this on the device (macOS or Linux):
             <code className={code}>{command}</code>

@@ -9,8 +9,8 @@ export function StateDot({ state, className = '' }) {
 function bucketTone(b) {
   if (!b) return null;
   const [, degraded, down] = b;
-  if (down > 0) return 'bg-red-500';
-  if (degraded > 0) return 'bg-amber-500';
+  if (down > 0) return 'bg-[var(--color-danger)]';
+  if (degraded > 0) return 'bg-[var(--color-warn)]';
   return 'bg-[var(--color-text-muted)]';
 }
 
@@ -55,7 +55,7 @@ export function UptimeStrip({ data, name, showPct = true, showSpan = true, class
         })}
       </div>
       {showPct && (
-        <span className={`shrink-0 whitespace-nowrap text-right text-xs tabular-nums text-[var(--color-text-muted)] ${showSpan ? 'min-w-28' : 'w-16'}`}>
+        <span className={`shrink-0 whitespace-nowrap text-right text-xs text-[var(--color-text-muted)] ${showSpan ? 'min-w-28' : 'w-16'}`}>
           {pct(entry?.pct)}
           {showSpan && ` in ${span}`}
         </span>

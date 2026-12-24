@@ -2,6 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { Link } from '../lib/router.jsx';
 import { apiJson, containerAction, phoneApps, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
+import Icon from '../components/Icon.jsx';
 import Notice from '../components/Notice.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import Problem from '../components/Problem.jsx';
@@ -14,6 +15,7 @@ import { usePoll } from '../lib/usePoll';
 const SERVICES_POLL_MS = 30_000;
 const UPTIME_POLL_MS = 5 * 60_000;
 const UPTIME_DAYS = 30;
+const TILES = 'grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4';
 
 /** How long it's been up or down. Docker doesn't say since when an app hasn't answered. */
 function sinceText(s) {
@@ -29,7 +31,7 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
   const actions = isAdmin && problem && s.state !== 'unknown';
   return (
     <div
-      className={`bp-card bp-ticks relative flex h-full flex-col gap-2.5 px-4 py-3 sm:min-h-[var(--tile-h)] sm:gap-5 sm:p-5 ${down ? '' : 'bp-card-link'}`}
+      className={`bp-card bp-ticks relative flex h-full flex-col gap-2 px-4 py-3 sm:min-h-[var(--tile-h)] sm:gap-6 sm:p-4 ${down ? '' : 'bp-card-link'}`}
     >
       {/* The whole tile opens the app in a new tab, unless the app is down. */}
       {!down && (
@@ -43,21 +45,21 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
       )}
       <div className="flex items-start gap-3">
         <span className={down ? 'opacity-60' : ''}>
-          <ServiceIcon icon={s.icon} iconUrl={s.icon_url} accent={s.accent} name={s.title} slug={s.name} />
+          <ServiceIcon icon={s.icon} iconUrl={s.icon_url} name={s.title} />
         </span>
-        <div className={`min-w-0 flex-1`}>
+        <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
             <span className="truncate font-medium text-[var(--color-text-primary)]">
               {s.title}
-              {!down && <span className="ml-1.5 font-normal text-[var(--color-text-muted)]" aria-hidden>↗</span>}
+              {!down && <Icon name="open" className="ml-1 text-[var(--color-text-muted)]" />}
             </span>
-            <span className={`flex shrink-0 items-center gap-1.5 text-xs ${problem ? st.text : 'text-[var(--color-text-muted)]'}`}>
+            <span className={`flex shrink-0 items-center gap-2 text-xs ${problem ? st.text : 'text-[var(--color-text-muted)]'}`}>
               <StateDot state={s.state} />
               {sinceText(s)}
             </span>
           </div>
           {s.description && (
-            <div className="mt-0.5 truncate text-sm text-[var(--color-text-muted)]">
+            <div className="mt-1 truncate text-sm text-[var(--color-text-muted)]">
               {s.description}
             </div>
           )}
@@ -112,8 +114,8 @@ function StateBadge({ state }) {
     return <span className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full border-2 border-[var(--color-bg-elevated)] bg-[var(--color-accent)]" />;
   if (state === 'current')
     return (
-      <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-[var(--color-bg-elevated)] bg-green-400 text-[var(--color-bg-elevated)]">
-        <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" aria-hidden><path d="M2.5 6.2l2.2 2.2 4.8-4.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
+      <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-[var(--color-bg-elevated)] bg-[var(--color-ok)] text-[var(--color-bg-elevated)]">
+        <Icon name="check" className="h-3 w-3" />
       </span>
     );
   return null;
@@ -128,11 +130,11 @@ function PhoneTile({ a, onOpen }) {
     <button
       type="button"
       onClick={() => onOpen(a)}
-      className="bp-card bp-ticks bp-card-link flex h-[var(--tile-h)] flex-col items-center justify-center gap-1.5 px-2 py-3 text-center"
+      className="bp-card bp-ticks bp-card-link flex h-[var(--tile-h)] flex-col items-center justify-center gap-2 px-2 py-3 text-center"
       aria-label={`${a.title}: ${STATE_LABEL[state]}`}
     >
       <span className="relative">
-        <ServiceIcon iconUrl={a.icon_url} accent={a.accent} name={a.title} slug={a.name} large />
+        <ServiceIcon iconUrl={a.icon_url} name={a.title} large />
         <StateBadge state={state} />
       </span>
       <span className="w-full truncate text-sm font-medium text-[var(--color-text-primary)]">{a.title}</span>
@@ -149,12 +151,12 @@ function PhoneTile({ a, onOpen }) {
 /** Install, Update or Up to date, full width at the foot of the sheet. */
 function PhoneAction({ a }) {
   const state = phoneState(a);
-  const quiet = 'block w-full rounded border border-[var(--color-border)] py-2.5 text-center text-sm text-[var(--color-text-muted)]';
+  const quiet = 'block w-full rounded border border-[var(--color-border)] py-3 text-center text-sm text-[var(--color-text-muted)]';
   if (state === 'none') return <p className={quiet}>No release yet: its CI publishes them</p>;
-  if (state === 'current') return <p className={quiet}>Up to date ✓</p>;
+  if (state === 'current') return <p className={quiet}>Up to date</p>;
   if (!a.ready) return <p className={quiet}>Preparing… the Pi is fetching it</p>;
   return (
-    <a href={`/phone-apps/${encodeURIComponent(a.name)}/download`} download className="btn btn-primary w-full justify-center py-2.5">
+    <a href={`/phone-apps/${encodeURIComponent(a.name)}/download`} download className="btn btn-primary w-full justify-center py-3">
       {state === 'update' ? `Update to ${a.latest.version_name}` : 'Install'}
     </a>
   );
@@ -179,14 +181,14 @@ function PhoneSheet({ a, onClose }) {
       onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-4 p-4">
         <div className="flex items-start gap-4">
-          <ServiceIcon iconUrl={a.icon_url} accent={a.accent} name={a.title} slug={a.name} large />
+          <ServiceIcon iconUrl={a.icon_url} name={a.title} large />
           <div className="min-w-0 flex-1">
             <h2 id="app-sheet-title" className="text-base font-medium text-[var(--color-text-primary)]">{a.title}</h2>
-            {a.description && <p className="mt-0.5 text-sm text-[var(--color-text-secondary)]">{a.description}</p>}
+            {a.description && <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{a.description}</p>}
           </div>
-          <button type="button" className="btn btn-ghost -mr-2 -mt-2" onClick={onClose} aria-label="Close">×</button>
+          <button type="button" className="btn btn-ghost -mr-2 -mt-2" onClick={onClose} aria-label="Close"><Icon name="close" /></button>
         </div>
         {latest && (
           <p className="text-xs text-[var(--color-text-muted)]">
@@ -222,7 +224,7 @@ function PhoneApps({ apps }) {
   if (!apps?.length) return null;
   const current = open && apps.find((a) => a.name === open);
   return (
-    <section className="mt-6 sm:mt-10" aria-labelledby="phone-apps">
+    <section className="mt-6 sm:mt-8" aria-labelledby="phone-apps">
       <h2 id="phone-apps" className="mb-3 text-sm font-medium text-[var(--color-text-secondary)]">Phone apps</h2>
       <div className="grid grid-cols-3 gap-3 sm:grid-cols-4 lg:grid-cols-6 xl:grid-cols-8">
         {apps.map((a) => <PhoneTile key={a.name} a={a} onOpen={(x) => setOpen(x.name)} />)}
@@ -284,9 +286,14 @@ export default function HomePage() {
 
   if (services === null)
     return (
-      <PageHeader title="Services">
-        <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
-      </PageHeader>
+      <div role="status" aria-label="Loading">
+        <PageHeader title="Services" />
+        <div className={TILES}>
+          {[0, 1, 2, 3].map((i) => (
+            <div key={i} className="bp-card bp-ticks h-[102px] sm:h-[var(--tile-h)]" />
+          ))}
+        </div>
+      </div>
     );
 
   return (
@@ -304,7 +311,7 @@ export default function HomePage() {
           </p>
         )
       ) : (
-        <div className="grid grid-cols-1 gap-3 sm:grid-cols-2 lg:grid-cols-3 xl:grid-cols-4">
+        <div className={TILES}>
           {services.map((s) => (
             <Tile
               key={s.name}

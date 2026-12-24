@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { apiJson } from './api.js';
 import { useAuth } from './auth.jsx';
 import { NavLink, Redirect, useAddress } from './lib/router.jsx';
+import Icon from './components/Icon.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import BackupsPage from './pages/BackupsPage.jsx';
@@ -20,37 +21,6 @@ const PAGES = {
   '/admin/deploy': DeployPage,
   '/admin/users': UsersPage,
 };
-
-// Closed-door "sign out" glyph — matches the door icon the calendar/library apps use.
-function DoorIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" aria-hidden>
-      <path
-        d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M4 21h16"
-        stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-      <circle cx="15" cy="12.5" r="1.1" fill="currentColor" />
-    </svg>
-  );
-}
-
-// Power glyph, drawn like the door: shuts the Pi down (admins only).
-function PowerIcon() {
-  return (
-    <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" aria-hidden>
-      <path
-        d="M12 3v8M6.6 6.6a8 8 0 1 0 10.8 0"
-        stroke="currentColor"
-        stroke-width="1.75"
-        stroke-linecap="round"
-        stroke-linejoin="round"
-      />
-    </svg>
-  );
-}
 
 // Asks first: once it's off, the Pi stays off until it's unplugged and plugged back in.
 function PowerButton() {
@@ -78,7 +48,7 @@ function PowerButton() {
         title={label}
         aria-label={label}
       >
-        <PowerIcon />
+        <Icon name="power" />
         <span className="hidden md:inline">Shut down</span>
       </button>
     </>
@@ -102,9 +72,9 @@ function TopBar() {
     <header className="bp-topbar">
       {/* One row: tabs at the left edge, account at the right edge. On phones
           the tabs move to the bottom bar. */}
-      <div className="flex h-[54px] items-center gap-4 px-4 sm:px-6">
+      <div className="mx-auto flex h-[54px] max-w-7xl items-center gap-4 px-4">
         <span className="bp-brand">Home</span>
-        <nav className="hidden gap-1 sm:flex">
+        <nav className="hidden -ml-2 gap-1 sm:flex">
           {navItems(user).map((n) => (
             <NavLink key={n.to} to={n.to} within={n.within} className={linkCls}>
               {n.label}
@@ -118,9 +88,9 @@ function TopBar() {
           {user?.is_admin && <PowerButton />}
           <button
             onClick={logout}
-            className="btn btn-ghost whitespace-nowrap text-sm"
+            className="btn btn-ghost -mr-2"
           >
-            <DoorIcon />
+            <Icon name="signOut" />
             Sign out
           </button>
         </div>
