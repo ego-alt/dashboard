@@ -1,6 +1,6 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { Link } from '../lib/router.jsx';
-import { apiJson, backupStatus, containerAction, phoneApps, uptime } from '../api';
+import { apiJson, containerAction, phoneApps, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
 import PageHeader from '../components/PageHeader.jsx';
 import ServiceIcon from '../components/ServiceIcon.jsx';
@@ -18,50 +18,6 @@ function sinceText(s) {
   if (!s.since) return label;
   if (s.state === 'up') return `up ${age(secondsSince(s.since))}`;
   return `${label} since ${clock(s.since)}`;
-}
-
-/** One line under the heading: everything fine, or what needs you. Admins
- * also see the last backup and the disk. */
-function StatusLine({ services, dockerDown, host, backup }) {
-  const problems = services.filter((s) => s.state === 'down' || s.state === 'degraded');
-  const parts = [];
-  let bad = dockerDown || problems.length > 0;
-
-  if (dockerDown) parts.push('can’t reach Docker on the Pi; service links still work');
-  else if (problems.length === 0) parts.push(`all ${services.length} services up`);
-  else
-    for (const s of problems)
-      parts.push(`${s.title} ${s.state}${s.since ? ` since ${clock(s.since)}` : ''}`);
-
-  if (backup) {
-    const line = !backup.available
-      ? 'no backup yet'
-      : {
-          running: 'backup running',
-          interrupted: 'last backup was cut off',
-          failed: 'last backup failed',
-          stale: `backup stale (${age(backup.age_seconds)} ago)`,
-          healthy: `backup ${age(backup.age_seconds)} ago`,
-        }[backup.state];
-    parts.push(line);
-    if (['interrupted', 'failed', 'stale'].includes(backup.state)) bad = true;
-  }
-  if (host) {
-    if (host.disk_percent >= 90) bad = true;
-    if (host.disk_percent != null) parts.push(`disk ${Math.round(host.disk_percent)}\u00a0%`);
-  }
-
-  return (
-    <p
-      className={`flex items-center gap-2 text-sm ${
-        bad ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'
-      }`}
-      aria-live="polite"
-    >
-      <StateDot state={bad ? 'down' : 'up'} />
-      <span>{parts.join(' · ')}</span>
-    </p>
-  );
 }
 
 function Tile({ s, uptime30, isAdmin, onStart, busy }) {
@@ -278,8 +234,6 @@ export default function HomePage() {
   const [dockerDown, setDockerDown] = useState(false);
   const [error, setError] = useState('');
   const [uptime30, setUptime30] = useState(null);
-  const [host, setHost] = useState(null);
-  const [backup, setBackup] = useState(null);
   const [starting, setStarting] = useState(null);
   const [phone, setPhone] = useState(null);
 
@@ -300,11 +254,7 @@ export default function HomePage() {
         setServices((cur) => cur ?? []);
       }
     }
-    if (isAdmin) {
-      apiJson('/stats/system').then(setHost).catch(() => {});
-      backupStatus().then(setBackup).catch(() => {});
-    }
-  }, [isAdmin]);
+  }, []);
 
   usePoll(loadServices, SERVICES_POLL_MS);
   usePoll(
@@ -330,11 +280,12 @@ export default function HomePage() {
 
   return (
     <div>
-      <PageHeader title="Services">
-        {(services.length > 0 || dockerDown) && (
-          <StatusLine services={services} dockerDown={dockerDown} host={host} backup={backup} />
-        )}
-      </PageHeader>
+      <PageHeader title="Services" />
+      {dockerDown && (
+        <p role="alert" className="mb-3 text-sm text-[var(--color-danger)]">
+          Can’t reach Docker on the Pi; service links still work.
+        </p>
+      )}
       {error && <p className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
       {services.length === 0 ? (
         !dockerDown && (
