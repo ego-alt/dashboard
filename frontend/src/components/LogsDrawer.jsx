@@ -36,9 +36,9 @@ function parse(text) {
  * desktop (the page moves over; you can keep using it), a full-screen overlay
  * on phones. Escape or × closes it, and on phones a tap outside too.
  * A container's log by default; pass `title` and `fetchText` for another one
- * (the Deploy tab's), `still` if it never grows, and `children` for a bar above it. */
-export default function LogsDrawer({ container, title, fetchText, still = false, children, onClose }) {
-  const name = title || container.title;
+ * (the Deploy tab's deploy logs). */
+export default function LogsDrawer({ container, title, fetchText, onClose }) {
+  const name = title || container?.name;
   const [lines, setLines] = useState(null);
   const [error, setError] = useState('');
   const [follow, setFollow] = useState(false);
@@ -101,28 +101,23 @@ export default function LogsDrawer({ container, title, fetchText, still = false,
           than the log body below it. */}
       <header className="flex h-[55px] shrink-0 items-center gap-3 border-b border-[var(--color-border)] px-4">
         <h3 className="font-mono text-sm text-[var(--color-text-primary)]">{name}</h3>
-        {!still && <span className="hidden text-xs text-[var(--color-text-muted)] sm:inline">last {TAIL} lines</span>}
+        <span className="hidden text-xs text-[var(--color-text-muted)] sm:inline">last {TAIL} lines</span>
         <div className="ml-auto flex items-center gap-2">
-          {!still && (
-            <>
-              <button
-                onClick={() => setFollow((f) => !f)}
-                className={`btn text-xs ${follow ? 'border-green-500/40 bg-green-500/10 text-green-300' : 'btn-secondary'}`}
-                title={follow ? `Following: new lines every ${FOLLOW_MS / 1000} s` : 'Follow new lines'}
-              >
-                {follow ? 'Following' : 'Follow'}
-              </button>
-              <button onClick={load} className="btn btn-secondary text-xs">
-                Refresh
-              </button>
-            </>
-          )}
+          <button
+            onClick={() => setFollow((f) => !f)}
+            className={`btn text-xs ${follow ? 'border-green-500/40 bg-green-500/10 text-green-300' : 'btn-secondary'}`}
+            title={follow ? `Following: new lines every ${FOLLOW_MS / 1000} s` : 'Follow new lines'}
+          >
+            {follow ? 'Following' : 'Follow'}
+          </button>
+          <button onClick={load} className="btn btn-secondary text-xs">
+            Refresh
+          </button>
           <button onClick={onClose} className="btn btn-ghost" aria-label="Close logs" title="Close (Esc)">
             ×
           </button>
         </div>
       </header>
-      {children && <div className="border-b border-[var(--color-border)] px-4 py-3">{children}</div>}
       {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
       <div
         ref={bodyRef}
