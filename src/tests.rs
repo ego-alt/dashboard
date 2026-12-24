@@ -818,7 +818,11 @@ async fn apps_report_their_own_calls() {
         assert_eq!(home.visitor().with("x-internal-auth", "s3cret").json("/models/calls", call.clone()).await.status, 200);
     }
     let usage = root.get("/models/usage?days=1").await.json();
-    assert_eq!(usage["apps"], json!([{"app": "Library", "calls": 2, "input": 200, "cached": 160, "output": 20}]));
+    let today = json!({"date": Utc::now().date_naive().to_string(), "calls": 2, "input": 200, "cached": 160, "output": 20});
+    assert_eq!(
+        usage["apps"],
+        json!([{"app": "Library", "calls": 2, "input": 200, "cached": 160, "output": 20, "days": [today]}])
+    );
 
     // What was called before the first app reported isn't held against the apps.
     home.app

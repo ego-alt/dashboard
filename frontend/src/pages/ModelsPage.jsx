@@ -85,6 +85,7 @@ function ModelServers({ devices }) {
 /** What the home's own models were asked, and what Claude would have charged for it. */
 export default function ModelsPage() {
   const [period, setPeriod] = useState(7);
+  const [app, setApp] = useState('');
   const [against, setAgainst] = useState('sonnet');
   const [usage, setUsage] = useState(null);
   const [devices, setDevices] = useState([]);
@@ -108,13 +109,14 @@ export default function ModelsPage() {
   }
 
   const price = usage?.prices.find((p) => p.id === against);
-  const days = usage?.days.map((d) => ({ ...d, label: localDay(d.date), cost: cost(d, price) })) ?? [];
+  const only = usage?.apps.find((a) => a.app === app);
+  const days = (only ?? usage)?.days.map((d) => ({ ...d, label: localDay(d.date), cost: cost(d, price) })) ?? [];
   const sum = (key) => total(days, key);
 
   return (
     <div>
       <MonitorHeader />
-      <div className="mb-4 flex gap-3 sm:w-80">
+      <div className="mb-4 grid grid-cols-2 gap-3 sm:w-[30rem] sm:grid-cols-3">
         <select className="input" aria-label="Period" value={period} onInput={(e) => choose(Number(e.target.value))}>
           {PERIODS.map((n) => (
             <option key={n} value={n}>
@@ -123,13 +125,23 @@ export default function ModelsPage() {
           ))}
         </select>
         {usage && (
-          <select className="input" aria-label="Compare with" value={against} onInput={(e) => setAgainst(e.target.value)}>
-            {usage.prices.map((p) => (
-              <option key={p.id} value={p.id}>
-                vs {p.name.replace('Claude ', '')}
-              </option>
-            ))}
-          </select>
+          <>
+            <select className="input" aria-label="App" value={only?.app ?? ''} onInput={(e) => setApp(e.target.value)}>
+              <option value="">All apps</option>
+              {usage.apps.map((a) => (
+                <option key={a.app} value={a.app}>
+                  {a.app.toLowerCase()}
+                </option>
+              ))}
+            </select>
+            <select className="input col-span-2 sm:col-span-1" aria-label="Compare with" value={against} onInput={(e) => setAgainst(e.target.value)}>
+              {usage.prices.map((p) => (
+                <option key={p.id} value={p.id}>
+                  vs {p.name.replace('Claude ', '')}
+                </option>
+              ))}
+            </select>
+          </>
         )}
       </div>
       <div className="space-y-6">
@@ -151,7 +163,7 @@ export default function ModelsPage() {
                 { key: 'output', label: 'Output', total: sum('output'), note: 'tokens', show: tokens, least: 1 },
               ]}
             />
-            {(usage.apps.length > 0 || usage.other.calls > 0) && (
+            {!only && (usage.apps.length > 0 || usage.other.calls > 0) && (
               <Panel flush title="By app">
                 <Table head={['App', 'Calls', 'Input', 'Output', 'Cost']} rows={appRows(usage, price)} />
               </Panel>

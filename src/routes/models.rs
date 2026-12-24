@@ -61,12 +61,26 @@ async fn call(State(app): Ctx, _: Caller, Body(call): Body<Call>) -> Result<impl
     Ok(done())
 }
 
-#[derive(Default, Serialize)]
+#[derive(Clone, Copy, Default, Serialize)]
 struct Counts {
     calls: i64,
     input: i64,
     cached: i64,
     output: i64,
+}
+
+impl Counts {
+    /// From four columns of a row, the first at `at`.
+    fn read(r: &Row, at: usize) -> rusqlite::Result<Self> {
+        Ok(Self { calls: r.get(at)?, input: r.get(at + 1)?, cached: r.get(at + 2)?, output: r.get(at + 3)? })
+    }
+
+    fn add(&mut self, c: &Self, times: i64) {
+        self.calls += times * c.calls;
+        self.input += times * c.input;
+        self.cached += times * c.cached;
+        self.output += times * c.output;
+    }
 }
 
 #[derive(Serialize)]
@@ -81,6 +95,7 @@ struct AppShare {
     app: String,
     #[serde(flatten)]
     counts: Counts,
+    days: Vec<Day>,
 }
 
 #[derive(Deserialize)]
@@ -90,7 +105,7 @@ struct Period {
     tz: i64,
 }
 
-/// Calls and tokens for each of the viewer's own days (`tz` minutes east), and each app's part.
+/// Calls and tokens for each of the viewer's own days (`tz` minutes east), in all and for each app.
 /// The parts, and `other` (calls no app reported), count from when apps began reporting:
 /// before that there's no telling who called.
 async fn usage(State(app): Ctx, _: Admin, Query(period): Query<Period>) -> Result<impl IntoResponse> {
@@ -99,56 +114,49 @@ async fn usage(State(app): Ctx, _: Admin, Query(period): Query<Period>) -> Resul
     let today = (Stamp::now() + offset).0.date_naive();
     let first = today - TimeDelta::days(days - 1);
     let start = Stamp(first.and_time(chrono::NaiveTime::MIN).and_utc()) - offset;
-    let named = |r: &Row| {
-        let counts = Counts { calls: r.get(1)?, input: r.get(2)?, cached: r.get(3)?, output: r.get(4)? };
-        Ok((r.get::<_, String>(0)?, counts))
+    let daily = |counted: &[(String, String, Counts)]| -> Vec<Day> {
+        let mut counted = counted.iter().peekable();
+        (0..days)
+            .map(|i| {
+                let date = (first + TimeDelta::days(i)).to_string();
+                let counts = counted.next_if(|(_, day, _)| *day == date).map(|(_, _, c)| *c).unwrap_or_default();
+                Day { date, counts }
+            })
+            .collect()
     };
-    let mut counted = app
-        .db
-        .all(
-            "SELECT date(hour, ?1 || ' minutes') AS day, sum(calls), sum(input), sum(cached), sum(output)
-             FROM model_hours WHERE hour >= ?2 GROUP BY day ORDER BY day",
+    // Rows of an app, a day and its counts; `app_name` is how the table names the app.
+    let counted = |table: &str, app_name: &str| {
+        app.db.all(
+            &format!(
+                "SELECT {app_name} AS app, date(hour, ?1 || ' minutes') AS day, sum(calls), sum(input), sum(cached), sum(output)
+                 FROM {table} WHERE hour >= ?2 GROUP BY app, day ORDER BY app, day"
+            ),
             params![tz, start],
-            named,
-        )?
-        .into_iter()
-        .peekable();
-    let days: Vec<_> = (0..days)
-        .map(|i| {
-            let date = (first + TimeDelta::days(i)).to_string();
-            let counts = counted.next_if(|(day, _)| *day == date).map(|(_, c)| c).unwrap_or_default();
-            Day { date, counts }
-        })
-        .collect();
+            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, Counts::read(r, 2)?)),
+        )
+    };
     let began = app.db.get("SELECT min(hour) FROM app_hours", [], |r| r.get::<_, Option<Stamp>>(0))?.flatten();
     let since = began.map_or(start, |b| b.max(start));
-    let counts = |r: &Row| Ok(Counts { calls: r.get(0)?, input: r.get(1)?, cached: r.get(2)?, output: r.get(3)? });
     let mut other = app
         .db
         .get(
             "SELECT ifnull(sum(calls), 0), ifnull(sum(input), 0), ifnull(sum(cached), 0), ifnull(sum(output), 0)
              FROM model_hours WHERE hour >= ?",
             [since],
-            counts,
+            |r| Counts::read(r, 0),
         )?
         .unwrap_or_default();
     let containers = app.docker.list().await.unwrap_or_default();
-    let title = |name: String| containers.iter().find(|c| c.name() == name).map_or(name.clone(), |c| c.title().into());
-    let apps: Vec<_> = app
-        .db
-        .all(
-            "SELECT app, sum(calls), sum(input), sum(cached), sum(output) FROM app_hours WHERE hour >= ? GROUP BY app",
-            [start],
-            named,
-        )?
-        .into_iter()
-        .map(|(app, counts)| {
-            other.calls -= counts.calls;
-            other.input -= counts.input;
-            other.cached -= counts.cached;
-            other.output -= counts.output;
-            AppShare { app: title(app), counts }
+    let title = |name: &str| containers.iter().find(|c| c.name() == name).map_or(name.into(), |c| c.title().into());
+    let apps: Vec<_> = counted("app_hours", "app")?
+        .chunk_by(|a, b| a.0 == b.0)
+        .map(|rows| {
+            let mut counts = Counts::default();
+            rows.iter().for_each(|(_, _, c)| counts.add(c, 1));
+            other.add(&counts, -1);
+            AppShare { app: title(&rows[0].0), counts, days: daily(rows) }
         })
         .collect();
+    let days = daily(&counted("model_hours", "''")?);
     Ok(Json(json!({"days": days, "apps": apps, "other": other, "prices": PRICES})))
 }
