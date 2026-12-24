@@ -105,7 +105,7 @@ def test_calls_are_dated_back_from_the_logs_last_change(tmp_path):
     done = "Done · request 1 · input 1,180 · cached 512 · deduplicated 480 · output 140 · TTFT 0.5s · 88.8 tok/s"
     _log(log, f"Downloading\n22:41:03 Loading\n23:59:59 {done}\n10:00:01 {done}\n10:00:00 x\n"
               f"00:10:00 Done · request 3 · input 20 · output 5 · TTFT 1s\n00:20:00 half a li", end)
-    reporter.read_calls(log, state, end)
+    reporter.read_calls(log, state)
 
     def hour(day, h):
         return datetime(2026, 12, day, h).astimezone(timezone.utc).isoformat()
@@ -118,7 +118,7 @@ def test_calls_are_dated_back_from_the_logs_last_change(tmp_path):
         f.write(f"ne\n00:40:00 {done}\n")
     later = end + timedelta(minutes=10)
     os.utime(log, (later.timestamp(), later.timestamp()))
-    reporter.read_calls(log, state, later)
+    reporter.read_calls(log, state)
     assert state["hours"][hour(24, 0)] == [2, 1200, 512, 145]
     assert state["unsent"] == [hour(24, 0)]
 
@@ -131,7 +131,7 @@ def test_a_report_that_fails_is_sent_again(tmp_path, monkeypatch):
     reporter.STATE.write_text(json.dumps({"hours": hours, "unsent": list(hours), "model": "qwen"}))
     sent = []
 
-    def build(config, state, now):
+    def build(config, state):
         return {"usage": [{"hour": h} for h in state["unsent"]]}
 
     def fail(config, report):

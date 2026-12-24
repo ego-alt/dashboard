@@ -114,7 +114,7 @@ def service_state(url):
 
 # ---------- the model server's calls ----------
 
-def read_calls(log, state, now):
+def read_calls(log, state):
     """Count the calls finished since the last read into `state["hours"]`, by UTC hour.
 
     The log has times but no dates. Its last line is about as old as the file's
@@ -171,7 +171,7 @@ def splash_model(folder):
 
 # ---------- reporting ----------
 
-def build(config, state, now):
+def build(config, state):
     report = {
         "metrics": metrics(),
         "services": [{"name": n, "state": service_state(u)} for n, u in config.get("services", {}).items()],
@@ -183,7 +183,7 @@ def build(config, state, now):
         if model:
             state["model"] = model
         try:
-            read_calls(SPLASH_LOG, state, now)
+            read_calls(SPLASH_LOG, state)
         except OSError as e:
             print(f"can't read Splash's log: {e}", file=sys.stderr)
         if state.get("model"):
@@ -197,8 +197,9 @@ def build(config, state, now):
 
 
 def send(config, report):
-    context = ssl.create_default_context(cafile=str(CERT)) if CERT.exists() else ssl.create_default_context()
+    context = None
     if CERT.exists():
+        context = ssl.create_default_context(cafile=str(CERT))
         context.check_hostname = False
     request = urllib.request.Request(
         config["url"].rstrip("/") + "/devices/report", data=json.dumps(report).encode(),
@@ -211,8 +212,7 @@ def report_once():
     """Send one report. Hours whose counts got through are only sent again once they change."""
     config = json.loads(CONFIG.read_text())
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
-    now = datetime.now(timezone.utc)
-    report = build(config, state, now)
+    report = build(config, state)
     try:
         send(config, report)
         if report["usage"]:
