@@ -19,7 +19,7 @@ use crate::error::{Result, refuse};
 use crate::stamp::Stamp;
 
 pub fn routes() -> Router<Arc<App>> {
-    Router::new().route("/models/calls", post(call)).route("/models/usage", get(usage))
+    Router::new().route("/models/calls", post(call)).route("/models/tools", post(tools)).route("/models/usage", get(usage))
 }
 
 #[derive(Serialize)]
@@ -50,14 +50,55 @@ struct Call {
 
 /// One call, from the app that made it.
 async fn call(State(app): Ctx, _: Caller, Body(call): Body<Call>) -> Result<impl IntoResponse> {
-    if call.app.is_empty() || call.app.chars().count() > 60 {
-        return Err(refuse(422, "an app's name is 1 to 60 letters"));
-    }
+    named(&call.app, 60)?;
     app.db.run(
         "INSERT INTO app_hours (app, hour, calls, input, cached, output) VALUES (?1, ?2, 1, ?3, ?4, ?5)
          ON CONFLICT (app, hour) DO UPDATE SET calls = calls + 1, input = input + ?3, cached = cached + ?4, output = output + ?5",
         params![call.app, Stamp::now().hour(), call.input, call.cached, call.output],
     )?;
+    Ok(done())
+}
+
+fn named(name: &str, most: usize) -> Result<()> {
+    if name.is_empty() || name.chars().count() > most {
+        return Err(refuse(422, "a name is empty or too long"));
+    }
+    Ok(())
+}
+
+/// One tool's calls in one hour: totals, so sending them twice is harmless.
+#[derive(Deserialize)]
+struct ToolHour {
+    tool: String,
+    hour: Stamp,
+    /// In a chat. Those in scheduled jobs are only in `scheduled`.
+    calls: u32,
+    failed: u32,
+    refused: u32,
+    /// How many of `calls` were timed, and their milliseconds in all.
+    timed: u32,
+    ms: u32,
+    scheduled: u32,
+}
+
+#[derive(Deserialize)]
+struct Tools {
+    app: String,
+    hours: Vec<ToolHour>,
+}
+
+/// The tools an app's model used, from the app.
+async fn tools(State(app): Ctx, _: Caller, Body(used): Body<Tools>) -> Result<impl IntoResponse> {
+    named(&used.app, 60)?;
+    let mut db = app.db.lock();
+    let change = db.transaction()?;
+    for h in &used.hours {
+        named(&h.tool, 80)?;
+        change
+            .prepare_cached("INSERT OR REPLACE INTO tool_hours (app, tool, hour, calls, failed, refused, timed, ms, scheduled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")?
+            .execute(params![used.app, h.tool, h.hour.hour(), h.calls, h.failed, h.refused, h.timed, h.ms, h.scheduled])?;
+    }
+    change.commit()?;
     Ok(done())
 }
 
@@ -87,6 +128,18 @@ struct Day {
 struct AppShare {
     app: String,
     days: Vec<Day>,
+}
+
+#[derive(Serialize)]
+struct ToolShare {
+    app: String,
+    tool: String,
+    calls: i64,
+    failed: i64,
+    refused: i64,
+    scheduled: i64,
+    /// On average, or nothing if none was timed.
+    seconds: Option<f64>,
 }
 
 #[derive(Deserialize)]
@@ -132,5 +185,21 @@ async fn usage(State(app): Ctx, _: Admin, Query(period): Query<Period>) -> Resul
         .map(|rows| AppShare { app: title(&rows[0].0), days: daily(rows) })
         .collect();
     let days = daily(&counted("model_hours", "''")?);
-    Ok(Json(json!({"days": days, "apps": apps, "prices": PRICES})))
+    let tools = app.db.all(
+        "SELECT app, tool, sum(calls), sum(failed), sum(refused), sum(scheduled), sum(ms) / 1000.0 / nullif(sum(timed), 0)
+         FROM tool_hours WHERE hour >= ? GROUP BY app, tool ORDER BY sum(calls) DESC, sum(scheduled) DESC, tool",
+        [start],
+        |r| {
+            Ok(ToolShare {
+                app: title(&r.get::<_, String>(0)?),
+                tool: r.get(1)?,
+                calls: r.get(2)?,
+                failed: r.get(3)?,
+                refused: r.get(4)?,
+                scheduled: r.get(5)?,
+                seconds: r.get(6)?,
+            })
+        },
+    )?;
+    Ok(Json(json!({"days": days, "apps": apps, "tools": tools, "prices": PRICES})))
 }

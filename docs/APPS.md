@@ -120,6 +120,8 @@ backup = ["chats", "data/*.db"]           # what to send to the Pi
 
 Monitor → Models takes its totals from the model server's log, which doesn't say who called. Apps report their own calls to `/models/calls` (`app`, `input` with `cached` in it, `cached`, `output`): those using `llm-caller` do it by themselves, others post after each answer. Calls no app reported, including all those from before apps began reporting, show as `other`. Claude's prices for the comparison are in `src/routes/models.rs`, with the date they were read.
 
+An app whose model uses tools can post what they did to `/models/tools`: its `app`, and `hours`, the totals for each `tool` and `hour` (`calls`, `failed`, `refused`, `timed`, `ms`, and `scheduled` for those made in jobs). An hour sent again replaces the one before. Send the counts only, never what a tool was asked.
+
 ## Capture
 
 Capture, the Android app in the `doc-scanner` repo, is the phone's way into the stack: scans today, conversations next. It isn't a store, and follows four rules:

@@ -35,6 +35,16 @@ const SERVER_COLUMNS = [
   { key: 'speed', label: 'Last call', right: true, className: 'w-28 sm:w-auto' },
 ];
 
+const TOOLS_SHOWN = 10;
+const TOOL_COLUMNS = [
+  { key: 'tool', label: 'Tool', className: 'sm:w-[30%]' },
+  { key: 'calls', label: 'Calls', right: true, className: 'w-[3.75rem] sm:w-auto' },
+  { key: 'failed', label: 'Failed', right: true, className: 'w-16 sm:w-auto' },
+  { key: 'refused', label: 'Refused', right: true, className: 'w-[5.25rem] sm:w-auto' },
+  { key: 'seconds', label: 'Time', right: true, wide: true },
+  { key: 'scheduled', label: 'In jobs', right: true, wide: true },
+];
+
 function cost(d, price) {
   return ((d.input - d.cached) * price.input + d.cached * price.cached + d.output * price.output) / 1e6;
 }
@@ -93,6 +103,25 @@ function Usage({ days, apps, metric }) {
           rows={[...shown.map((a) => row(a, <><Swatch colour={a.colour} />{a.app}</>)), ...(shown.length > 1 ? [row({ ...sums, app: 'total' }, 'total')] : [])]}
         />
       </div>
+    </section>
+  );
+}
+
+/** The tools the apps' models used most in chats, with the calls made in scheduled jobs apart. */
+function Tools({ tools }) {
+  const number = (n) => (n ? count(n) : '—');
+  const counts = ['calls', 'failed', 'refused', 'scheduled'];
+  const rest = tools.slice(TOOLS_SHOWN);
+  const others = { tool: `${rest.length} others`, ...Object.fromEntries(counts.map((k) => [k, total(rest, k)])) };
+  const rows = [...tools.slice(0, TOOLS_SHOWN), ...(rest.length ? [others] : [])].map((t) => ({
+    id: `${t.app}/${t.tool}`,
+    tool: <span className="max-sm:text-xs">{t.tool}</span>,
+    seconds: t.seconds != null ? `${t.seconds.toFixed(1)} s` : '—',
+    ...Object.fromEntries(counts.map((k) => [k, number(t[k])])),
+  }));
+  return rows.length > 0 && (
+    <section className="bp-card overflow-hidden">
+      <Table columns={TOOL_COLUMNS} rows={rows} />
     </section>
   );
 }
@@ -166,6 +195,7 @@ export default function ModelsPage() {
                 <p className="text-sm text-[var(--color-text-muted)]">No model calls in this period.</p>
               </Panel>
             )}
+            <Tools tools={usage.tools.filter((t) => !only.length || t.app === app)} />
           </>
         )}
         <ModelServers devices={devices} />

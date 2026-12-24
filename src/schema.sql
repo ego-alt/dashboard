@@ -91,6 +91,20 @@ CREATE TABLE IF NOT EXISTS app_hours (
 );
 CREATE INDEX IF NOT EXISTS ix_app_hours_hour ON app_hours (hour);
 
+CREATE TABLE IF NOT EXISTS tool_hours (
+    app VARCHAR(60) NOT NULL,
+    tool VARCHAR(80) NOT NULL,
+    hour DATETIME NOT NULL,
+    calls INTEGER NOT NULL,
+    failed INTEGER NOT NULL,
+    refused INTEGER NOT NULL,
+    timed INTEGER NOT NULL,
+    ms INTEGER NOT NULL,
+    scheduled INTEGER NOT NULL,
+    PRIMARY KEY (app, tool, hour)
+);
+CREATE INDEX IF NOT EXISTS ix_tool_hours_hour ON tool_hours (hour);
+
 CREATE TABLE IF NOT EXISTS installed_apps (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
