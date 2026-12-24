@@ -45,7 +45,7 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
       )}
       <div className="flex items-start gap-3">
         <span className={down ? 'opacity-60' : ''}>
-          <ServiceIcon icon={s.icon} iconUrl={s.icon_url} name={s.title} />
+          <ServiceIcon icon={s.icon} iconUrl={s.icon_url} accent={s.accent} name={s.title} slug={s.name} />
         </span>
         <div className="min-w-0 flex-1">
           <div className="flex items-center justify-between gap-3">
@@ -134,7 +134,7 @@ function PhoneTile({ a, onOpen }) {
       aria-label={`${a.title}: ${STATE_LABEL[state]}`}
     >
       <span className="relative">
-        <ServiceIcon iconUrl={a.icon_url} name={a.title} large />
+        <ServiceIcon iconUrl={a.icon_url} accent={a.accent} name={a.title} slug={a.name} large />
         <StateBadge state={state} />
       </span>
       <span className="w-full truncate text-sm font-medium text-[var(--color-text-primary)]">{a.title}</span>
@@ -183,7 +183,7 @@ function PhoneSheet({ a, onClose }) {
     >
       <div className="flex flex-col gap-4 p-4">
         <div className="flex items-start gap-4">
-          <ServiceIcon iconUrl={a.icon_url} name={a.title} large />
+          <ServiceIcon iconUrl={a.icon_url} accent={a.accent} name={a.title} slug={a.name} large />
           <div className="min-w-0 flex-1">
             <h2 id="app-sheet-title" className="text-base font-medium text-[var(--color-text-primary)]">{a.title}</h2>
             {a.description && <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{a.description}</p>}

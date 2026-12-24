@@ -1,18 +1,40 @@
+// Icon ink colours — light enough to read on the dark chip.
+const ACCENTS = [
+  'text-rose-400', 'text-amber-400', 'text-emerald-400', 'text-sky-400',
+  'text-violet-400', 'text-fuchsia-400', 'text-teal-400', 'text-indigo-400',
+];
+
+function hashSlug(slug) {
+  let h = 0;
+  for (const ch of slug) h = (h * 31 + ch.charCodeAt(0)) >>> 0;
+  return h;
+}
+
+function accentFor(slug) {
+  return ACCENTS[hashSlug(slug) % ACCENTS.length];
+}
+
 /** The built-in icon a service's `homehub.icon` label names (book, calendar, music), if any. */
 function resolveIconKey(icon) {
   const key = icon?.trim().toLowerCase();
   return key && Object.hasOwn(ICONS, key) ? key : null;
 }
 
-function IconShell({ large, children }) {
+function IconShell({ slug, textClass, accent, large, children }) {
+  const text = accentFor(slug);
   return (
     <span
-      className={`flex shrink-0 items-center justify-center rounded border border-[var(--color-border)] bg-[var(--color-bg-inset)] text-[var(--color-accent-hover)] ${large ? 'h-12 w-12' : 'h-10 w-10'}`}
+      className={`flex shrink-0 items-center justify-center border rounded ${large ? 'h-12 w-12' : 'h-10 w-10'}`}
+      style={{ background: 'var(--color-bg-inset)', borderColor: 'var(--color-border)' }}
     >
-      {children}
+      <span className={accent ? undefined : (textClass ?? text)} style={accent ? { color: accent } : undefined}>{children}</span>
     </span>
   );
 }
+
+const ICON_COLORS = {
+  music: 'text-orange-400',
+};
 
 function BookIcon() {
   return (
@@ -71,9 +93,14 @@ const ICONS = {
   music: MusicIcon,
 };
 
-function Monogram({ name, large }) {
+function Monogram({ name, slug, accent, large }) {
   const letter = (name || '?').trim().charAt(0).toUpperCase() || '?';
-  return <span className={`${large ? 'text-lg' : 'text-sm'} font-semibold`}>{letter}</span>;
+  const text = accent ? '' : accentFor(slug);
+  return (
+    <IconShell slug={slug} accent={accent} large={large}>
+      <span className={`${large ? 'text-lg' : 'text-sm'} font-semibold tracking-tight ${text}`}>{letter}</span>
+    </IconShell>
+  );
 }
 
 // An added app's own SVG, used as a mask so it takes the tile's ink colour.
@@ -83,12 +110,23 @@ function UrlIcon({ url, large }) {
 }
 
 /** A tile's icon on its dark chip: the app's own SVG, a built-in icon, or its
- * initial, all in one ink. `large` is the phone-app size (48px instead of 40). */
-export default function ServiceIcon({ icon, iconUrl, name, large = false }) {
-  const Icon = ICONS[resolveIconKey(icon)];
-  return (
-    <IconShell large={large}>
-      {iconUrl ? <UrlIcon url={iconUrl} large={large} /> : Icon ? <Icon /> : <Monogram name={name} large={large} />}
-    </IconShell>
-  );
+ * initial. `large` is the phone-app size (48px instead of 40). */
+export default function ServiceIcon({ icon, iconUrl, accent, name, slug, large = false }) {
+  if (iconUrl) {
+    return (
+      <IconShell slug={slug} accent={accent} large={large}>
+        <UrlIcon url={iconUrl} large={large} />
+      </IconShell>
+    );
+  }
+  const key = resolveIconKey(icon);
+  const Icon = key ? ICONS[key] : null;
+  if (Icon) {
+    return (
+      <IconShell slug={slug} textClass={ICON_COLORS[key]} accent={accent} large={large}>
+        <Icon />
+      </IconShell>
+    );
+  }
+  return <Monogram name={name} slug={slug} accent={accent} large={large} />;
 }
