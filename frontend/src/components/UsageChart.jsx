@@ -1,5 +1,4 @@
 import { useState } from 'preact/hooks';
-import Total from './Total.jsx';
 
 /** Round steps (1, 2 or 5 times a power of ten, `least` or more) from zero to `max` or just over. */
 function scale(max, least) {
@@ -9,10 +8,20 @@ function scale(max, least) {
   return Array.from({ length: Math.max(1, Math.ceil((max || 1) / step - 1e-9)) + 1 }, (_, i) => i * step);
 }
 
+/** A reading that chooses what's drawn: marked like the page you're on in the top bar. */
+function Reading({ label, value, on, onClick }) {
+  return (
+    <button onClick={onClick} aria-pressed={on} className={`bp-nav-link cursor-pointer text-left sm:flex sm:items-baseline sm:gap-2 ${on ? 'bp-nav-link-active' : ''}`}>
+      <span className="block text-xs">{label}</span>
+      <span className="block font-mono text-xs text-[var(--color-text-primary)]">{value}</span>
+    </button>
+  );
+}
+
 /**
  * Totals for the period, one of them drawn day by day: choose a total to see its
  * trend (`chosen`, a metric's key). A day's column shows all its numbers when it's hovered, tapped or focused.
- * `metrics` are `{ key, label, total, note, show, least }`, `days` are
+ * `metrics` are `{ key, label, total, show, least }`, `days` are
  * `{ label, [key]: number }`.
  */
 export default function UsageChart({ metrics, days, chosen, onChoose }) {
@@ -29,13 +38,13 @@ export default function UsageChart({ metrics, days, chosen, onChoose }) {
 
   return (
     <section className="bp-card">
-      <div className="grid grid-cols-4 border-b border-[var(--color-border)]" role="group" aria-label="Show">
+      <div className="flex justify-between gap-1 border-b border-[var(--color-border)] px-2 py-2 sm:justify-start sm:gap-2" role="group" aria-label="Show">
         {metrics.map((m) => (
-          <Total key={m.key} label={m.label} value={m.show(m.total)} note={m.note} on={m.key === chosen} onClick={() => onChoose(m.key)} />
+          <Reading key={m.key} label={m.label} value={m.show(m.total)} on={m.key === chosen} onClick={() => onChoose(m.key)} />
         ))}
       </div>
 
-      <div className="flex gap-3 px-4 pt-6 pb-4 text-xs text-[var(--color-text-muted)]">
+      <div className="flex gap-3 px-4 pt-6 pb-4 font-mono text-[11px] text-[var(--color-text-muted)]">
         <div className="relative h-52 w-10 shrink-0 text-right tabular-nums" aria-hidden>
           {ticks.map((t) => (
             <span key={t} className="absolute right-0 translate-y-1/2" style={{ bottom: `${(100 * t) / top}%` }}>{metric.show(t)}</span>
@@ -56,23 +65,22 @@ export default function UsageChart({ metrics, days, chosen, onChoose }) {
                   aria-label={`${d.label}: ${numbers(d)}`}
                   className={`flex min-w-0 flex-1 cursor-default items-end justify-center px-px ${at === i ? 'bg-[var(--color-highlight-soft)]' : ''}`}
                 >
-                  <span
-                    className={`w-full max-w-6 rounded-t ${at === i ? 'bg-[var(--color-accent-hover)]' : 'bg-[var(--color-accent)]'}`}
-                    style={{ height: d[chosen] ? `max(2px, ${(100 * d[chosen]) / top}%)` : 0 }}
-                  />
+                  {d[chosen] > 0 && (
+                    <span className={`bp-bar w-full max-w-6 border-b-0 ${at === i ? 'bp-bar-on' : ''}`} style={{ height: `max(2px, ${(100 * d[chosen]) / top}%)` }} />
+                  )}
                 </button>
               ))}
             </div>
             {shown && (
               <dl
-                className="pointer-events-none absolute top-0 z-10 w-44 space-y-1 rounded border border-[var(--color-border)] bg-[var(--color-bg-inset)] p-3 shadow-lg"
+                className="pointer-events-none absolute top-0 z-10 w-44 space-y-1 border border-[var(--color-border)] bg-[var(--color-bg-inset)] p-3"
                 style={beside}
               >
                 <dt className="pb-1 text-[var(--color-text-secondary)]">{shown.label}</dt>
                 {metrics.map((m) => (
                   <div key={m.key} className="flex justify-between gap-3">
                     <dt>{m.label}</dt>
-                    <dd className={`tabular-nums text-[var(--color-text-primary)] ${m.key === chosen ? 'font-semibold' : ''}`}>{m.show(shown[m.key])}</dd>
+                    <dd className={`${m.key === chosen ? 'text-[var(--color-text-primary)]' : 'text-[var(--color-text-secondary)]'}`}>{m.show(shown[m.key])}</dd>
                   </div>
                 ))}
               </dl>

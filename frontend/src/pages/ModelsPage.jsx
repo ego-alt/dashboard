@@ -14,7 +14,6 @@ const PERIODS = [7, 30, 90];
 const dollars = (n) => `$${n.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const tokens = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 }).format;
 const count = (n) => n.toLocaleString('en');
-const share = (part, whole) => (whole ? `${Math.round((100 * part) / whole)}%` : '—');
 const total = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
 const localDay = (date) => day(`${date}T12:00:00`);
 
@@ -26,8 +25,8 @@ function cost(d, price) {
 function Share({ of }) {
   return (
     <span className="flex items-center gap-3">
-      <span className="h-2 flex-1 bg-[var(--color-bg-inset)]">
-        <span className="block h-full bg-[var(--color-accent)]" style={{ width: `${100 * of}%` }} />
+      <span className="flex h-2.5 flex-1 border-b border-[var(--color-border)]">
+        {of > 0 && <span className="bp-bar border-b-0" style={{ width: `${100 * of}%` }} />}
       </span>
       <span className="hidden w-9 text-right font-mono text-xs sm:inline">{Math.round(100 * of)}%</span>
     </span>
@@ -118,10 +117,10 @@ export default function ModelsPage() {
   const days = (only ?? usage)?.days.map((d) => ({ ...d, label: localDay(d.date), cost: cost(d, price) })) ?? [];
   const sum = (key) => total(days, key);
   const metrics = price && [
-    { key: 'cost', label: 'Cost', total: sum('cost'), note: `if run on ${price.name.replace('Claude ', '')}`, show: dollars, least: 0.01 },
-    { key: 'calls', label: 'Calls', total: sum('calls'), note: 'answered', show: count, least: 1 },
-    { key: 'input', label: 'Input', total: sum('input'), note: `tokens, ${share(sum('cached'), sum('input'))} cached`, show: tokens, least: 1 },
-    { key: 'output', label: 'Output', total: sum('output'), note: 'tokens', show: tokens, least: 1 },
+    { key: 'cost', label: 'Cost', total: sum('cost'), show: dollars, least: 0.01 },
+    { key: 'calls', label: 'Calls', total: sum('calls'), show: count, least: 1 },
+    { key: 'input', label: 'Input', total: sum('input'), show: tokens, least: 1 },
+    { key: 'output', label: 'Output', total: sum('output'), show: tokens, least: 1 },
   ];
 
   return (
