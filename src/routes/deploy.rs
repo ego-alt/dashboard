@@ -22,8 +22,7 @@ use futures_util::future::join_all;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 
-use super::Ctx;
-use super::phone_apps;
+use super::{Ctx, devices, phone_apps};
 use crate::App;
 use crate::auth::Admin;
 use crate::error::{Result, refuse};
@@ -146,21 +145,36 @@ pub async fn rows(app: &Arc<App>) -> Vec<Value> {
         .collect()
 }
 
-async fn list(State(app): Ctx, _: Admin) -> impl IntoResponse {
-    let apps = rows(&app).await;
-    Json(json!({"apps": apps, "owner": app.config.github_owner, "github_problem": app.github.problem()}))
+/// The apps on the other devices, which update themselves when asked (devices.rs).
+fn elsewhere(app: &App) -> Result<Vec<Value>> {
+    let row = |(mut row, code): (Value, devices::Code)| {
+        row["latest"] = json!(app.github.known_commit(&code.repo, &code.branch));
+        row["running"] = code.running.into();
+        row["unpushed"] = code.unpushed.into();
+        row
+    };
+    Ok(devices::deployed(app)?.into_iter().map(row).collect())
+}
+
+async fn list(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
+    let mut apps = rows(&app).await;
+    apps.extend(elsewhere(&app)?);
+    Ok(Json(json!({"apps": apps, "owner": app.config.github_owner, "github_problem": app.github.problem()})))
 }
 
 /// Each app's newest commit on GitHub with its CI result, every repo asked at once.
-async fn latest(State(app): Ctx, _: Admin) -> impl IntoResponse {
-    let sources: BTreeMap<_, _> = deployed(&app).into_iter().map(|a| (a.name, (a.repo, a.branch))).collect();
+async fn latest(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
+    let here = deployed(&app).into_iter().map(|a| (a.name, (a.repo, a.branch)));
+    let there =
+        devices::deployed(&app)?.into_iter().map(|(row, c)| (row["name"].as_str().unwrap_or("").into(), (c.repo, c.branch)));
+    let sources: BTreeMap<String, _> = here.chain(there).collect();
     let mut repos: Vec<_> = sources.values().collect();
     repos.sort();
     repos.dedup();
     let commits = join_all(repos.iter().map(|(repo, branch)| github::latest_commit(&app, repo, branch))).await;
     let found: HashMap<_, Option<Commit>> = repos.into_iter().zip(commits).collect();
     let latest: BTreeMap<_, _> = sources.iter().map(|(name, source)| (name, &found[source])).collect();
-    Json(json!({"latest": latest, "github_problem": app.github.problem()}))
+    Ok(Json(json!({"latest": latest, "github_problem": app.github.problem()})))
 }
 
 // ---------- adding and removing ----------

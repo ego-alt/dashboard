@@ -23,6 +23,7 @@ use axum::http::header;
 use axum::response::{IntoResponse, Response};
 use serde_json::{Value, json};
 
+pub use devices::Work;
 pub use phone_apps::Fetching;
 pub use services::LastSeen;
 

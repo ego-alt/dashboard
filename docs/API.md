@@ -34,6 +34,10 @@ Every time is ISO 8601 with its zone (`2026-11-08T03:59:44+00:00`); clients show
 | `/devices/{id}` | DELETE | admin | Forget a device, its key and its history |
 | `/devices/report` | POST | device key | A device's report: readings, services, models, and its models' calls by hour (totals, so a repeat is harmless) |
 | `/devices/reporter.py` | GET | public | The script a device runs |
+| `/devices/{id}/apps/{name}/logs` | GET | admin | The last lines of an app's log, fetched from the device |
+| `/devices/{id}/apps/{name}/{restart,deploy}` | POST | admin | Asks the device to; answers once it's done (504 if it doesn't answer) |
+| `/devices/work`, `/devices/work/{id}` | GET, POST | device key | The device's next job, held up to 8 s / its answer (`ok`, `text`) |
+| `/devices/backup/{app}` | PUT | device key | An app's data as a tar (90 MB at most), kept for the nightly backup |
 | `/models/calls` | POST | the stack's apps (`X-Internal-Auth`) or a device key | One model call from the app that made it (`app`, `input` with `cached` in it, `cached`, `output`) |
 | `/models/usage` | GET | admin | Calls and tokens per local day (`days`, `tz`), each app's part and what no app reported (`other`) since the apps began reporting, and Claude's prices |
 | `/backups/status` | GET | admin | Last backup run (reads the status file the backup script writes), with its `state`: running, interrupted, failed, stale or healthy |

@@ -12,6 +12,7 @@ so the bucket never sees plaintext.
 | App data | each app's `instance/` (and the dashboard's `data/`) | Calendar attachments, Situation's saved news and labels, the MCP server's grants, and whatever a new app keeps. |
 | App config | each app's `.env` | Secrets; safe because the repo is encrypted. |
 | Phone app signing keys | `~/keys/` on the Pi | Each phone app's release key and its password. Lose one and phones refuse every update to that app. |
+| Apps on other devices | the dashboard's `data/devices/<device>/<app>.tar` | What an app's `homestack.toml` names (大鵰: chats, reminders, tickets), sent every 6 hours with its databases copied and checked the same way. Monitor shows when. To restore, stop the app and unpack the tar in its folder. |
 | Books | `/mnt/backup/books` | EPUB library. |
 | Music | `/mnt/backup/tapes` | MP3s. |
 

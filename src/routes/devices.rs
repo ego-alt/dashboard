@@ -1,17 +1,23 @@
 //! The other devices on the network. Each runs device/reporter.py, which posts a report every
-//! minute with a key of its own; the dashboard never connects to one.
+//! minute with a key of its own. The dashboard never connects to one: the device asks for work,
+//! and does only what its apps' own homestack.toml allows.
 
-use std::sync::Arc;
+use std::path::PathBuf;
+use std::sync::{Arc, Mutex, MutexGuard};
+use std::time::Duration;
 
-use axum::extract::{Path, State};
+use axum::body::Bytes;
+use axum::extract::{DefaultBodyLimit, Path, State};
 use axum::http::header;
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post};
+use axum::routing::{delete, get, post, put};
 use axum::{Json, Router};
 use chrono::TimeDelta;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
-use serde_json::json;
+use serde_json::{Value, json};
+use tokio::sync::{Notify, oneshot};
+use tokio::time::timeout;
 
 use super::{Body, Ctx, done};
 use crate::App;
@@ -24,6 +30,11 @@ use crate::uptime::record;
 
 /// Reports come every minute; this many without one and it's offline.
 const OFFLINE_MINUTES: i64 = 3;
+/// How long a device's question for work is held. Under Docker's 10 s to stop, so none is cut off.
+const HOLD: Duration = Duration::from_secs(8);
+/// How long someone waits for a device to do what they asked. Under nginx's 60 s.
+const PATIENCE: Duration = Duration::from_secs(55);
+const BACKUP_BYTES: usize = 90 << 20;
 
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
@@ -31,6 +42,11 @@ pub fn routes() -> Router<Arc<App>> {
         .route("/devices/{id}", delete(remove))
         .route("/devices/report", post(report))
         .route("/devices/reporter.py", get(reporter))
+        .route("/devices/work", get(next_job))
+        .route("/devices/work/{job}", post(answered))
+        .route("/devices/backup/{app}", put(back_up).layer(DefaultBodyLimit::max(BACKUP_BYTES)))
+        .route("/devices/{id}/apps/{name}/logs", get(logs))
+        .route("/devices/{id}/apps/{name}/{verb}", post(act))
 }
 
 /// The script a new device runs. It holds no secrets, so anyone may read it.
@@ -61,6 +77,22 @@ enum Health {
 struct Service {
     name: String,
     state: Health,
+    since: Option<Stamp>,
+    /// What the device will do with it when asked: logs, restart, deploy.
+    #[serde(default)]
+    actions: Vec<String>,
+    #[serde(flatten)]
+    code: Option<Code>,
+}
+
+/// Where a service's code comes from, and the commit it was started on.
+#[derive(Clone, Deserialize, Serialize)]
+pub struct Code {
+    pub repo: String,
+    pub branch: String,
+    pub running: String,
+    /// Commits there that aren't on GitHub.
+    pub unpushed: u32,
 }
 
 #[derive(Deserialize, Serialize)]
@@ -104,22 +136,44 @@ struct Shown {
     name: String,
     last_seen: Option<Stamp>,
     online: bool,
+    /// When its apps' data last came here to be backed up.
+    backed_up: Option<Stamp>,
     #[serde(flatten)]
     latest: Latest,
 }
 
-async fn list(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
-    let devices = app.db.all("SELECT id, name, last_seen, report FROM devices ORDER BY created_at", [], |r| {
+fn devices(app: &App) -> Result<Vec<Shown>> {
+    let all = app.db.all("SELECT id, name, last_seen, report FROM devices ORDER BY created_at", [], |r| {
         let last_seen: Option<Stamp> = r.get(2)?;
+        let (id, name): (i64, String) = (r.get(0)?, r.get(1)?);
         Ok(Shown {
-            id: r.get(0)?,
-            name: r.get(1)?,
+            backed_up: oldest_backup(app, id, &name),
+            id,
+            name,
             online: last_seen.is_some_and(|s| s.ago() < TimeDelta::minutes(OFFLINE_MINUTES)),
             last_seen,
             latest: serde_json::from_str(&r.get::<_, String>(3)?).unwrap_or_default(),
         })
     })?;
-    Ok(Json(devices))
+    Ok(all)
+}
+
+async fn list(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
+    Ok(Json(devices(&app)?))
+}
+
+/// The apps on devices that come from a repo of the owner's, for the Deploy tab.
+pub fn deployed(app: &App) -> Result<Vec<(Value, Code)>> {
+    let mut rows = vec![];
+    for d in devices(app)? {
+        let device = json!({"id": d.id, "name": d.name, "online": d.online});
+        for s in d.latest.services {
+            let Some(code) = s.code.filter(|c| c.repo.starts_with(&format!("{}/", app.config.github_owner))) else { continue };
+            let row = json!({"name": format!("{}/{}", d.id, s.name), "title": s.name, "kind": "device", "device": device});
+            rows.push((row, code));
+        }
+    }
+    Ok(rows)
 }
 
 #[derive(Deserialize)]
@@ -175,5 +229,132 @@ async fn report(State(app): Ctx, device: Device, Body(report): Body<Report>) -> 
         Health::Down => ServiceState::Down,
     };
     record(&app, services.iter().map(|(name, s)| (name.as_str(), state(*s))), now)?;
+    Ok(done())
+}
+
+// ---------- work for a device ----------
+
+#[derive(Deserialize)]
+struct Answer {
+    ok: bool,
+    text: String,
+}
+
+struct Job {
+    id: u64,
+    device: i64,
+    app: String,
+    verb: String,
+    taken: bool,
+    answer: Option<oneshot::Sender<Answer>>,
+}
+
+/// What's been asked of the devices and not answered yet.
+#[derive(Default)]
+pub struct Work {
+    jobs: Mutex<(u64, Vec<Job>)>,
+    news: Notify,
+}
+
+impl Work {
+    fn jobs(&self) -> MutexGuard<'_, (u64, Vec<Job>)> {
+        self.jobs.lock().unwrap_or_else(|p| p.into_inner())
+    }
+
+    #[cfg(test)]
+    pub fn idle(&self) -> bool {
+        self.jobs().1.is_empty()
+    }
+}
+
+/// Takes a job back when nobody waits for it any more, so a device never does it late.
+struct Asked<'a>(&'a Work, u64);
+
+impl Drop for Asked<'_> {
+    fn drop(&mut self) {
+        self.0.jobs().1.retain(|j| j.id != self.1);
+    }
+}
+
+async fn ask(app: &App, id: i64, name: String, verb: &str) -> Result<Json<Value>> {
+    let device = devices(app)?.into_iter().find(|d| d.id == id).ok_or_else(|| refuse(404, "No such device."))?;
+    if !device.online {
+        return Err(refuse(503, format!("{} is offline.", device.name)));
+    }
+    if !device.latest.services.iter().any(|s| s.name == name && s.actions.iter().any(|a| a == verb)) {
+        return Err(refuse(404, format!("{} can't {verb} {name}.", device.name)));
+    }
+    let (tell, answer) = oneshot::channel();
+    let asked = {
+        let mut jobs = app.work.jobs();
+        jobs.0 += 1;
+        let job = Job { id: jobs.0, device: id, app: name, verb: verb.into(), taken: false, answer: Some(tell) };
+        jobs.1.push(job);
+        Asked(&app.work, jobs.0)
+    };
+    app.work.news.notify_waiters();
+    let answer = timeout(PATIENCE, answer).await;
+    drop(asked);
+    match answer {
+        Ok(Ok(Answer { ok: true, text })) => Ok(Json(json!({"text": text}))),
+        Ok(Ok(Answer { text, .. })) => Err(refuse(502, text)),
+        _ => Err(refuse(504, format!("{} didn't answer.", device.name))),
+    }
+}
+
+async fn logs(State(app): Ctx, _: Admin, Path((id, name)): Path<(i64, String)>) -> Result<impl IntoResponse> {
+    ask(&app, id, name, "logs").await
+}
+
+async fn act(State(app): Ctx, _: Admin, Path((id, name, verb)): Path<(i64, String, String)>) -> Result<impl IntoResponse> {
+    ask(&app, id, name, &verb).await
+}
+
+/// The device's next job, or null after a few seconds without one.
+async fn next_job(State(app): Ctx, device: Device) -> impl IntoResponse {
+    let next = async {
+        loop {
+            let news = app.work.news.notified();
+            if let Some(job) = app.work.jobs().1.iter_mut().find(|j| j.device == device.id && !j.taken) {
+                job.taken = true;
+                return json!({"id": job.id, "app": job.app, "verb": job.verb});
+            }
+            news.await;
+        }
+    };
+    Json(timeout(HOLD, next).await.unwrap_or_default())
+}
+
+async fn answered(State(app): Ctx, device: Device, Path(id): Path<u64>, Body(answer): Body<Answer>) -> impl IntoResponse {
+    let waiting = app.work.jobs().1.iter_mut().find(|j| j.id == id && j.device == device.id).and_then(|j| j.answer.take());
+    if let Some(waiting) = waiting {
+        let _ = waiting.send(answer);
+    }
+    done()
+}
+
+// ---------- their data ----------
+
+/// Beside the database, so the Pi's nightly backup takes it along (docs/BACKUPS.md).
+fn backups(app: &App, id: i64, name: &str) -> PathBuf {
+    let plain: String = name.to_lowercase().chars().map(|c| if c.is_ascii_alphanumeric() { c } else { '-' }).collect();
+    app.config.database.with_file_name("devices").join(format!("{id}-{plain}"))
+}
+
+fn oldest_backup(app: &App, id: i64, name: &str) -> Option<Stamp> {
+    let files = std::fs::read_dir(backups(app, id, name)).ok()?.flatten();
+    let tars = files.filter(|f| f.path().extension().is_some_and(|e| e == "tar"));
+    tars.filter_map(|f| f.metadata().ok()?.modified().ok()).min().map(|t| Stamp(t.into()))
+}
+
+async fn back_up(State(app): Ctx, device: Device, Path(name): Path<String>, data: Bytes) -> Result<impl IntoResponse> {
+    if name.is_empty() || !name.bytes().all(|b| b.is_ascii_alphanumeric() || b == b'-' || b == b'_') || data.is_empty() {
+        return Err(refuse(400, "A backup needs its app's name and its data."));
+    }
+    let folder = backups(&app, device.id, &device.name);
+    std::fs::create_dir_all(&folder)?;
+    let part = folder.join(format!("{name}.part"));
+    std::fs::write(&part, data)?;
+    std::fs::rename(part, folder.join(format!("{name}.tar")))?;
     Ok(done())
 }

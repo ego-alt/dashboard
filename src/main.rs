@@ -47,6 +47,7 @@ pub struct App {
     limit: limit::Limit,
     last_seen: routes::LastSeen,
     fetching: routes::Fetching,
+    work: routes::Work,
 }
 
 impl App {
@@ -60,6 +61,7 @@ impl App {
             limit: Default::default(),
             last_seen: Default::default(),
             fetching: Default::default(),
+            work: Default::default(),
             config,
         }))
     }

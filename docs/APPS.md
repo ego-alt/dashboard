@@ -86,6 +86,23 @@ All four check `X-Internal-Auth` once `INTERNAL_AUTH_SECRET` is set. The gap tha
 
 From then on, every push that passes CI deploys within 5 minutes, and a commit that doesn't come up healthy is rolled back. **Deploy now** skips the wait; **Remove** stops the container (its folder and data stay on the Pi).
 
+## Apps on a Mac
+
+An app that launchd runs on another device has a `homestack.toml` too, read by that device's reporter (`--app <folder>`; see [Devices](../README.md#devices)). One setting a line, and nothing else:
+
+```toml
+title = "大鵰"
+kind = "launchd"
+service = "local.dadiaochat"              # its launchd label: allows Restart
+health = "http://127.0.0.1:8080"
+log = "~/Library/Logs/dadiao/server.log"  # allows Logs
+backup = ["chats", "data/*.db"]           # sent to the Pi every 6 hours (docs/BACKUPS.md)
+```
+
+If its folder is a git clone of one of your repos, it's on the Deploy tab as well. **Deploy now** pulls its branch, never over work that isn't pushed, and restarts it. Nothing deploys there on its own.
+
+The dashboard never connects to the device. The reporter asks for work, and does only what this file allows.
+
 ## Phone apps
 
 An Android app joins the same way, without a Dockerfile: its `homestack.toml` says what it is.

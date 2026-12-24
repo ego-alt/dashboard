@@ -1,11 +1,13 @@
 #!/usr/bin/env python3
 """Reports this device to the home dashboard every minute: its CPU, memory and
-disk, whether its services answer, and the calls its model server took.
+disk, whether its apps answer, and the calls its model server took. On a Mac it
+also reads their logs, restarts and updates them when the dashboard asks, and
+sends their data to be backed up.
 
 One file, standard library only (Python 3.9+), for macOS and Linux. Get the
 install command from the dashboard: Monitor → Devices → Add a device.
 
-    reporter.py install --url https://<dashboard> [--service NAME=URL ...] [--splash DIR]
+    reporter.py install --url https://<dashboard> [--app DIR ...] [--service NAME=URL ...] [--splash DIR]
     reporter.py start       start it at boot (the end of install, on its own; asks for your password)
     reporter.py once        send one report now
     reporter.py run         report every minute (what the installed service does)
@@ -13,6 +15,10 @@ install command from the dashboard: Monitor → Devices → Add a device.
 `install` asks for the device's key, keeps it in ~/.config/home-reporter/ and
 sets up a service that starts at boot. It also keeps the dashboard's
 certificate, and from then on talks to nothing that shows another one.
+
+--app is the folder of an app with a homestack.toml (see the dashboard's docs/APPS.md):
+only what that file names can be read, restarted, updated or backed up. The dashboard
+never connects here: the reporter asks it for work. --service only watches an address.
 
 --splash is the folder with Splash's `api-key`; its calls are read from its log.
 """
@@ -23,9 +29,14 @@ import os
 import platform
 import re
 import shutil
+import signal
+import sqlite3
 import ssl
 import subprocess
 import sys
+import tarfile
+import tempfile
+import threading
 import time
 import urllib.error
 import urllib.request
@@ -38,6 +49,8 @@ FOLDER = Path(os.environ.get("HOME_REPORTER_DIR", HOME / ".config" / "home-repor
 CONFIG, STATE, CERT = FOLDER / "config.json", FOLDER / "state.json", FOLDER / "dashboard.pem"
 LABEL = "local.home-reporter"
 EVERY = 60
+BACKUP_EVERY = 6 * 3600
+LOG_LINES, LOG_BYTES = 200, 200_000
 MAC = platform.system() == "Darwin"
 MB = 1024 * 1024
 GB = MB * 1024
@@ -112,6 +125,178 @@ def service_state(url):
         return "down"
 
 
+# ---------- the apps here ----------
+
+class Refused(Exception):
+    """Why something asked for can't be done, in words for the dashboard."""
+
+
+def read_app(folder):
+    """An app's homestack.toml. Python 3.9 can't read TOML, so it's one `name = "value"`
+    or `name = ["a", "b"]` a line."""
+    app = {"folder": Path(folder)}
+    for line in (app["folder"] / "homestack.toml").read_text().splitlines():
+        name, equals, value = line.partition("=")
+        if equals and not name.lstrip().startswith("#"):
+            app[name.strip()] = json.loads(value)
+    return app
+
+
+def apps(config):
+    found = []
+    for folder in config.get("apps", []):
+        try:
+            app = read_app(folder)
+            found.append({**app, "title": app["title"], "health": app["health"]})
+        except (OSError, ValueError, KeyError) as e:
+            print(f"can't read {folder}/homestack.toml: {e!r}", file=sys.stderr, flush=True)
+    return found
+
+
+def launchd(label):
+    """(its pid or None, whether it's only started again after a crash)."""
+    text = _run("launchctl", "print", f"system/{label}")
+    pid = re.search(r"^\tpid = (\d+)", text, re.M)
+    return int(pid[1]) if pid else None, "successful exit => 0" in text
+
+
+def started(pid):
+    text = subprocess.run(["ps", "-o", "lstart=", "-p", str(pid)], capture_output=True, text=True, timeout=10,
+                          env={**os.environ, "LC_ALL": "C"}).stdout
+    try:
+        return datetime.strptime(" ".join(text.split()), "%a %b %d %H:%M:%S %Y").astimezone()
+    except ValueError:
+        return None
+
+
+def git(folder, *command):
+    done = subprocess.run(["git", "-C", str(folder), *command], capture_output=True, text=True, timeout=40,
+                          env={**os.environ, "HOME": str(HOME), "GIT_TERMINAL_PROMPT": "0"})
+    if done.returncode:
+        raise Refused((done.stderr.strip() or f"git {command[0]} failed")[-300:])
+    return done.stdout.strip()
+
+
+def commits(folder, since):
+    """Where its code comes from, and the commit it was started on."""
+    branch = git(folder, "rev-parse", "--abbrev-ref", "HEAD")
+    return {
+        "repo": re.sub(r"^.*github\.com[:/]|\.git$", "", git(folder, "remote", "get-url", "origin")),
+        "branch": branch,
+        "running": git(folder, "rev-parse", f"HEAD@{{{since:%Y-%m-%d %H:%M:%S}}}" if since else "HEAD"),
+        "unpushed": int(git(folder, "rev-list", "--count", f"origin/{branch}..HEAD")),
+    }
+
+
+def app_report(app):
+    report = {"name": app["title"], "state": service_state(app["health"]), "actions": ["logs"] if app.get("log") else []}
+    if MAC and app.get("service"):
+        pid, _ = launchd(app["service"])
+        since = started(pid) if pid else None
+        report["since"] = since and since.isoformat()
+        report["actions"].append("restart")
+        if (app["folder"] / ".git").exists():
+            try:
+                report.update(commits(app["folder"], since))
+                report["actions"].append("deploy")
+            except (Refused, OSError, ValueError, subprocess.SubprocessError) as e:
+                print(f"{app['title']}: {e}", file=sys.stderr, flush=True)
+    return report
+
+
+def logs(app):
+    with Path(app["log"]).expanduser().open("rb") as f:
+        f.seek(max(0, f.seek(0, os.SEEK_END) - LOG_BYTES))
+        return "\n".join(f.read().decode(errors="replace").splitlines()[-LOG_LINES:])
+
+
+def restart(app):
+    """launchd starts it again once it stops, which needs no password. One it only starts
+    after a crash is killed, since a clean stop would leave it off."""
+    old, after_crash = launchd(app["service"])
+    if not old:
+        raise Refused(f"{app['title']} isn't running, and starting it needs a password on the device.")
+    os.kill(old, signal.SIGKILL if after_crash else signal.SIGTERM)
+    for second in range(40):
+        time.sleep(1)
+        pid, _ = launchd(app["service"])
+        if pid and pid != old and service_state(app["health"]) == "up":
+            return "Restarted."
+        if pid == old and second == 10:
+            os.kill(old, signal.SIGKILL)
+    if pid and pid != old:
+        return "Restarted; it's still loading."
+    raise Refused(f"{app['title']} stopped and hasn't started again.")
+
+
+def deploy(app):
+    """Its newest commit from GitHub. Work here that isn't pushed is never overwritten."""
+    branch = git(app["folder"], "rev-parse", "--abbrev-ref", "HEAD")
+    git(app["folder"], "fetch", "-q", "origin", branch)
+    git(app["folder"], "merge", "-q", "--ff-only", f"origin/{branch}")
+    return restart(app)
+
+
+DO = {"logs": logs, "restart": restart, "deploy": deploy}
+
+
+def answer(config, job):
+    """Does what the dashboard asked, if the app's own file allows it."""
+    app = next((a for a in apps(config) if a["title"] == job["app"]), None)
+    if not app or job["verb"] not in app_report(app)["actions"]:
+        return {"ok": False, "text": f"This device can't {job['verb']} {job['app']}."}
+    try:
+        return {"ok": True, "text": DO[job["verb"]](app)}
+    except (Refused, OSError, subprocess.SubprocessError) as e:
+        return {"ok": False, "text": str(e)}
+
+
+def work():
+    """Asks for work and does it, one thing at a time. The dashboard holds each question a few seconds."""
+    while True:
+        try:
+            config = json.loads(CONFIG.read_text())
+            job = call(config, "GET", "/devices/work")
+            if job:
+                call(config, "POST", f"/devices/work/{job['id']}", json.dumps(answer(config, job)).encode())
+                if job["verb"] != "logs":
+                    report_once()
+        except Exception as e:  # noqa: BLE001
+            print(f"{datetime.now():%F %T} asking for work failed: {e}", file=sys.stderr, flush=True)
+            time.sleep(15)
+
+
+# ---------- their data ----------
+
+def pack(app, to):
+    """What the app's `backup` names, in one tar. Databases are copied as SQLite does it, and checked."""
+    with tempfile.TemporaryDirectory() as folder, tarfile.open(to, "w") as tar:
+        for path in sorted({p for pattern in app["backup"] for p in app["folder"].glob(pattern)}):
+            name = path.relative_to(app["folder"])
+            if path.suffix == ".db":
+                copy = Path(folder) / "copy.db"
+                copy.unlink(missing_ok=True)
+                live, still = sqlite3.connect(f"file:{path}?mode=rw", uri=True, timeout=10), sqlite3.connect(copy)
+                try:
+                    live.backup(still)
+                    if still.execute("PRAGMA integrity_check").fetchone()[0] != "ok":
+                        raise Refused(f"{path} is damaged; the last good copy is kept")
+                finally:
+                    live.close()
+                    still.close()
+                path = copy
+            tar.add(path, arcname=str(name))
+
+
+def back_up(config):
+    for app in apps(config):
+        if app.get("backup"):
+            with tempfile.TemporaryDirectory() as folder:
+                tar = Path(folder) / "data.tar"
+                pack(app, tar)
+                call(config, "PUT", f"/devices/backup/{app['folder'].name}", tar.read_bytes(), "application/x-tar")
+
+
 # ---------- the model server's calls ----------
 
 def read_calls(log, state):
@@ -174,7 +359,8 @@ def splash_model(folder):
 def build(config, state):
     report = {
         "metrics": metrics(),
-        "services": [{"name": n, "state": service_state(u)} for n, u in config.get("services", {}).items()],
+        "services": [app_report(a) for a in apps(config)]
+                    + [{"name": n, "state": service_state(u)} for n, u in config.get("services", {}).items()],
         "models": [],
         "usage": [],
     }
@@ -196,19 +382,31 @@ def build(config, state):
     return report
 
 
-def send(config, report):
+def call(config, method, path, body=None, kind="application/json"):
     context = None
     if CERT.exists():
         context = ssl.create_default_context(cafile=str(CERT))
         context.check_hostname = False
     request = urllib.request.Request(
-        config["url"].rstrip("/") + "/devices/report", data=json.dumps(report).encode(),
-        headers={"Content-Type": "application/json", "Authorization": f"Bearer {config['key']}"})
-    with urllib.request.urlopen(request, timeout=15, context=context) as r:
+        config["url"].rstrip("/") + path, data=body, method=method,
+        headers={"Content-Type": kind, "Authorization": f"Bearer {config['key']}"})
+    with urllib.request.urlopen(request, timeout=30, context=context) as r:
         return json.load(r)
 
 
+def send(config, report):
+    return call(config, "POST", "/devices/report", json.dumps(report).encode())
+
+
+REPORTING = threading.Lock()
+
+
 def report_once():
+    with REPORTING:
+        _report_once()
+
+
+def _report_once():
     """Send one report. Hours whose counts got through are only sent again once they change."""
     config = json.loads(CONFIG.read_text())
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
@@ -225,12 +423,21 @@ def report_once():
 
 
 def run():
+    threading.Thread(target=work, daemon=True).start()
+    next_backup = 0
     while True:
         started = time.monotonic()
         try:
             report_once()
         except Exception as e:  # noqa: BLE001
             print(f"{datetime.now():%F %T} report failed: {e}", file=sys.stderr, flush=True)
+        if time.time() >= next_backup:
+            try:
+                back_up(json.loads(CONFIG.read_text()))
+                next_backup = time.time() + BACKUP_EVERY
+            except Exception as e:  # noqa: BLE001
+                print(f"{datetime.now():%F %T} backup failed: {e}", file=sys.stderr, flush=True)
+                next_backup = time.time() + 600
         time.sleep(max(1, EVERY - (time.monotonic() - started)))
 
 
@@ -271,8 +478,6 @@ WantedBy=multi-user.target
 
 def install(args):
     services = dict(s.split("=", 1) for s in args.service)
-    if args.splash:
-        services.setdefault("splash", SPLASH_URL + "/health")
     key = os.environ.get("HOME_REPORTER_KEY") or getpass.getpass("This device's key: ")
     FOLDER.mkdir(parents=True, exist_ok=True)
     FOLDER.chmod(0o700)
@@ -281,6 +486,7 @@ def install(args):
         CERT.write_text(ssl.get_server_certificate((where.hostname, where.port or 443)))
     CONFIG.touch(mode=0o600)
     CONFIG.write_text(json.dumps({"url": args.url, "key": key.strip(), "services": services,
+                                  "apps": [str(Path(a).expanduser().resolve()) for a in args.app],
                                   "splash": str(Path(args.splash).expanduser().resolve()) if args.splash else None},
                                  indent=2, ensure_ascii=False))
     script = FOLDER / "reporter.py"
@@ -316,6 +522,7 @@ def main():
     setup = commands.add_parser("install")
     setup.add_argument("--url", required=True)
     setup.add_argument("--service", action="append", default=[], metavar="NAME=URL")
+    setup.add_argument("--app", action="append", default=[], metavar="DIR")
     setup.add_argument("--splash", metavar="DIR")
     setup.add_argument("--no-service", action="store_true", help="set it up and send one report, but don't keep it running")
     commands.add_parser("start")

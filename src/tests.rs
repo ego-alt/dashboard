@@ -210,6 +210,10 @@ impl Browser {
         self.send("GET", path, "", String::new()).await
     }
 
+    async fn put(&mut self, path: &str, body: &str) -> Answer {
+        self.send("PUT", path, "application/x-tar", body.into()).await
+    }
+
     async fn delete(&mut self, path: &str) -> Answer {
         self.send("DELETE", path, "", String::new()).await
     }
@@ -732,6 +736,66 @@ async fn a_device_reports_itself() {
     assert_eq!(root.get("/models/usage?days=1").await.json()["days"][0]["calls"], 0);
     assert_eq!(mac.json("/devices/report", report(1)).await.status, 401);
     assert!(home.visitor().get("/devices/reporter.py").await.text.starts_with("#!/usr/bin/env python3"));
+}
+
+#[tokio::test]
+async fn a_device_does_what_its_apps_allow() {
+    let home = Home::new().await;
+    let mut root = home.admin().await;
+    let mut key = async |name: &str| {
+        let key = root.json("/devices", json!({"name": name})).await.json()["key"].as_str().unwrap().to_string();
+        home.visitor().with("authorization", format!("Bearer {key}"))
+    };
+    let (mut mac, mut other) = (key("Mac mini").await, key("Other").await);
+    let agent = json!({"name": "大鵰", "state": "up", "since": "2026-12-24T05:41:18+00:00", "actions": ["logs", "restart", "deploy"],
+        "repo": "ego-alt/dadiao", "branch": "main", "running": "abc", "unpushed": 0});
+    let borrowed = json!({"name": "x", "state": "up", "repo": "someone/x", "branch": "main", "running": "abc", "unpushed": 0});
+    let report = json!({"services": [agent, borrowed, {"name": "Splash", "state": "up", "actions": ["logs"]}]});
+    assert_eq!(mac.json("/devices/report", report).await.status, 200);
+
+    let logs = "/devices/1/apps/%E5%A4%A7%E9%B5%B0/logs";
+    assert_eq!(home.visitor().get(logs).await.status, 401);
+    assert_eq!(mac.get(logs).await.status, 401);
+    assert_eq!(home.visitor().get("/devices/work").await.status, 401);
+    assert_eq!(root.post("/devices/1/apps/Splash/restart", &[]).await.status, 404);
+    assert_eq!(root.get("/devices/2/apps/Splash/logs").await.status, 503);
+
+    // The one who asks waits until the device has done it; another device never sees it.
+    let ask = root.get(logs);
+    let work = async {
+        let job = mac.get("/devices/work").await.json();
+        assert_eq!((&job["app"], &job["verb"]), (&json!("大鵰"), &json!("logs")));
+        let answer = format!("/devices/work/{}", job["id"]);
+        assert_eq!(other.json(&answer, json!({"ok": true, "text": "forged"})).await.status, 200);
+        mac.json(&answer, json!({"ok": true, "text": "hello"})).await;
+    };
+    let (asked, ()) = tokio::join!(ask, work);
+    assert_eq!(asked.json(), json!({"text": "hello"}));
+    let work = async {
+        let job = mac.get("/devices/work").await.json();
+        mac.json(&format!("/devices/work/{}", job["id"]), json!({"ok": false, "text": "diverged"})).await;
+    };
+    let (asked, ()) = tokio::join!(root.post("/devices/1/apps/%E5%A4%A7%E9%B5%B0/deploy", &[]), work);
+    assert_eq!((asked.status, asked.detail()), (502, "diverged".into()));
+    // One nobody waits for any more is never done.
+    let _ = tokio::time::timeout(std::time::Duration::from_millis(50), root.get(logs)).await;
+    assert!(home.app.work.idle());
+
+    let rows = root.get("/deploy/apps").await.json()["apps"].clone();
+    let away: Vec<_> = rows.as_array().unwrap().iter().filter(|r| r["kind"] == "device").collect();
+    assert_eq!(away.len(), 1);
+    assert_eq!(
+        (&away[0]["title"], &away[0]["device"]["name"], &away[0]["running"]),
+        (&json!("大鵰"), &json!("Mac mini"), &json!("abc"))
+    );
+
+    assert_eq!(root.get("/devices").await.json()[0]["backed_up"], Value::Null);
+    assert_eq!(mac.put("/devices/backup/..%2Fdashboard", "x").await.status, 400);
+    assert_eq!(root.put("/devices/backup/dadiao", "x").await.status, 401);
+    assert_eq!(mac.put("/devices/backup/dadiao", "tar").await.status, 200);
+    let kept = home.app.config.database.with_file_name("devices").join("1-mac-mini/dadiao.tar");
+    assert_eq!(std::fs::read_to_string(kept).unwrap(), "tar");
+    assert!(root.get("/devices").await.json()[0]["backed_up"].is_string());
 }
 
 #[tokio::test]

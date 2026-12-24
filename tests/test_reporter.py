@@ -1,6 +1,9 @@
 """What a device's reporter counts from Splash's log, and what it sends again."""
 import json
 import os
+import sqlite3
+import subprocess
+import tarfile
 from datetime import datetime, timedelta, timezone
 
 import reporter
@@ -59,3 +62,67 @@ def test_a_report_that_fails_is_sent_again(tmp_path, monkeypatch):
     reporter.report_once()
     reporter.report_once()
     assert [len(r["usage"]) for r in sent] == [1, 0]
+
+
+def _app(folder, extra=""):
+    folder.mkdir(exist_ok=True)
+    (folder / "homestack.toml").write_text(f'# How it runs\ntitle = "大鵰"\nhealth = "http://127.0.0.1:1"\n{extra}')
+    return {"apps": [str(folder)]}
+
+
+def test_only_what_an_apps_file_names_can_be_asked_for(tmp_path, capsys):
+    log = tmp_path / "server.log"
+    log.write_text("\n".join(str(n) for n in range(500)))
+    config = _app(tmp_path / "dadiao", f'log = "{log}"\n')
+    config["apps"].append(str(tmp_path / "missing"))
+    assert reporter.answer(config, {"app": "大鵰", "verb": "logs"})["text"].splitlines()[-1] == "499"
+    assert len(reporter.answer(config, {"app": "大鵰", "verb": "logs"})["text"].splitlines()) == reporter.LOG_LINES
+    for app, verb in (("大鵰", "restart"), ("大鵰", "deploy"), ("大鵰", "run"), ("missing", "logs")):
+        assert reporter.answer(config, {"app": app, "verb": verb})["ok"] is False
+    assert "missing/homestack.toml" in capsys.readouterr().err
+
+
+def test_a_backup_holds_what_the_file_names_and_whole_databases(tmp_path):
+    folder = tmp_path / "dadiao"
+    config = _app(folder, 'backup = ["chats", "data/*.db"]\n')
+    (folder / "chats").mkdir()
+    (folder / "chats" / "a.json").write_text("{}")
+    (folder / "data").mkdir()
+    (folder / "data" / "key").write_text("secret")
+    live = sqlite3.connect(folder / "data" / "tickets.db")
+    live.execute("PRAGMA journal_mode=WAL")
+    live.execute("CREATE TABLE t (x)")
+    live.execute("INSERT INTO t VALUES (7)")
+    live.commit()
+    reporter.pack(reporter.apps(config)[0], tmp_path / "open.tar")
+    live.close()   # nobody has it open: its -wal and -shm files are gone
+    reporter.pack(reporter.apps(config)[0], tmp_path / "out.tar")
+    with tarfile.open(tmp_path / "out.tar") as tar:
+        assert sorted(tar.getnames()) == ["chats", "chats/a.json", "data/tickets.db"]
+        tar.extractall(tmp_path / "back")
+    assert sqlite3.connect(tmp_path / "back/data/tickets.db").execute("SELECT x FROM t").fetchone() == (7,)
+
+
+def test_deploying_never_overwrites_work_that_isnt_pushed(tmp_path, monkeypatch):
+    def git(where, *command):
+        subprocess.run(["git", "-C", str(where), "-c", "user.name=x", "-c", "user.email=x", *command], check=True, capture_output=True)
+
+    origin, here = tmp_path / "origin", tmp_path / "here"
+    origin.mkdir()
+    git(origin, "init", "-q", "-b", "main")
+    git(origin, "commit", "-q", "--allow-empty", "-m", "one")
+    git(tmp_path, "clone", "-q", str(origin), str(here))
+    git(origin, "commit", "-q", "--allow-empty", "-m", "two")
+    monkeypatch.setattr(reporter, "restart", lambda app: "Restarted.")
+    app = {"title": "x", "folder": here}
+    assert reporter.deploy(app) == "Restarted."
+    assert reporter.commits(here, None)["unpushed"] == 0
+    git(here, "commit", "-q", "--allow-empty", "-m", "mine")
+    git(origin, "commit", "-q", "--allow-empty", "-m", "three")
+    assert reporter.commits(here, None)["unpushed"] == 1
+    try:
+        reporter.deploy(app)
+    except reporter.Refused as e:
+        assert "fast-forward" in str(e)
+    else:
+        raise AssertionError("it merged")
