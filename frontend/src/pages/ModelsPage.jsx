@@ -117,13 +117,14 @@ function Usage({ days, apps, metric }) {
 
 /** What phones leave out of a tool's row, and why its calls failed. */
 function ToolDetail({ time, jobs, reasons }) {
-  const lines = [[time, 'on average'], [jobs, 'in jobs'], ...reasons.slice(0, REASONS_SHOWN).map((r) => [count(r.count), r.reason])];
+  const why = reasons.slice(0, REASONS_SHOWN).map((r) => [count(r.count), r.reason]);
+  const lines = [[time, 'on average', 'sm:hidden'], [jobs, 'in jobs', 'sm:hidden'], ...(why.length ? why : [['—', 'failed']])];
   return (
     <dl className="grid grid-cols-[3.5rem_1fr] gap-x-3 gap-y-1 text-xs text-[var(--color-text-secondary)]">
-      {lines.map(([figure, what]) => (
+      {lines.map(([figure, what, only]) => (
         <Fragment key={what}>
-          <dt className="text-right font-mono text-[var(--color-text-primary)]">{figure}</dt>
-          <dd>{what}</dd>
+          <dt className={`text-right font-mono text-[var(--color-text-primary)] ${only ?? ''}`}>{figure}</dt>
+          <dd className={only}>{what}</dd>
         </Fragment>
       ))}
     </dl>

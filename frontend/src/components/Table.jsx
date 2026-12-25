@@ -36,7 +36,7 @@ export default function Table({ columns, rows, sort, onSort }) {
             >
               {columns.map((c, i) => (
                 <td key={c.key} className={`${cell(c)} ${text(c, i)}`}>
-                  {i === 0 && r.detail ? <button type="button" aria-expanded={open === r.id} className="cursor-pointer lowercase">{r[c.key]}</button> : r[c.key]}
+                  {i === 0 && r.detail ? <button type="button" aria-expanded={open === r.id} className="max-w-full cursor-pointer truncate align-bottom lowercase">{r[c.key]}</button> : r[c.key]}
                 </td>
               ))}
             </tr>
