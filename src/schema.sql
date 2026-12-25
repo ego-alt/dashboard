@@ -105,6 +105,16 @@ CREATE TABLE IF NOT EXISTS tool_hours (
 );
 CREATE INDEX IF NOT EXISTS ix_tool_hours_hour ON tool_hours (hour);
 
+CREATE TABLE IF NOT EXISTS tool_failures (
+    app VARCHAR(60) NOT NULL,
+    tool VARCHAR(80) NOT NULL,
+    hour DATETIME NOT NULL,
+    reason VARCHAR(160) NOT NULL,
+    count INTEGER NOT NULL,
+    PRIMARY KEY (app, tool, hour, reason)
+);
+CREATE INDEX IF NOT EXISTS ix_tool_failures_hour ON tool_failures (hour);
+
 CREATE TABLE IF NOT EXISTS installed_apps (
     id INTEGER PRIMARY KEY,
     user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,

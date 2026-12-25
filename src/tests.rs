@@ -843,7 +843,7 @@ async fn the_tools_an_app_used_are_counted_once() {
     let mut root = home.admin().await;
     let hour = |ago: i64, tool: &str, calls: u32, timed: u32| {
         json!({"tool": tool, "hour": (Utc::now() - TimeDelta::days(ago)).to_rfc3339(), "calls": calls, "failed": 1, "refused": 0,
-            "timed": timed, "ms": timed * 500, "scheduled": 2})
+            "timed": timed, "ms": timed * 500, "scheduled": 2, "reasons": {"The link answered 404.": 1}})
     };
     let used = json!({"app": "agent", "hours": [hour(0, "web_search", 3, 2), hour(1, "web_search", 4, 0), hour(0, "remember", 1, 0), hour(40, "old", 9, 9)]});
     assert_eq!(home.visitor().json("/models/tools", used.clone()).await.status, 401);
@@ -855,8 +855,10 @@ async fn the_tools_an_app_used_are_counted_once() {
     assert_eq!(
         root.get("/models/usage?days=7").await.json()["tools"],
         json!([
-            {"app": "agent", "tool": "web_search", "calls": 7, "failed": 2, "refused": 0, "scheduled": 4, "seconds": 0.5},
-            {"app": "agent", "tool": "remember", "calls": 1, "failed": 1, "refused": 0, "scheduled": 2, "seconds": null},
+            {"app": "agent", "tool": "web_search", "calls": 7, "failed": 2, "refused": 0, "scheduled": 4, "seconds": 0.5,
+                "reasons": [{"reason": "The link answered 404.", "count": 2}]},
+            {"app": "agent", "tool": "remember", "calls": 1, "failed": 1, "refused": 0, "scheduled": 2, "seconds": null,
+                "reasons": [{"reason": "The link answered 404.", "count": 1}]},
         ])
     );
 }

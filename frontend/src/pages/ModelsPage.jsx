@@ -1,3 +1,4 @@
+import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { listDevices, modelUsage } from '../api';
 import MonitorHeader from '../components/MonitorHeader.jsx';
@@ -43,10 +44,11 @@ const SERVER_COLUMNS = [
 ];
 
 const TOOLS_SHOWN = 10;
+const REASONS_SHOWN = 5;
 const TOOL_COLUMNS = [
   { key: 'tool', label: 'Tool', className: 'sm:w-[30%]' },
-  { key: 'calls', label: 'Calls', right: true, className: 'w-[3.75rem] sm:w-auto' },
-  { key: 'failed', label: 'Failed', right: true, className: 'w-16 sm:w-auto' },
+  { key: 'calls', label: 'Calls', right: true, sorts: true, className: 'w-[3.75rem] sm:w-auto' },
+  { key: 'failed', label: 'Failed', right: true, sorts: true, className: 'w-16 sm:w-auto' },
   { key: 'refused', label: 'Refused', right: true, className: 'w-[5.25rem] sm:w-auto' },
   { key: 'seconds', label: 'Time', right: true, wide: true },
   { key: 'scheduled', label: 'In jobs', right: true, wide: true },
@@ -113,21 +115,40 @@ function Usage({ days, apps, metric }) {
   );
 }
 
+/** What phones leave out of a tool's row, and why its calls failed. */
+function ToolDetail({ time, jobs, reasons }) {
+  const lines = [[time, 'on average'], [jobs, 'in jobs'], ...reasons.slice(0, REASONS_SHOWN).map((r) => [count(r.count), r.reason])];
+  return (
+    <dl className="grid grid-cols-[3.5rem_1fr] gap-x-3 gap-y-1 text-xs text-[var(--color-text-secondary)]">
+      {lines.map(([figure, what]) => (
+        <Fragment key={what}>
+          <dt className="text-right font-mono text-[var(--color-text-primary)]">{figure}</dt>
+          <dd>{what}</dd>
+        </Fragment>
+      ))}
+    </dl>
+  );
+}
+
 /** The tools the apps' models used most in chats, with the calls made in scheduled jobs apart. */
 function Tools({ tools }) {
+  const [sort, setSort] = useState('calls');
   const number = (n) => (n ? count(n) : '—');
+  const seconds = (t) => (t.seconds != null ? `${t.seconds.toFixed(1)} s` : '—');
   const counts = ['calls', 'failed', 'refused', 'scheduled'];
-  const rest = tools.slice(TOOLS_SHOWN);
+  const sorted = [...tools].sort((a, b) => b[sort] - a[sort]);
+  const rest = sorted.slice(TOOLS_SHOWN);
   const others = { tool: `${rest.length} others`, ...Object.fromEntries(counts.map((k) => [k, total(rest, k)])) };
-  const rows = [...tools.slice(0, TOOLS_SHOWN), ...(rest.length ? [others] : [])].map((t) => ({
+  const rows = [...sorted.slice(0, TOOLS_SHOWN), ...(rest.length ? [others] : [])].map((t) => ({
     id: `${t.app}/${t.tool}`,
     tool: <span className="max-sm:text-xs">{t.tool}</span>,
-    seconds: t.seconds != null ? `${t.seconds.toFixed(1)} s` : '—',
+    seconds: seconds(t),
+    detail: t.reasons && <ToolDetail time={seconds(t)} jobs={number(t.scheduled)} reasons={t.reasons} />,
     ...Object.fromEntries(counts.map((k) => [k, number(t[k])])),
   }));
   return rows.length > 0 && (
     <section className="bp-card overflow-hidden">
-      <Table columns={TOOL_COLUMNS} rows={rows} />
+      <Table columns={TOOL_COLUMNS} rows={rows} sort={sort} onSort={setSort} />
     </section>
   );
 }

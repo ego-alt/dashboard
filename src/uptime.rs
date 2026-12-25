@@ -34,7 +34,7 @@ pub fn record<'a>(app: &App, states: impl IntoIterator<Item = (&'a str, State)>,
 
 /// Forgets hours too old to show, and sessions that have run out.
 pub fn tidy(app: &App, now: Stamp) -> rusqlite::Result<()> {
-    for table in ["uptime_hours", "model_hours", "app_hours", "tool_hours"] {
+    for table in ["uptime_hours", "model_hours", "app_hours", "tool_hours", "tool_failures"] {
         app.db.run(&format!("DELETE FROM {table} WHERE hour < ?"), [now - TimeDelta::days(KEEP_DAYS)])?;
     }
     app.db.run("DELETE FROM user_sessions WHERE expires_at <= ?", [now])?;
