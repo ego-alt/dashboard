@@ -6,20 +6,22 @@ FROM python:${PYTHON_VERSION}-slim AS builder
 COPY --from=ghcr.io/astral-sh/uv:latest /uv /usr/local/bin/uv
 
 WORKDIR /app
-ENV UV_LINK_MODE=copy \
+ENV UV_COMPILE_BYTECODE=1 \
+    UV_LINK_MODE=copy \
     UV_PROJECT_ENVIRONMENT=/app/.venv
 
 COPY pyproject.toml uv.lock ./
 RUN uv sync --frozen --no-dev --no-install-project
 COPY homehub_mcp ./homehub_mcp
-RUN uv sync --frozen --no-dev
+RUN uv sync --frozen --no-dev && python -m compileall -q homehub_mcp
 
 # ---- runtime ----
 FROM python:${PYTHON_VERSION}-slim AS runtime
 
 RUN useradd --create-home --shell /bin/bash --uid 10001 app \
     && mkdir -p /data \
-    && chown app:app /data
+    && chown app:app /data \
+    && python -m compileall -q /usr/local/lib/python3*
 
 WORKDIR /app
 COPY --from=builder /app /app
@@ -32,6 +34,6 @@ USER app
 EXPOSE 8100
 
 HEALTHCHECK --interval=30s --timeout=5s --start-period=10s --retries=3 \
-    CMD python -c "import urllib.request; urllib.request.urlopen('http://127.0.0.1:8100/healthz')"
+    CMD ["bash", "-c", "exec 3<>/dev/tcp/127.0.0.1/8100 && printf 'GET /healthz HTTP/1.0\\r\\n\\r\\n' >&3 && read -r _ code _ <&3 && [ \"$code\" = 200 ]"]
 
 CMD ["homehub-mcp", "--http"]
