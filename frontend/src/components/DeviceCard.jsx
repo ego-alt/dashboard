@@ -60,11 +60,11 @@ export default function DeviceCard({ name, state, note, metrics, message, stale 
           <button
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            className="flex min-h-11 shrink-0 cursor-pointer items-center gap-3 text-left after:absolute after:inset-0 @2xl:w-48"
+            className="-mt-1 flex shrink-0 cursor-pointer items-center gap-3 text-left after:absolute after:inset-0 @2xl:mt-0 @2xl:w-48"
           >
             <StateDot state={state} />
             <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold text-[var(--color-text-primary)]">{name}</span>
+              <span className="block truncate font-semibold leading-5 text-[var(--color-text-primary)]">{name}</span>
               <span className="block text-xs text-[var(--color-text-secondary)]">{note}</span>
             </span>
             <svg viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 text-[var(--color-text-muted)] @2xl:absolute @2xl:right-0 @2xl:top-1/2 @2xl:-mt-1.5 ${open ? 'rotate-180' : ''}`} aria-hidden>
