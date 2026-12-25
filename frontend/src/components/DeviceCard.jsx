@@ -55,12 +55,12 @@ export default function DeviceCard({ name, state, note, metrics, message, stale 
   const [open, setOpen] = useState(startOpen);
   return (
     <section className="bp-card overflow-hidden">
-      <div className="@container px-4 pb-3 pt-3.5">
-        <div className="relative flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-6 @2xl:pr-6">
+      <div className="@container px-4 py-3">
+        <div className="relative flex flex-col gap-3 @2xl:mt-0.5 @2xl:flex-row @2xl:items-center @2xl:gap-6 @2xl:pr-6">
           <button
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            className="-mt-0.5 flex shrink-0 cursor-pointer items-center gap-3 text-left after:absolute after:inset-0 @2xl:mt-0 @2xl:w-48"
+            className="flex shrink-0 cursor-pointer items-center gap-3 text-left after:absolute after:inset-0 @2xl:w-48"
           >
             <StateDot state={state} />
             <span className="min-w-0 flex-1">

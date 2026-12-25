@@ -1,6 +1,8 @@
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 
+export const CELL = 'px-3 py-2 first:pl-4 last:pr-4';
+
 /**
  * The one table for a card's rows. `columns` are `{ key, label, right, wide, className }`:
  * `right` for numbers, `wide` for one that phones leave out. `rows` hold an `id`
@@ -10,7 +12,7 @@ import { useState } from 'preact/hooks';
 export default function Table({ columns, rows, sort, onSort }) {
   const [open, setOpen] = useState(null);
   const wide = columns.filter((c) => c.wide);
-  const cell = (c) => `truncate px-3 py-2 first:pl-4 last:pr-4 ${c.right ? 'text-right' : ''} ${c.wide ? 'hidden sm:table-cell' : ''} ${c.className ?? ''}`;
+  const cell = (c) => `truncate ${CELL} ${c.right ? 'text-right' : ''} ${c.wide ? 'hidden sm:table-cell' : ''} ${c.className ?? ''}`;
   const text = (c, i) => (i === 0 ? 'font-mono lowercase text-[var(--color-text-primary)]' : `text-[var(--color-text-secondary)] ${c.right ? 'font-mono text-xs' : ''}`);
   return (
     <table className="w-full table-fixed text-sm">

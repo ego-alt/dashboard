@@ -5,7 +5,7 @@ from pathlib import Path
 SRC = Path(__file__).parent.parent / "frontend/src"
 STEPS = {"0", "px", "1", "2", "3", "4", "6"}
 TOKENS = {"[var(--clear-nav)]"}
-EXCEPT = {("DeviceCard.jsx", "pt-3.5"), ("DeviceCard.jsx", "-mt-0.5")}
+EXCEPT = {("DeviceCard.jsx", "mt-0.5")}
 UTILITY = re.compile(r"(?<![\w-])-?(?:[pm][xytblrse]?|gap(?:-[xy])?|space-[xy])-(\[[^\]]+\]|\d[\d.]*|px)(?![\w.])")
 RULE = re.compile(r"(?<![\w-])(?:padding|margin|gap|row-gap|column-gap)(?:-(?:top|right|bottom|left))?:\s*([^;}]+)")
 RAW = re.compile(r"(?<![\w-])(?!0\b|1px\b)[\d.]+(?:px|rem|em)\b")
