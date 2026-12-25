@@ -251,7 +251,7 @@ function TwoFactorSection() {
       title="Two-factor authentication"
       aside={
         <span
-          className={`rounded-full px-2 py-0.5 text-xs ${
+          className={`rounded-full px-2 py-px text-xs ${
             user?.totp_enabled
               ? 'bg-green-500/15 text-green-300'
               : 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]'
@@ -273,7 +273,7 @@ function TwoFactorSection() {
           <button onClick={onStartSetup} disabled={busy} className="btn btn-primary">
             Set up 2FA
           </button>
-          {error && <p className="mt-2 text-sm text-[var(--color-danger)]">{error}</p>}
+          {error && <p className="mt-3 text-sm text-[var(--color-danger)]">{error}</p>}
         </>
       ) : enrollment ? (
         <div className="space-y-4">
@@ -642,7 +642,7 @@ function ApiTokensSection() {
           Generate token
         </button>
       </form>
-      {error && <p className="mt-2 text-sm text-[var(--color-danger)]">{error}</p>}
+      {error && <p className="mt-3 text-sm text-[var(--color-danger)]">{error}</p>}
     </Panel>
   );
 }

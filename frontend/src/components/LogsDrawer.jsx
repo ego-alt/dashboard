@@ -99,7 +99,7 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
     >
       {/* Same height and rule as the top bar, so the two line up; lighter
           than the log body below it. */}
-      <header className="flex h-[55px] shrink-0 items-center gap-3 border-b border-[var(--color-border)] px-4">
+      <header className="flex h-[var(--bar-h)] shrink-0 items-center gap-3 border-b border-[var(--color-border)] px-4">
         <h3 className="font-mono text-sm lowercase text-[var(--color-text-primary)]">{name}</h3>
         <span className="hidden text-xs text-[var(--color-text-muted)] sm:inline">last {TAIL} lines</span>
         <div className="ml-auto flex items-center gap-2">

@@ -145,7 +145,17 @@ Each Flask app (calendar, library, situation, tapes) has:
 - **`controls.css`**: its one definition of buttons and inputs;
 - its own CSS for everything else, written only in its tokens.
 
-The dashboard (React with Tailwind) keeps the same colour role names in its global CSS.
+The dashboard (React with Tailwind) keeps the same colour role names in its global CSS (`frontend/src/index.css`), and one spacing size for each job:
+
+| Size | Token, Tailwind step | Used for |
+|---|---|---|
+| 4px | `--space-1`, `1` | a label and its value, a dot and its word |
+| 8px | `--space-2`, `2` | things side by side, above and below a table row |
+| 12px | `--space-3`, `3` | related blocks, under headings, above and below cards |
+| 16px | `--space-4`, `4` | inside panels, the sides of rows |
+| 24px | `--space-6`, `6` | between sections |
+
+`tests/test_spacing.py` fails on any other size. Its one exception is the space above a device's row.
 
 1. **No raw sizes or colours outside `tokens.css`.** That includes letter-spacing, line heights and the finger-target size: a short scale of each, so values a hair apart (0.08em beside 0.1em) can't creep in, and one rule for a small control's larger tap area rather than one per control. `tokens.css` also sets `color-scheme` to the theme's (dark or light), so what the browser draws itself (date pickers, open dropdowns, scrollbars, autofill, a search field's ×) matches.
    - Stylesheets use `var(--text-*)`, `var(--space-*)` and `var(--color-*)`.

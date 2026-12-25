@@ -66,13 +66,13 @@ export default function StackedBars({ days, series, unit, show, least }) {
               <table className="pointer-events-none absolute top-0 z-10 w-44 border border-[var(--color-border)] bg-[var(--color-bg-inset)]" style={beside}>
                 <tbody>
                   <tr className="border-b border-[var(--color-border)] text-[var(--color-text-primary)]">
-                    <th className="px-2.5 py-1.5 text-left font-normal">{days[at]}</th>
-                    <td className="px-2.5 py-1.5 text-right">{show(totals[at])}</td>
+                    <th className="px-3 py-1 text-left font-normal">{days[at]}</th>
+                    <td className="px-3 py-1 text-right">{show(totals[at])}</td>
                   </tr>
                   {series.map((s) => s.values[at] > 0 && (
                     <tr key={s.name}>
-                      <th className="px-2.5 py-1 text-left font-normal lowercase"><Swatch colour={s.colour} />{s.name}</th>
-                      <td className="px-2.5 py-1 text-right text-[var(--color-text-secondary)]">{show(s.values[at])}</td>
+                      <th className="px-3 py-1 text-left font-normal lowercase"><Swatch colour={s.colour} />{s.name}</th>
+                      <td className="px-3 py-1 text-right text-[var(--color-text-secondary)]">{show(s.values[at])}</td>
                     </tr>
                   ))}
                 </tbody>

@@ -27,7 +27,7 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
   const actions = isAdmin && problem && s.state !== 'unknown';
   return (
     <div
-      className={`bp-card bp-ticks relative flex h-full min-h-[var(--tile-h)] flex-col gap-5 px-5 py-5 ${down ? '' : 'bp-card-link'}`}
+      className={`bp-card bp-ticks relative flex h-full min-h-[var(--tile-h)] flex-col gap-4 p-4 ${down ? '' : 'bp-card-link'}`}
       title={down ? `${s.title} is down` : undefined}
     >
       {/* The whole tile opens the app in a new tab, unless the app is down. */}
@@ -47,13 +47,13 @@ function Tile({ s, uptime30, isAdmin, onStart, busy }) {
         <div className={`min-w-0 flex-1 ${down ? 'opacity-60' : ''}`}>
           <div className="flex items-center justify-between gap-3">
             <span className="truncate font-medium text-[var(--color-text-primary)]">{s.title}</span>
-            <span className={`flex shrink-0 items-center gap-1.5 text-xs ${problem ? st.text : 'text-[var(--color-text-muted)]'}`}>
+            <span className={`flex shrink-0 items-center gap-1 text-xs ${problem ? st.text : 'text-[var(--color-text-muted)]'}`}>
               <StateDot state={s.state} />
               {sinceText(s)}
             </span>
           </div>
           {s.description && (
-            <div className="mt-0.5 truncate text-sm text-[var(--color-text-muted)]" title={s.description}>
+            <div className="mt-1 truncate text-sm text-[var(--color-text-muted)]" title={s.description}>
               {s.description}
             </div>
           )}
@@ -124,7 +124,7 @@ function PhoneTile({ a, onOpen }) {
     <button
       type="button"
       onClick={() => onOpen(a)}
-      className="bp-card bp-ticks bp-card-link flex h-[var(--tile-h)] flex-col items-center justify-center gap-1.5 px-2 py-3 text-center"
+      className="bp-card bp-ticks bp-card-link flex h-[var(--tile-h)] flex-col items-center justify-center gap-2 px-2 py-3 text-center"
       aria-label={`${a.title}: ${STATE_LABEL[state]}`}
     >
       <span className="relative">
@@ -188,12 +188,12 @@ function PhoneSheet({ a, onClose, onRemoved }) {
       onClose={onClose}
       onClick={(e) => { if (e.target === e.currentTarget) onClose(); }}
     >
-      <div className="flex flex-col gap-4 p-5">
+      <div className="flex flex-col gap-4 p-4">
         <div className="flex items-start gap-4">
           <ServiceIcon iconUrl={a.icon_url} accent={a.accent} name={a.title} slug={a.name} large />
           <div className="min-w-0 flex-1">
             <h2 id="app-sheet-title" className="text-base font-medium text-[var(--color-text-primary)]">{a.title}</h2>
-            {a.description && <p className="mt-0.5 text-sm text-[var(--color-text-secondary)]">{a.description}</p>}
+            {a.description && <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{a.description}</p>}
           </div>
           <button type="button" className="btn btn-ghost -mr-2 -mt-2" onClick={onClose} aria-label="Close">×</button>
         </div>

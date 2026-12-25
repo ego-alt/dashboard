@@ -133,7 +133,7 @@ function AppTable({ rows }) {
       </table>
       <ul className="divide-y divide-[var(--color-border)] @4xl:hidden">
         {rows.map(({ a, s, props }) => (
-          <li key={a.name} className="space-y-1.5 px-4 py-3">
+          <li key={a.name} className="space-y-2 px-4 py-3">
             <div className="flex items-center gap-2">
               <Name a={a} />
               <span className={`ml-auto text-xs ${s.tone}`}>{s.text}</span>

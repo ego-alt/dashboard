@@ -10,7 +10,7 @@ export function StateDot({ state, className = '' }) {
 export function StateLabel({ state, label, title }) {
   const s = STATE[state] || STATE.unknown;
   return (
-    <span className={`flex items-center gap-1.5 text-xs ${s.text}`} title={title}>
+    <span className={`flex items-center gap-1 text-xs ${s.text}`} title={title}>
       <StateDot state={state} />
       {label ?? s.label}
     </span>

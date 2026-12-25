@@ -10,7 +10,7 @@ const TABS = [
 export default function MonitorHeader({ aside }) {
   return (
     <div className="mb-4 border-[var(--color-border)] sm:flex sm:h-11 sm:items-end sm:border-b">
-      <nav aria-label="Monitor" className="flex flex-1 gap-5 border-b border-[var(--color-border)] sm:border-b-0">
+      <nav aria-label="Monitor" className="flex flex-1 gap-6 border-b border-[var(--color-border)] sm:border-b-0">
         {TABS.map((t) => (
           <NavLink
             key={t.to}

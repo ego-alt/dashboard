@@ -46,7 +46,7 @@ export default function Table({ columns, rows, sort, onSort }) {
                   {wide.length > 0 && (
                     <dl className="mb-2 flex gap-4 sm:hidden">
                       {wide.map((c) => (
-                        <div key={c.key} className="flex gap-1.5">
+                        <div key={c.key} className="flex gap-1">
                           <dt className="text-[var(--color-text-muted)]">{c.label}</dt>
                           <dd className="font-mono">{r[c.key]}</dd>
                         </div>

@@ -75,7 +75,6 @@ function PowerButton() {
         onClick={shutDown}
         disabled={state === 'asking' || state === 'sent'}
         className="btn btn-ghost"
-        style={{ padding: '6px' }}
         title={label}
         aria-label={label}
       >
@@ -99,10 +98,10 @@ function TopBar() {
   const { user, logout } = useAuth();
   const linkCls = (here) => `bp-nav-link${here ? ' bp-nav-link-active' : ''}`;
   return (
-    <header className="bp-topbar">
+    <header className="bp-topbar h-[var(--bar-h)]">
       {/* One row: tabs at the left edge, account at the right edge. On phones
           the tabs move to the bottom bar. */}
-      <div className="flex items-center gap-4 px-4 py-[11.5px] sm:px-6">
+      <div className="flex h-full items-center gap-4 px-4 sm:px-6">
         <span className="bp-brand">Home</span>
         <nav className="hidden gap-1 sm:flex">
           {navItems(user).map((n) => (
@@ -119,7 +118,6 @@ function TopBar() {
           <button
             onClick={logout}
             className="btn btn-ghost"
-            style={{ padding: '6px' }}
             title="Sign out"
             aria-label="Sign out"
           >
@@ -163,7 +161,7 @@ function Shell({ children }) {
       <TopBar />
       {/* Narrows to make room when a side pane (the logs) is open. */}
       <div className="bp-main-wrap">
-        <main className="mx-auto max-w-5xl px-4 pt-4 pb-24 sm:py-6">{children}</main>
+        <main className="mx-auto max-w-5xl px-4 pt-4 pb-[var(--clear-nav)] sm:py-6">{children}</main>
       </div>
       <BottomNav />
     </div>

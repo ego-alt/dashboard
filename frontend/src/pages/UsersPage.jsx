@@ -49,7 +49,7 @@ function PasswordForm({ user, onDone, onCancel }) {
   }
 
   return (
-    <form onSubmit={onSubmit} className="flex flex-col gap-2 sm:flex-row sm:flex-wrap sm:items-center">
+    <form onSubmit={onSubmit} className="flex flex-col gap-3 sm:flex-row sm:flex-wrap sm:items-center">
       <span className="text-xs text-[var(--color-text-muted)]">New password for {name}</span>
       <input
         ref={focus}
@@ -71,7 +71,7 @@ function PasswordForm({ user, onDone, onCancel }) {
         >
           Generate
         </button>
-        <label className="flex items-center gap-1 text-xs text-[var(--color-text-secondary)]">
+        <label className="flex items-center gap-2 text-xs text-[var(--color-text-secondary)]">
           <input type="checkbox" checked={show} onChange={(e) => setShow(e.target.checked)} />
           Show
         </label>
@@ -294,12 +294,12 @@ export default function UsersPage() {
         <table className="hidden min-w-full text-sm sm:table">
           <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
             <tr>
-              <th className="px-4 py-2 font-medium">Username</th>
-              <th className="px-4 py-2 font-medium">Name</th>
-              <th className="px-4 py-2 font-medium">Admin</th>
-              <th className="px-4 py-2 font-medium">2FA</th>
-              <th className="px-4 py-2 font-medium">Last sign-in</th>
-              <th className="px-4 py-2"></th>
+              <th className="px-3 py-2 first:pl-4 last:pr-4 font-medium">Username</th>
+              <th className="px-3 py-2 first:pl-4 last:pr-4 font-medium">Name</th>
+              <th className="px-3 py-2 first:pl-4 last:pr-4 font-medium">Admin</th>
+              <th className="px-3 py-2 first:pl-4 last:pr-4 font-medium">2FA</th>
+              <th className="px-3 py-2 first:pl-4 last:pr-4 font-medium">Last sign-in</th>
+              <th className="px-3 py-2 first:pl-4 last:pr-4"></th>
             </tr>
           </thead>
           <tbody className="divide-y divide-[var(--color-border)]">
@@ -356,7 +356,7 @@ export default function UsersPage() {
 
 function AdminToggle({ u, self, onToggle, label = false }) {
   return (
-    <label className="flex items-center gap-1.5">
+    <label className="flex items-center gap-2">
       <input
         type="checkbox"
         checked={u.is_admin}
@@ -396,21 +396,21 @@ function UserRow({ u, me, editingPw, setEditingPw, setNotice, toggleAdmin, reset
   return (
     <>
       <tr className="hover:bg-[var(--color-highlight-soft)]">
-        <td className="px-4 py-2 text-[var(--color-text-secondary)]">
+        <td className="px-3 py-2 first:pl-4 last:pr-4 text-[var(--color-text-secondary)]">
           @{u.username}
           {self && <span className="text-xs text-[var(--color-text-muted)]"> · you</span>}
         </td>
-        <td className="px-4 py-2 text-[var(--color-text-primary)]">
+        <td className="px-3 py-2 first:pl-4 last:pr-4 text-[var(--color-text-primary)]">
           {u.display_name || <span className="text-[var(--color-text-muted)]">—</span>}
         </td>
-        <td className="px-4 py-2">
+        <td className="px-3 py-2 first:pl-4 last:pr-4">
           <AdminToggle u={u} self={self} onToggle={toggleAdmin} />
         </td>
-        <td className="px-4 py-2 text-[var(--color-text-secondary)]">{u.totp_enabled ? 'on' : '—'}</td>
-        <td className="px-4 py-2 text-[var(--color-text-muted)]">
+        <td className="px-3 py-2 first:pl-4 last:pr-4 text-[var(--color-text-secondary)]">{u.totp_enabled ? 'on' : '—'}</td>
+        <td className="px-3 py-2 first:pl-4 last:pr-4 text-[var(--color-text-muted)]">
           {u.last_login_at ? clock(u.last_login_at) : '—'}
         </td>
-        <td className="whitespace-nowrap px-4 py-2 text-right">
+        <td className="whitespace-nowrap px-3 py-2 first:pl-4 last:pr-4 text-right">
           <RowActions u={u} self={self} setEditingPw={setEditingPw} reset2fa={reset2fa} remove={remove} />
         </td>
       </tr>

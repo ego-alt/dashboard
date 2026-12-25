@@ -90,7 +90,7 @@ export default function LoginPage({ pages }) {
 
   return (
     <div className="flex min-h-screen items-center justify-center bg-[var(--color-bg-inset)] px-4">
-      <div className="w-full max-w-sm bp-card p-8">
+      <div className="w-full max-w-sm bp-card p-6">
         <h1 className="mb-1 text-xl font-semibold text-[var(--color-text-primary)]">Home</h1>
         <p className="mb-6 text-sm text-[var(--color-text-muted)]">
           {stage === 'credentials'

@@ -56,7 +56,7 @@ export default function DeviceCard({ name, state, note, metrics, message, stale 
   return (
     <section className="bp-card overflow-hidden">
       <div className="@container px-4 pb-3 pt-3.5">
-        <div className="relative flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-6 @2xl:pr-9">
+        <div className="relative flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-6 @2xl:pr-6">
           <button
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
@@ -67,7 +67,7 @@ export default function DeviceCard({ name, state, note, metrics, message, stale 
               <span className="block truncate font-semibold leading-5 text-[var(--color-text-primary)]">{name}</span>
               <span className="block text-xs text-[var(--color-text-secondary)]">{note}</span>
             </span>
-            <svg viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 text-[var(--color-text-muted)] @2xl:absolute @2xl:right-0 @2xl:top-1/2 @2xl:-mt-1.5 ${open ? 'rotate-180' : ''}`} aria-hidden>
+            <svg viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 text-[var(--color-text-muted)] @2xl:absolute @2xl:right-0 @2xl:top-1/2 @2xl:-translate-y-1/2 ${open ? 'rotate-180' : ''}`} aria-hidden>
               <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
             </svg>
           </button>

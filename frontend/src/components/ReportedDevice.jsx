@@ -60,7 +60,7 @@ export default function ReportedDevice({ device: d, uptime, now, startOpen, onCh
     >
       {notice && <p className="px-4 pt-3 text-sm text-[var(--color-text-secondary)]" aria-live="polite">{notice}</p>}
       {d.services.length > 0 && <ServiceTable rows={d.services.map(row)} uptime={uptime} />}
-      <div className="flex items-center justify-between gap-4 border-t border-[var(--color-border)] px-4 py-2.5 text-xs text-[var(--color-text-secondary)]">
+      <div className="flex items-center justify-between gap-4 border-t border-[var(--color-border)] px-4 py-2 text-xs text-[var(--color-text-secondary)]">
         <span>{d.online && heard}</span>
         <button onClick={remove} className="btn-link btn-link-danger">
           Remove
