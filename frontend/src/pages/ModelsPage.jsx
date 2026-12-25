@@ -24,8 +24,15 @@ const METRICS = [
   { key: 'output', label: 'Output', unit: 'tokens', show: compact, least: 1 },
 ];
 
-/** Steps of the accent, light and dark in turn so neighbours stand apart. */
-const COLOURS = ['#5f8fbd', '#cfe0f0', '#3f6890', '#9fbedc', '#4f7ca8', '#e4edf6'];
+/** Each app keeps its colour whatever the period. They stay apart to colour-blind eyes too. */
+const COLOURS = {
+  '大鵰 terminal': '#386ca0',
+  '大鵰 chat': '#c49642',
+  situation: '#1ba995',
+  library: '#af8cd8',
+  music: '#9e502b',
+};
+const NEW_APP = '#cfe0f0';
 const OTHER = { app: 'other', colour: '#55657a' };
 
 const SERVER_COLUMNS = [
@@ -51,11 +58,10 @@ function cost(d, price) {
 
 /** Each app with its days and totals, then `other`: the calls no app reported as its own. */
 function byApp({ days, apps }, price) {
-  const names = apps.map((a) => a.app).sort();
   const rest = days.map((d, i) =>
     Object.fromEntries(['calls', 'input', 'cached', 'output'].map((k) => [k, Math.max(0, d[k] - apps.reduce((n, a) => n + a.days[i][k], 0))])),
   );
-  return [...apps.map((a) => ({ ...a, colour: COLOURS[names.indexOf(a.app) % COLOURS.length] })), { ...OTHER, days: rest }]
+  return [...apps.map((a) => ({ ...a, colour: COLOURS[a.app] || NEW_APP })), { ...OTHER, days: rest }]
     .map((a) => {
       const priced = a.days.map((d) => ({ ...d, cost: cost(d, price) }));
       return { ...a, days: priced, ...Object.fromEntries(METRICS.map((m) => [m.key, total(priced, m.key)])) };
