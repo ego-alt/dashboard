@@ -84,6 +84,9 @@ async def get(url: str, *, max_bytes: int, too_big: str, schemes: tuple[str, ...
                         url = urljoin(url, response.headers.get("location", ""))
                         continue
                     if response.is_error:
+                        if response.status_code == 404:
+                            raise AppError("The link answered 404: that page doesn't exist. "
+                                           "Trying that link again won't help.")
                         raise AppError(f"The link answered {response.status_code}.")
                     data = bytearray()
                     async for chunk in response.aiter_bytes():

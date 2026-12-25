@@ -54,6 +54,14 @@ async def _page(url: str) -> Fetched:
     return await get(url, max_bytes=MAX_PAGE_BYTES, too_big="That page is too big to read.", schemes=("https", "http"))
 
 
+def _size(data: bytes) -> str:
+    """How much data there is, in B, KB or MB."""
+    n = len(data)
+    if n >= 1_000_000:
+        return f"{n / 1_000_000:.1f} MB"
+    return f"{n / 1_000:.0f} KB" if n >= 1_000 else f"{n} B"
+
+
 async def find_file(url: str, want: str) -> tuple[Fetched, str] | list[Link]:
     """The file a link leads to and its kind, or the page's file links when there's a choice to make."""
     picked = False
@@ -63,9 +71,11 @@ async def find_file(url: str, want: str) -> tuple[Fetched, str] | list[Link]:
         kind = sniff(got.url, got.headers, got.data)
         if kind != "page":
             if not kind:
-                raise AppError("That link isn't a document, picture, audio or archive this tool saves.")
+                raise AppError("That link isn't a document, picture, audio or archive this tool saves "
+                               f"({_size(got.data)}). Trying that link again won't help.")
             if want and kind != want:
-                raise AppError(f"That link is a {kind} file, not {want}.")
+                raise AppError(f"That link is a {kind} file ({_size(got.data)}), not {want}. "
+                               "Trying that link again won't help.")
             return got, kind
         found, refresh = links(decode(got.data, got.headers.get("content-type", "")), got.url, want)
         if refresh and refresh != url and (picked or not found):
@@ -75,7 +85,8 @@ async def find_file(url: str, want: str) -> tuple[Fetched, str] | list[Link]:
         if not found and browser_path():
             found, _ = links(await render(got.url), got.url, want)
         if not found:
-            raise AppError(f"There are no {want + ' ' if want else ''}file links on that page.")
+            raise AppError(f"There are no {want + ' ' if want else ''}file links on that page. "
+                           "Trying that link again won't help.")
         if len(found) > 1 and not (want and same_file(found)):
             return found
         url, picked = found[0].url, True

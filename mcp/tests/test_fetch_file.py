@@ -7,7 +7,7 @@ from dataclasses import replace
 import httpx
 import pytest
 
-from homehub_mcp import browser, files
+from homehub_mcp import browser, fetch, files
 from homehub_mcp.backend import AppError
 from homehub_mcp.tools import web
 
@@ -79,6 +79,32 @@ async def test_refusals(config, backend, fake, pages, url, args, why):  # noqa: 
     err, text = await run(config, backend, "web_fetch_file", url=url, **args)
     assert err and why in text, text
     assert fake.requests == []
+
+
+@pytest.mark.parametrize("url, args, says", [
+    ("https://a.test/gone", {"save_to": "library"}, "doesn't exist"),
+    ("https://a.test/notes", {"save_to": "library"}, "txt file (10 B)"),
+    ("https://a.test/shelf", {"save_to": "library"}, "no epub file links")])
+async def test_dead_ends_say_what_they_were_and_not_to_retry(config, backend, fake, pages, url, args, says):  # noqa: F811
+    pages["https://a.test/gone"] = httpx.Response(404)
+    pages["https://a.test/notes"] = httpx.Response(200, headers={"content-type": "text/plain"}, content=b"just notes")
+    pages["https://a.test/shelf"] = page('<a href="/about">About</a>')
+    err, text = await run(config, backend, "web_fetch_file", url=url, **args)
+    assert err and says in text and "again won't help" in text, text
+    assert fake.requests == []
+
+
+async def test_retriable_errors_leave_retrying_open(config, backend, pages, monkeypatch):  # noqa: F811
+    pages["https://a.test/oops"] = httpx.Response(500)
+    err, text = await run(config, backend, "web_fetch_file", url="https://a.test/oops", save_to="library")
+    assert err and "500" in text and "again won't help" not in text, text
+
+    def refuse(request):
+        raise httpx.ConnectError("refused")
+
+    monkeypatch.setattr(web, "get", lambda url, **kw: fetch.get(url, transport=httpx.MockTransport(refuse), **kw))
+    err, text = await run(config, backend, "web_fetch_file", url="https://a.test/x", save_to="library")
+    assert err and "Couldn't fetch" in text and "again won't help" not in text, text
 
 
 async def test_links_that_only_say_they_are_files_are_a_last_resort():
