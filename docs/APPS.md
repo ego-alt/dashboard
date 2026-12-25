@@ -12,7 +12,7 @@ This page is about web apps on the Pi first, then [phone apps](#phone-apps) and 
 
    | File | What it's for |
    |---|---|
-   | `Dockerfile` | At the root. It serves HTTP on the manifest's port, and holds how the app starts: the command, any migrations, a `HEALTHCHECK`. The check runs all day, so it doesn't start Python: copy the line from Library's. |
+   | `Dockerfile` | At the root. It serves HTTP on the manifest's port, and holds how the app starts: the command, any migrations, a `HEALTHCHECK`. For a Python app, start from Library's: only the code is sent on an ordinary push, everything is compiled beforehand, and the check, which runs all day, doesn't start Python. |
    | `homestack.toml` | [What the app is and needs](#homestacktoml). |
    | `.github/workflows/ci.yml` | Its tests; only commits that pass are deployed. Give it an `image` job like the library's, which publishes `ghcr.io/<owner>/<repo>:<commit>`. Without one the Pi builds the image itself, which is slow and heavy on it. |
 
