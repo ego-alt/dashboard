@@ -273,6 +273,7 @@ async fn only_the_front_door_is_open() {
         "/models/usage?days=1",
         "/backups/status",
         "/stack/status",
+        "/stack/logs?app=x",
         "/deploy/apps",
         "/deploy/apps/latest",
         "/deploy/repos",
@@ -886,6 +887,40 @@ async fn an_assistant_reads_the_stack_for_an_admin() {
         unset.visitor().with("x-internal-auth", "").with("x-forwarded-user", "root").get("/stack/status").await.status,
         401
     );
+}
+
+#[tokio::test]
+async fn an_assistant_sees_every_machine_and_its_logs() {
+    let home = Home::new().await;
+    let mut root = home.admin().await;
+    home.docker.put(
+        "/containers/json",
+        json!([container("dashboard", "running", "Up", json!({})), container("searxng", "exited", "Exited (1)", json!({}))]),
+    );
+    home.docker.put("/containers/searxng-id/logs", "one\ntoken=abc\nthree\n");
+    home.github.put("/repos/ego-alt/dadiao/commits/main", json!({"sha": "new", "commit": {"message": "x"}}));
+    let key = root.json("/devices", json!({"name": "Mac mini"})).await.json()["key"].as_str().unwrap().to_string();
+    let mut mac = home.visitor().with("authorization", format!("Bearer {key}"));
+    let agent = json!({"name": "大鵰", "state": "up", "actions": ["logs"], "repo": "ego-alt/dadiao", "branch": "main", "running": "old", "unpushed": 1});
+    mac.json("/devices/report", json!({"services": [agent], "models": [{"name": "Q", "state": "up"}]})).await;
+
+    let mut mcp = home.visitor().with("x-internal-auth", "s3cret").with("x-forwarded-user", "root");
+    let stack = mcp.get("/stack/status").await.json();
+    assert_eq!(stack["helpers"], json!([{"name": "searxng", "state": "down"}]));
+    assert_eq!((&stack["devices"][0]["online"], &stack["devices"][0]["models"][0]["name"]), (&json!(true), &json!("Q")));
+    let agent = stack["apps"].as_array().unwrap().iter().find(|a| a["title"] == "大鵰").unwrap();
+    assert_eq!((&agent["running"], &agent["latest"]["sha"], &agent["unpushed"]), (&json!("old"), &json!("new"), &json!(1)));
+
+    assert_eq!(mcp.get("/stack/logs?app=SearXNG&lines=2").await.json(), json!({"logs": "token=…\nthree"}));
+    let missing = mcp.get("/stack/logs?app=nothing").await;
+    assert_eq!((missing.status, missing.detail()), (404, "No app is called that. There are: dashboard, searxng, 大鵰.".into()));
+    let work = async {
+        let job = mac.get("/devices/work").await.json();
+        mac.json(&format!("/devices/work/{}", job["id"]), json!({"ok": true, "text": "password: x\nhello"})).await;
+    };
+    let (asked, ()) = tokio::join!(mcp.get("/stack/logs?app=%E5%A4%A7%E9%B5%B0"), work);
+    assert_eq!(asked.json(), json!({"logs": "password: …\nhello"}));
+    assert_eq!(mcp.get("/models/usage?days=1").await.status, 200);
 }
 
 #[tokio::test]

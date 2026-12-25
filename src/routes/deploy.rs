@@ -146,7 +146,7 @@ pub async fn rows(app: &Arc<App>) -> Vec<Value> {
 }
 
 /// The apps on the other devices, which update themselves when asked (devices.rs).
-fn elsewhere(app: &App) -> Result<Vec<Value>> {
+pub fn elsewhere(app: &App) -> Result<Vec<Value>> {
     let row = |(mut row, code): (Value, devices::Code)| {
         row["latest"] = json!(app.github.known_commit(&code.repo, &code.branch));
         row["running"] = code.running.into();
@@ -163,17 +163,21 @@ async fn list(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
 }
 
 /// Each app's newest commit on GitHub with its CI result, every repo asked at once.
-async fn latest(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
-    let here = deployed(&app).into_iter().map(|a| (a.name, (a.repo, a.branch)));
+pub async fn newest(app: &App) -> Result<BTreeMap<String, Option<Commit>>> {
+    let here = deployed(app).into_iter().map(|a| (a.name, (a.repo, a.branch)));
     let there =
-        devices::deployed(&app)?.into_iter().map(|(row, c)| (row["name"].as_str().unwrap_or("").into(), (c.repo, c.branch)));
+        devices::deployed(app)?.into_iter().map(|(row, c)| (row["name"].as_str().unwrap_or("").into(), (c.repo, c.branch)));
     let sources: BTreeMap<String, _> = here.chain(there).collect();
-    let mut repos: Vec<_> = sources.values().collect();
+    let mut repos: Vec<_> = sources.values().cloned().collect();
     repos.sort();
     repos.dedup();
-    let commits = join_all(repos.iter().map(|(repo, branch)| github::latest_commit(&app, repo, branch))).await;
+    let commits = join_all(repos.iter().map(|(repo, branch)| github::latest_commit(app, repo, branch))).await;
     let found: HashMap<_, Option<Commit>> = repos.into_iter().zip(commits).collect();
-    let latest: BTreeMap<_, _> = sources.iter().map(|(name, source)| (name, &found[source])).collect();
+    Ok(sources.into_iter().map(|(name, source)| (name, found[&source].clone())).collect())
+}
+
+async fn latest(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
+    let latest = newest(&app).await?;
     Ok(Json(json!({"latest": latest, "github_problem": app.github.problem()})))
 }
 

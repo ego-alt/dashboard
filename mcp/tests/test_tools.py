@@ -592,16 +592,50 @@ async def test_homehub_status(config, backend, fake):
         "apps": [
             {"name": "tapes", "title": "Tapes", "kind": "app", "container_name": "tapes", "container": {"state": "healthy"},
              "pi": {"state": "live", "sha": "1dad86bc", "at": "2026-12-22T08:00:00Z"}, "latest": {"sha": "f78d6780"}, "queued": False},
+            {"name": "1/Agent", "title": "Agent", "kind": "device", "device": {"id": 1, "name": "Mac"}, "running": "6d444acf", "unpushed": 2, "latest": {"sha": "b8b754d1"}},
         ],
-        "uptime_24h": {"tapes": 97.5}, "github_problem": None,
+        "helpers": [{"name": "searxng", "state": "down"}],
+        "devices": [
+            {"name": "Mac", "online": True, "metrics": {"cpu_percent": 13.4, "memory_used": 24, "memory_total": 32, "disk_used": 50, "disk_total": 200},
+             "services": [{"name": "Agent", "state": "up"}, {"name": "Splash", "state": "down"}], "models": [{"name": "Q", "state": "up", "tokens_per_second": 71.2}]},
+            {"name": "Old", "online": False, "last_seen": None}],
+        "uptime_24h": {"tapes": 97.5, "Mac/Splash": 50}, "github_problem": None,
         "backup": {"available": True, "state": "failed", "finished_at": None, "error": "DNS lookup failed"},
         "system": {"cpu_percent": 4.2, "memory_percent": 61, "disk_percent": 31, "data_disk_percent": 40, "cpu_temp_c": 48.6}}))
     err, text = await run(config, backend, "homehub_status")
     lines = text.splitlines()
     assert lines[1].startswith("  Tapes: healthy, deployed 1dad86b ") and lines[1].endswith(", GitHub has newer f78d678, up 97.5% of the last 24h")
-    assert lines[2] == "Backup: FAILED, last finished ?. Error: DNS lookup failed"
-    assert lines[3] == "Pi: CPU 4%, memory 61%, SD card 31% full, media disk 40% full, 49°C"
+    assert lines[2:8] == [
+        "Their helpers: searxng down", "Mac: online, CPU 13%, memory 75%, disk 25% full",
+        "  Agent: up, running 6d444ac, GitHub has b8b754d, which waits for Deploy now, 2 commits not on GitHub",
+        "  Splash: down, up 50% of the last 24h", "  model Q: up, 71 tokens/s on its last call", "Old: OFFLINE, last heard from ?"]
+    assert lines[8] == "Backup: FAILED, last finished ?. Error: DNS lookup failed"
+    assert lines[9] == "Pi: CPU 4%, memory 61%, SD card 31% full, media disk 40% full, 49°C"
     assert fake.last().headers["x-forwarded-user"] == "grey" and fake.last().url.host == "dash.test"
+
+
+async def test_homehub_usage(config, backend, fake):
+    day = {"date": "2026-12-25", "calls": 10, "input": 1000, "cached": 0, "output": 50}
+    fake.on("GET", "dashboard", r"/models/usage")(lambda r, m: httpx.Response(200, json={
+        "days": [day, day], "apps": [{"app": "Library", "days": [day]}], "tools": [
+            {"app": "chat", "tool": "web_search", "calls": 9, "failed": 0, "refused": 0, "scheduled": 4, "reasons": []},
+            {"app": "chat", "tool": "web_fetch_file", "calls": 5, "failed": 3, "refused": 1, "scheduled": 0,
+             "reasons": [{"reason": "The link answered 404.", "count": 3}]}]}))
+    err, text = await run(config, backend, "homehub_usage", days=2)
+    assert text.splitlines() == [
+        "All model calls: 20 calls, 2,000 tokens in, 100 out", "  Library: 10 calls, 1,000 tokens in, 50 out",
+        "  not reported by any app: 10 calls, 1,000 tokens in, 50 out", "Tools, those that failed most first:",
+        "  chat · web_fetch_file: 5 calls, 3 failed, 1 refused. Why: 3× The link answered 404.",
+        "  chat · web_search: 9 calls, 4 more in scheduled jobs"]
+    assert fake.last().url.params["days"] == "2"
+
+
+async def test_homehub_logs(config, backend, fake):
+    fake.on("GET", "dashboard", r"/stack/logs")(lambda r, m: httpx.Response(200, json={"logs": "started\n"}) if r.url.params["app"] == "tapes"
+                                                else httpx.Response(404, json={"detail": "No app is called that. There are: tapes."}))
+    assert await run(config, backend, "homehub_logs", app="tapes") == (False, "started")
+    err, text = await run(config, backend, "homehub_logs", app="x")
+    assert err and "There are: tapes." in text
 
 
 async def test_playlists_are_numbers_everywhere(config, backend, fake):

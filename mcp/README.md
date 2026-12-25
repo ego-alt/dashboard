@@ -98,7 +98,7 @@ The calendar's private day marker is left out on purpose: it is never read, show
 | Comics | `library_list_comics` · `library_get_series` · `library_update_comics` · `library_download_comic` · `library_import_comics` |
 | Situation | `situation_news` · `situation_dispatch` · `situation_country` |
 | The web | `web_search` · `web_read_page` · `web_open` · `web_fetch_file` |
-| The stack | `homehub_status` |
+| The stack | `homehub_status` · `homehub_usage` · `homehub_logs` |
 | General | `current_time` · `view_images` |
 
 Each tool has one job, and the names follow one grammar: `list_` a collection,
@@ -155,9 +155,12 @@ home. Ids in results always say what they are (`entry #7`, `track #12`,
   `HOMEHUB_BROWSER` (default `~/.local/share/homehub/chrome-headless-shell/chrome-headless-shell`).
   If no link is a file, `web_fetch_file` also looks for file addresses in the page's script data.
   Private addresses are refused, in the browser too.
-- **The stack:** `homehub_status` (admins) says whether each app is up and
-  deployed, the last backup and the Pi's load, from the dashboard's read-only
-  `/stack/status`.
+- **The stack** (admins, and only to look): `homehub_status` says how every machine
+  is doing: its load, its apps and what's deployed, the running model and the last
+  backup. `homehub_usage` says what the models were used for, by app, and which
+  tools fail and why. `homehub_logs` gives the end of one app's log, without
+  passwords and keys. None can restart or deploy anything, because an assistant
+  also reads pages written by strangers.
 
 Tools that belong to no app have no prefix. `current_time` gives today's date and
 time at home, for models that don't know it. `view_images` lets the model look at

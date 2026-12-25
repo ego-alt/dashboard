@@ -16,7 +16,7 @@ def tools(config, backend):
 
 
 def test_tool_names_are_prefixed_and_short(tools):
-    assert len(tools) == 47
+    assert len(tools) == 49
     for t in tools:
         app = t.name.split("_")[0]
         assert app in {"calendar", "tapes", "library", "situation", "homehub", "web"} or t.name in {"current_time", "view_images"}, t.name
@@ -42,6 +42,10 @@ def test_assistants_cannot_delete(tools):
     title must not be able to remove anything)."""
     assert not [t.name for t in tools if t.annotations.destructive_hint]
     assert not [t.name for t in tools if "delete" in t.name]
+
+
+def test_the_stack_can_only_be_looked_at(tools):
+    assert all(t.annotations.read_only_hint for t in tools if t.name.startswith("homehub_"))
 
 
 def test_the_day_marker_is_never_exposed(tools):

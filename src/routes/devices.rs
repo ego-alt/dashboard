@@ -136,16 +136,22 @@ struct Report {
 }
 
 #[derive(Serialize)]
-struct Shown {
-    id: i64,
-    name: String,
+pub struct Shown {
+    pub id: i64,
+    pub name: String,
     last_seen: Option<Stamp>,
     online: bool,
     #[serde(flatten)]
     latest: Latest,
 }
 
-fn devices(app: &App) -> Result<Vec<Shown>> {
+impl Shown {
+    pub fn services(&self) -> impl Iterator<Item = &str> {
+        self.latest.services.iter().map(|s| s.name.as_str())
+    }
+}
+
+pub fn devices(app: &App) -> Result<Vec<Shown>> {
     let all = app.db.all("SELECT id, name, last_seen, report FROM devices ORDER BY created_at", [], |r| {
         let last_seen: Option<Stamp> = r.get(2)?;
         let (id, name): (i64, String) = (r.get(0)?, r.get(1)?);
@@ -278,7 +284,8 @@ impl Drop for Asked<'_> {
     }
 }
 
-async fn ask(app: &App, id: i64, name: String, verb: &str) -> Result<Json<Value>> {
+/// Has a device do something with one of its apps, and waits for what it says.
+pub async fn ask(app: &App, id: i64, name: String, verb: &str) -> Result<String> {
     let device = devices(app)?.into_iter().find(|d| d.id == id).ok_or_else(|| refuse(404, "No such device."))?;
     if !device.online {
         return Err(refuse(503, format!("{} is offline.", device.name)));
@@ -298,18 +305,18 @@ async fn ask(app: &App, id: i64, name: String, verb: &str) -> Result<Json<Value>
     let answer = timeout(PATIENCE, answer).await;
     drop(asked);
     match answer {
-        Ok(Ok(Answer { ok: true, text })) => Ok(Json(json!({"text": text}))),
+        Ok(Ok(Answer { ok: true, text })) => Ok(text),
         Ok(Ok(Answer { text, .. })) => Err(refuse(502, text)),
         _ => Err(refuse(504, format!("{} didn't answer.", device.name))),
     }
 }
 
 async fn logs(State(app): Ctx, _: Admin, Path((id, name)): Path<(i64, String)>) -> Result<impl IntoResponse> {
-    ask(&app, id, name, "logs").await
+    Ok(Json(json!({"text": ask(&app, id, name, "logs").await?})))
 }
 
 async fn act(State(app): Ctx, _: Admin, Path((id, name, verb)): Path<(i64, String, String)>) -> Result<impl IntoResponse> {
-    ask(&app, id, name, &verb).await
+    Ok(Json(json!({"text": ask(&app, id, name, &verb).await?})))
 }
 
 /// The device's next job, or null after a few seconds without one.

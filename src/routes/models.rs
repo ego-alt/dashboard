@@ -15,7 +15,7 @@ use serde_json::json;
 
 use super::{Body, Ctx, done};
 use crate::App;
-use crate::auth::{Admin, Caller};
+use crate::auth::{Caller, Reader};
 use crate::error::{Result, refuse};
 use crate::stamp::Stamp;
 
@@ -137,9 +137,11 @@ async fn tools(State(app): Ctx, _: Caller, Body(used): Body<Tools>) -> Result<im
         change
             .prepare_cached("INSERT OR REPLACE INTO tool_hours (app, tool, hour, calls, failed, refused, timed, ms, scheduled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")?
             .execute(params![used.app, h.tool, h.hour.hour(), h.calls, h.failed, h.refused, h.timed, h.ms, h.scheduled])?;
-        change
-            .prepare_cached("DELETE FROM tool_failures WHERE app = ? AND tool = ? AND hour = ?")?
-            .execute(params![used.app, h.tool, h.hour.hour()])?;
+        change.prepare_cached("DELETE FROM tool_failures WHERE app = ? AND tool = ? AND hour = ?")?.execute(params![
+            used.app,
+            h.tool,
+            h.hour.hour()
+        ])?;
         for (reason, count) in &h.reasons {
             named(reason, 160)?;
             change
@@ -208,7 +210,7 @@ struct Period {
 
 /// Calls and tokens for each of the viewer's own days (`tz` minutes east), in all and for each app.
 /// Apps count from when they began reporting: before that there's no telling who called.
-async fn usage(State(app): Ctx, _: Admin, Query(period): Query<Period>) -> Result<impl IntoResponse> {
+async fn usage(State(app): Ctx, _: Reader, Query(period): Query<Period>) -> Result<impl IntoResponse> {
     let (days, tz) = (period.days.clamp(1, 90), period.tz.clamp(-1440, 1440));
     let offset = TimeDelta::minutes(tz);
     let today = (Stamp::now() + offset).0.date_naive();

@@ -93,6 +93,42 @@ fn thousands(n: u64) -> String {
     groups.join(",")
 }
 
+// ---------- in logs ----------
+
+const KEY_NAMES: [&str; 8] = ["password", "passwd", "secret", "token", "key", "authorization", "cookie", "session"];
+
+/// A log without what looks like a password or a key: whatever follows a name such as `token=`,
+/// and any long run of mixed letters and digits.
+pub fn blanked(log: &str) -> String {
+    log.split_inclusive('\n').map(blanked_line).collect()
+}
+
+fn blanked_line(line: &str) -> String {
+    let in_word = |c: char| c.is_ascii_alphanumeric() || "_-+/.~".contains(c);
+    let (mut out, mut rest, mut named) = (String::new(), line, false);
+    while !rest.is_empty() {
+        let gap = rest.find(in_word).unwrap_or(rest.len());
+        let (between, after) = rest.split_at(gap);
+        let (word, after) = after.split_at(after.find(|c| !in_word(c)).unwrap_or(after.len()));
+        let scheme = ["bearer", "basic"].contains(&word.to_lowercase().as_str());
+        let given = named && !between.contains([',', ';', '&', '\n']) && !scheme;
+        out.push_str(between);
+        out.push_str(if !word.is_empty() && (given || looks_random(word)) { "…" } else { word });
+        let name = word.to_lowercase();
+        named = scheme
+            || KEY_NAMES.iter().any(|k| name.ends_with(k)) && after.trim_start_matches(['"', '\'', ' ']).starts_with([':', '=']);
+        rest = after;
+    }
+    out
+}
+
+fn looks_random(word: &str) -> bool {
+    word.split(['/', '.']).any(|part| {
+        let digits = part.bytes().filter(u8::is_ascii_digit).count();
+        part.len() >= 24 && digits >= 3 && part.len() - digits >= 3
+    })
+}
+
 // ---------- authenticator codes ----------
 
 pub fn totp_secret() -> String {
@@ -151,6 +187,22 @@ mod tests {
     fn a_recovery_code_can_be_typed_loosely() {
         let code = &recovery_codes()[0];
         assert_eq!(hash_recovery(code), hash_recovery(&format!(" {} ", code.replace('-', " ").to_uppercase())));
+    }
+
+    #[test]
+    fn logs_lose_their_secrets_and_little_else() {
+        let k = "sk4fQ9zLr27XbT0aVnE81mHcYw";
+        for (line, left) in [
+            (format!("GET /api?token={k}&page=2 200"), "GET /api?token=…&page=2 200"),
+            ("password: hunter2".into(), "password: …"),
+            (r#"{"api_key": "abc", "user": "sam"}"#.into(), r#"{"api_key": "…", "user": "sam"}"#),
+            ("Authorization: Bearer abc".into(), "Authorization: Bearer …"),
+            (format!("sent {k} on"), "sent … on"),
+        ] {
+            assert_eq!(blanked(&line), left);
+        }
+        let plain = "2026-12-25T02:39:01.123456789Z GET /library/books/123/cover.jpg 200\nthe key doesn't fit\n";
+        assert_eq!(blanked(plain), plain);
     }
 
     #[test]

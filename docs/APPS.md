@@ -57,7 +57,7 @@ What the stack gives every app:
 - **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, `INTERNAL_AUTH_SECRET` (empty until the Pi's `.env` sets it), and anything under `[env]`.
 - **A secret with the user header.** nginx and `mcp` send `X-Internal-Auth: <INTERNAL_AUTH_SECRET>` alongside `X-Forwarded-User` (nginx renders it from `nginx/templates/` into a tmpfs at start).
 - **Deploys, rollbacks and backups** ([OPERATIONS.md](OPERATIONS.md)), websockets, and uploads of up to 2 GB.
-- **API tokens** for clients that can't hold a session cookie, like phone apps and assistants. One is made in **Settings → API tokens** and sent as `Authorization: Bearer <token>`. It works for the apps like a browser session. In the dashboard itself it reaches only phone-app updates and, for an admin, `/stack/status`.
+- **API tokens** for clients that can't hold a session cookie, like phone apps and assistants. One is made in **Settings → API tokens** and sent as `Authorization: Bearer <token>`. It works for the apps like a browser session. In the dashboard itself it reaches only phone-app updates and, for an admin, what the MCP server reads: `/stack/status`, `/stack/logs` and `/models/usage`.
 
 What every app owes the stack:
 
@@ -95,7 +95,7 @@ accent = "#2ba88c"
 - **The Pi signs them.** The dashboard fetches each new release and `scripts/sign-apks.sh` signs it with the one key in `~/keys` before phones are offered it, so an app's repo needs no key and no secrets. Phones refuse an update signed with any other key, so a copy installed straight from GitHub has to be uninstalled first.
 - **Adding it** (Deploy → Add an app) lists it under **Phone apps** on Services, and an admin removes it from its panel there. Its title, description, colour and icon are read from `homestack.toml` again with each new release, so a rename or a new icon shows once it ships. No container runs for it: the dashboard keeps each new release's APK (in the dashboard's `data/phone-apps/` on the Pi), so phones install over the tailnet.
 - **Services** offers Install, Update to 1.0.12, or Up to date. A web page can't see what a phone has installed, so the app says so itself when it checks for updates.
-- **The app checks for updates** with `GET /phone-apps/<name>/latest?installed=<versionCode>&installed_name=<versionName>` and downloads from `GET /phone-apps/<name>/download`. Both take the dashboard API token the app already holds (`Authorization: Bearer …`); a token reaches nothing else in the dashboard but an admin's read-only `/stack/status`.
+- **The app checks for updates** with `GET /phone-apps/<name>/latest?installed=<versionCode>&installed_name=<versionName>` and downloads from `GET /phone-apps/<name>/download`. Both take the dashboard API token the app already holds (`Authorization: Bearer …`); a token reaches nothing else in the dashboard but what an admin's assistant may read.
 
 The code is `src/routes/phone_apps.rs`.
 
