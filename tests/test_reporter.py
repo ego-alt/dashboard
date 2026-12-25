@@ -100,6 +100,7 @@ def test_memory_is_read_from_the_system():
 def test_a_running_app_brings_its_own_cpu_and_memory(tmp_path, monkeypatch):
     config = _app(tmp_path / "dadiao", 'service = "local.dadiaochat"\n')
     app = reporter.apps(config)[0]
+    monkeypatch.setattr(reporter, "MAC", True)
     monkeypatch.setattr(reporter, "service_state", lambda url: "up")
     monkeypatch.setattr(reporter, "started", lambda pid: None)
     monkeypatch.setattr(reporter, "_run", lambda *command: "4242 1 2.0\n")
