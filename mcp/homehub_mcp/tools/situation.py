@@ -43,9 +43,9 @@ def _story(s: dict) -> str:
     if s.get("first_seen"):
         detail += f", running since {_when(s['first_seen'])}"
     lines.append(detail)
-    latest = s.get("latest")
-    if latest:
-        lines.append(f"  latest: {latest['title']} ({latest['outlet']}, {_when(latest.get('at'))}) {latest['url']}")
+    also = s.get("also")
+    if also:
+        lines.append(f"  also: {also['title']} ({also['outlet']}, {_when(also.get('at'))}) {also['url']}")
     elif s.get("sources"):
         lines.append(f"  {s['sources'][0]['outlet']}: {s['sources'][0]['url']}")
     return "\n".join(lines)
@@ -162,7 +162,7 @@ def register(server: MCPServer, deps: Deps) -> None:
             "What's happening in the world and in Hong Kong right now, as the Situation news app sees "
             "it: the day's stories by how far they reach (flash: grave and just happened; priority: felt "
             "well beyond where it happened; local: Hong Kong's own news, in Chinese; routine: the rest) "
-            "with where they are, how many outlets carry them and the latest report with its link; "
+            "with where they are, how many outlets carry them and another newsroom's report with its link; "
             "the ongoing wars; any active disaster alerts; "
             "and Wikipedia's In the news. Situation reads its feeds every 15 minutes."
         ),

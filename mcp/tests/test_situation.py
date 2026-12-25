@@ -13,9 +13,9 @@ PAGE = {
     "stories": [{
         "id": 1, "tier": "flash", "place": "Israel", "headline": "Eisenkot sworn in", "outlets": 14,
         "first_seen": "2026-11-28T17:38:54+00:00",
-        "latest": {"title": "Netanyahu calls for protests", "outlet": "Al Jazeera", "at": "2026-12-11T11:26:09+00:00", "url": "https://example.com/a"},
+        "also": {"title": "Netanyahu calls for protests", "outlet": "Al Jazeera", "at": "2026-12-11T11:26:09+00:00", "url": "https://example.com/a"},
     }, {
-        "id": 2, "tier": "local", "place": "Hong Kong", "headline": "寒冷天氣警告生效", "outlets": 1, "latest": None,
+        "id": 2, "tier": "local", "place": "Hong Kong", "headline": "寒冷天氣警告生效", "outlets": 1, "also": None,
         "sources": [{"outlet": "天文台", "url": "https://example.com/w"}],
     }],
     "ongoing": [{"topic": "Iran war", "isos": ["IR"]}],
