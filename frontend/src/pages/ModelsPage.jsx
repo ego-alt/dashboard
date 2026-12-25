@@ -30,7 +30,7 @@ const COLOURS = {
   '大鵰 chat': '#c49642',
   situation: '#1ba995',
   library: '#af8cd8',
-  music: '#9e502b',
+  tapes: '#9e502b',
 };
 const NEW_APP = '#cfe0f0';
 const OTHER = { app: 'other', colour: '#55657a' };
@@ -61,7 +61,7 @@ function byApp({ days, apps }, price) {
   const rest = days.map((d, i) =>
     Object.fromEntries(['calls', 'input', 'cached', 'output'].map((k) => [k, Math.max(0, d[k] - apps.reduce((n, a) => n + a.days[i][k], 0))])),
   );
-  return [...apps.map((a) => ({ ...a, colour: COLOURS[a.app] || NEW_APP })), { ...OTHER, days: rest }]
+  return [...apps.map((a) => ({ ...a, colour: COLOURS[a.app.toLowerCase()] || NEW_APP })), { ...OTHER, days: rest }]
     .map((a) => {
       const priced = a.days.map((d) => ({ ...d, cost: cost(d, price) }));
       return { ...a, days: priced, ...Object.fromEntries(METRICS.map((m) => [m.key, total(priced, m.key)])) };
