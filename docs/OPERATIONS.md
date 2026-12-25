@@ -38,7 +38,7 @@ The dashboard and the script meet only in `/var/lib/home-stack-deploy`:
 |---|---|---|
 | `apps/<name>.json` | dashboard | the web apps added |
 | `phone-apps/<name>.*` | dashboard | the phone apps added |
-| `requests/<name>` | dashboard | "do it now" |
+| `requests/<name>` | dashboard, `scripts/pre-push` | "do it now"; `look` only asks for a run |
 | `power/` | dashboard | a request to shut the Pi down (`scripts/power.sh`) |
 | `status.json`, `logs/` | script | where each repo stands, and what happened |
 | `generated/` | script | the apps' compose file, nginx routes and icons, and the names of the shared folders |
@@ -53,6 +53,13 @@ sudo scripts/install-deploy-timer.sh
 
 It runs deploys as the user who owns the repos, who must be in the `docker` group, and prints two lines for the dashboard's `.env`. Run it again after pulling a version that adds a unit.
 
+So a push deploys as soon as its CI passes, not at the timer's next look, give the computer you push from the Pi's address and each repo the hook that tells it (`scripts/pre-push`):
+
+```sh
+git config --global homestack.pi <user>@<pi>
+ln -s ~/homestack/dashboard/scripts/pre-push .git/hooks/
+```
+
 `DEPLOY_GITHUB_TOKEN` in the same `.env` lifts GitHub's limit of 60 requests an hour and shows private repos. Make a fine-grained token with read-only **Contents**, **Actions** and **Metadata**, and use it for nothing else: it sits in a web-facing container. The Pi clones private repos with the GitHub credential git already has.
 
 ### By hand
@@ -63,7 +70,7 @@ sudo systemctl start home-stack-deploy          # check now
 sudo systemctl stop home-stack-deploy.timer home-stack-deploy.path     # pause; start to resume
 ```
 
-A change to `deploy.sh` is rolled out by hand, with the timer and path stopped: bash reads a script as it runs, so a run that pulled a new one would carry on partway into it. Pull the dashboard yourself, then start `home-stack-deploy`.
+A change to `deploy.sh` deploys like any other: git puts a new file in place of the old one, so the run that pulls it finishes on the old one.
 
 ### Why this way
 
