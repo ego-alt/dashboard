@@ -245,24 +245,26 @@ export default function UsersPage() {
             className={inputCls}
           />
         </label>
-        <label className="flex flex-col text-xs text-[var(--color-text-muted)]">
-          <span aria-hidden="true" className="hidden sm:block">&nbsp;</span>
-          <span className="mt-1 flex h-[30px] items-center gap-2 text-sm text-[var(--color-text-secondary)]">
-            <input
-              type="checkbox"
-              checked={form.is_admin}
-              onChange={(e) => setForm({ ...form, is_admin: e.target.checked })}
-            />
-            Admin
-          </span>
-        </label>
-        <button
-          type="submit"
-          disabled={creating}
-          className="btn btn-primary self-start sm:self-auto"
-        >
-          {creating ? 'Adding…' : 'Add user'}
-        </button>
+        <div className="flex items-center justify-between sm:contents">
+          <label className="flex flex-col text-xs text-[var(--color-text-muted)]">
+            <span aria-hidden="true" className="hidden sm:block">&nbsp;</span>
+            <span className="flex h-[30px] items-center gap-2 text-sm text-[var(--color-text-secondary)] sm:mt-1">
+              <input
+                type="checkbox"
+                checked={form.is_admin}
+                onChange={(e) => setForm({ ...form, is_admin: e.target.checked })}
+              />
+              Admin
+            </span>
+          </label>
+          <button
+            type="submit"
+            disabled={creating}
+            className="btn btn-primary"
+          >
+            {creating ? 'Adding…' : 'Add user'}
+          </button>
+        </div>
       </Panel>
 
       {notice && (
