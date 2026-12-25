@@ -29,8 +29,6 @@ tempfile = "3.27.0"
 tower = "0.5.3"
 
 [profile.release]
-lto = true
-codegen-units = 1
 panic = "unwind"
 strip = true
 
