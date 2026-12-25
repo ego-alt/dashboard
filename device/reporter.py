@@ -23,6 +23,7 @@ never connects here: the reporter asks it for work. --service only watches an ad
 --splash is the folder with Splash's `api-key`; its calls are read from its log.
 """
 import argparse
+import ctypes
 import getpass
 import json
 import os
@@ -188,25 +189,26 @@ def commits(folder, since):
     }
 
 
+def footprint(pid):
+    """A process's memory in MB as Activity Monitor shows it. Unlike ps, it counts what the graphics chip holds."""
+    usage = (ctypes.c_uint64 * 64)()
+    failed = ctypes.CDLL("/usr/lib/libproc.dylib").proc_pid_rusage(pid, 2, ctypes.byref(usage))
+    return 0 if failed else usage[9] / MB
+
+
 def app_usage(pid):
     """(cpu %, memory MB) over the app's process and everything it started, or None when it isn't running."""
-    kids, usage = {}, {}
-    for line in _run("ps", "-A", "-o", "pid=,ppid=,%cpu=,rss=").splitlines():
-        p, parent, cpu, rss = line.split()
+    kids, cpu = {}, {}
+    for line in _run("ps", "-A", "-o", "pid=,ppid=,%cpu=").splitlines():
+        p, parent, percent = line.split()
         kids.setdefault(int(parent), []).append(int(p))
-        usage[int(p)] = (float(cpu), int(rss))
-    if pid not in usage:
+        cpu[int(p)] = float(percent)
+    if pid not in cpu:
         return None
-    cpu = memory = 0.0
-    todo = [pid]
-    while todo:
-        p = todo.pop()
-        if p in usage:
-            c, kb = usage.pop(p)
-            cpu += c
-            memory += kb / 1024
-            todo += kids.get(p, [])
-    return round(cpu, 1), round(memory, 1)
+    family = [pid]
+    for p in family:
+        family += kids.get(p, [])
+    return round(sum(cpu[p] for p in family), 1), round(sum(map(footprint, family)), 1)
 
 
 def app_report(app):
