@@ -20,7 +20,7 @@ This page is about web apps on the Pi first, then [phone apps](#phone-apps) and 
 3. In the dashboard, **Deploy → Add an app**, and pick it. A checklist says what's missing.
 4. **Deploy.** The Pi clones it, makes its container and route, and starts it once its CI has passed. Progress is in the app's **Log**, and its tile appears on Services.
 
-From then on every push that passes CI deploys within a minute or two. **Remove** stops the container; its folder and data stay on the Pi.
+From then on every push that passes CI deploys within 5 minutes. **Remove** stops the container; its folder and data stay on the Pi.
 
 ## homestack.toml
 

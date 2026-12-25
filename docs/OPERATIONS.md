@@ -10,13 +10,13 @@ How the Pi deploys and backs up the stack, and what to do by hand.
 ```
 push ──► GitHub: CI tests it, then builds its image ──► ghcr.io/<owner>/<repo>:<commit>
                                                                   │
-Pi, every minute: new commit? passed CI? ──► pull the image ──► start it ──► healthy? keep : roll back
+Pi, every 5 min: new commit? passed CI? ──► pull the image ──► start it ──► healthy? keep : roll back
 ```
 
-The Pi pulls; nothing pushes to it. A systemd timer runs `scripts/deploy.sh` every minute, and a path unit runs it at once when **Deploy now** asks. The repos sit side by side in one folder. For the dashboard and each app added in the Deploy tab, the script:
+The Pi pulls; nothing pushes to it. A systemd timer runs `scripts/deploy.sh` every 5 minutes, and a path unit runs it at once when **Deploy now** asks. The repos sit side by side in one folder. For the dashboard and each app added in the Deploy tab, the script:
 
 1. **Fetches** the deploy branch: the repo's default when the app was added.
-2. **Stops** unless there's a new commit whose CI passed (`scripts/ci.py`, the rule the Deploy tab uses too). It also goes on if the container runs another commit's image, or Deploy now asked.
+2. **Stops** unless there's a new commit whose CI passed (`scripts/ci.py`, the rule the Deploy tab uses too). While CI runs, it looks again every 20 seconds for up to 10 minutes. It also goes on if the container runs another commit's image, or Deploy now asked.
 3. **Fast-forwards**, makes the app's container and route again from its `homestack.toml` (`scripts/stack_render.py`), pulls the commit's image and restarts that one service. With no image published, it builds it there.
 4. **Waits** for the health check. If it fails, the commit before runs again, and the bad one isn't tried until a newer one lands. A rollback that doesn't start either is tried again every 30 minutes.
 

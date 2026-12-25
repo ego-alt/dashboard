@@ -5,7 +5,8 @@
 # For each repo (the dashboard, and every app enabled in its Deploy tab),
 # sitting side by side in one folder:
 #   1. fetch its deploy branch; stop if nothing new
-#   2. only continue if the new commit's CI workflow passed on GitHub
+#   2. only continue if the new commit's CI workflow passed on GitHub; while it
+#      runs, look again every 20 seconds, for up to 10 minutes
 #   3. fast-forward, then restart that one service on the image CI built and
 #      published for that commit (ghcr.io/<owner>/<repo>:<sha>); only a repo
 #      with no such image is built here, as before
@@ -31,6 +32,7 @@
 #   DEPLOY_STATE_DIR    state + status file   (default /var/lib/home-stack-deploy)
 #   DEPLOY_HEALTH_WAIT  seconds to wait for a healthy container (default 180)
 #   DEPLOY_REQUIRE_CI   set to 0 to skip the CI check (testing only)
+#   DEPLOY_CI_LOOK      seconds between looks at a commit whose CI is running (default 20)
 #   DEPLOY_GITHUB_TOKEN optional read-only token; raises GitHub's API limit from
 #                       60 to 5,000 requests/hour (not needed for public repos
 #                       at this polling rate). Without it, the token git already
@@ -43,6 +45,8 @@ COMPOSE_DIR="$STACK_DIR/dashboard"
 STATE_DIR=${DEPLOY_STATE_DIR:-/var/lib/home-stack-deploy}
 HEALTH_WAIT=${DEPLOY_HEALTH_WAIT:-180}
 REQUIRE_CI=${DEPLOY_REQUIRE_CI:-1}
+CI_LOOK=${DEPLOY_CI_LOOK:-20}
+CI_PATIENCE=600
 
 # repo folder : deploy branch : compose service : container name
 REPOS=(
@@ -479,3 +483,14 @@ except (OSError, ValueError):
 data["_heads"] = dict(p.split("=", 1) for p in pairs)
 json.dump(data, open(path, "w"), indent=2)
 EOF
+
+# A commit whose CI was still running is looked at again soon, not at the timer's next tick.
+# The whole script starts over, so "Deploy now" for another app is seen in the meantime.
+export DEPLOY_SINCE=${DEPLOY_SINCE:-$(date +%s)}
+for entry in "${REPOS[@]}" ${APPS[@]+"${APPS[@]}"}; do
+  read -r state age <<<"$(recorded "${entry%%:*}")"
+  if [[ $state == waiting-for-ci ]] && (( age < 60 && $(date +%s) - DEPLOY_SINCE < CI_PATIENCE )); then
+    sleep "$CI_LOOK"
+    exec "$0"
+  fi
+done

@@ -27,11 +27,11 @@ const PI = {
   'rollback-failed': { text: 'Rollback failed too: the Pi tries again every 30 min', tone: TONE.bad },
 };
 
-// GitHub's view of a commit the Pi hasn't looked at yet (it checks every minute).
+// GitHub's view of a commit the Pi hasn't looked at yet (it checks every 5 minutes).
 const GITHUB = {
   running: { text: 'New commit: CI running', tone: TONE.info },
   failed: { text: 'New commit failed CI', tone: TONE.bad },
-  passed: { text: 'New commit: deploying within a minute', tone: TONE.busy },
+  passed: { text: 'New commit: deploying within 5 min', tone: TONE.busy },
   none: { text: 'New commit has no CI run, so it won’t deploy', tone: TONE.warn },
 };
 
@@ -357,7 +357,7 @@ export default function DeployPage() {
       <Panel
         flush
         title="Raspberry Pi"
-        description="Commits that pass CI deploy on their own within a minute or two; a deploy that doesn't come up healthy is rolled back."
+        description="Commits that pass CI deploy on their own within 5 minutes; a deploy that doesn't come up healthy is rolled back."
         aside={notice && <span className="text-xs text-[var(--color-text-secondary)]">{notice}</span>}
       >
         {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
