@@ -98,7 +98,7 @@ fn thousands(n: u64) -> String {
 const KEY_NAMES: [&str; 8] = ["password", "passwd", "secret", "token", "key", "authorization", "cookie", "session"];
 
 /// A log without what looks like a password or a key: whatever follows a name such as `token=`,
-/// and any long run of mixed letters and digits.
+/// up to a space, quote or separator, and any long run of mixed letters and digits.
 pub fn blanked(log: &str) -> String {
     log.split_inclusive('\n').map(blanked_line).collect()
 }
@@ -109,12 +109,15 @@ fn blanked_line(line: &str) -> String {
     while !rest.is_empty() {
         let gap = rest.find(in_word).unwrap_or(rest.len());
         let (between, after) = rest.split_at(gap);
-        let (word, after) = after.split_at(after.find(|c| !in_word(c)).unwrap_or(after.len()));
-        let scheme = ["bearer", "basic"].contains(&word.to_lowercase().as_str());
-        let given = named && !between.contains([',', ';', '&', '\n']) && !scheme;
+        let word = &after[..after.find(|c| !in_word(c)).unwrap_or(after.len())];
+        let name = word.to_lowercase();
+        let scheme = ["bearer", "basic"].contains(&name.as_str());
+        let given = named && !scheme && !between.contains([',', ';', '&', '\n']);
+        let ends = |c: char| c.is_whitespace() || "\"'&,;".contains(c);
+        let length = if given { after.find(ends).unwrap_or(after.len()) } else { word.len() };
+        let (word, after) = after.split_at(length);
         out.push_str(between);
         out.push_str(if !word.is_empty() && (given || looks_random(word)) { "…" } else { word });
-        let name = word.to_lowercase();
         named = scheme
             || KEY_NAMES.iter().any(|k| name.ends_with(k)) && after.trim_start_matches(['"', '\'', ' ']).starts_with([':', '=']);
         rest = after;
@@ -194,7 +197,7 @@ mod tests {
         let k = "sk4fQ9zLr27XbT0aVnE81mHcYw";
         for (line, left) in [
             (format!("GET /api?token={k}&page=2 200"), "GET /api?token=…&page=2 200"),
-            ("password: hunter2".into(), "password: …"),
+            ("password: hunt!er@2 ok".into(), "password: … ok"),
             (r#"{"api_key": "abc", "user": "sam"}"#.into(), r#"{"api_key": "…", "user": "sam"}"#),
             ("Authorization: Bearer abc".into(), "Authorization: Bearer …"),
             (format!("sent {k} on"), "sent … on"),

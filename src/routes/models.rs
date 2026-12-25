@@ -134,19 +134,18 @@ async fn tools(State(app): Ctx, _: Caller, Body(used): Body<Tools>) -> Result<im
     let change = db.transaction()?;
     for h in &used.hours {
         named(&h.tool, 80)?;
+        let hour = h.hour.hour();
         change
             .prepare_cached("INSERT OR REPLACE INTO tool_hours (app, tool, hour, calls, failed, refused, timed, ms, scheduled) VALUES (?, ?, ?, ?, ?, ?, ?, ?, ?)")?
-            .execute(params![used.app, h.tool, h.hour.hour(), h.calls, h.failed, h.refused, h.timed, h.ms, h.scheduled])?;
-        change.prepare_cached("DELETE FROM tool_failures WHERE app = ? AND tool = ? AND hour = ?")?.execute(params![
-            used.app,
-            h.tool,
-            h.hour.hour()
-        ])?;
+            .execute(params![used.app, h.tool, hour, h.calls, h.failed, h.refused, h.timed, h.ms, h.scheduled])?;
+        change
+            .prepare_cached("DELETE FROM tool_failures WHERE app = ? AND tool = ? AND hour = ?")?
+            .execute(params![used.app, h.tool, hour])?;
         for (reason, count) in &h.reasons {
             named(reason, 160)?;
             change
                 .prepare_cached("INSERT INTO tool_failures (app, tool, hour, reason, count) VALUES (?, ?, ?, ?, ?)")?
-                .execute(params![used.app, h.tool, h.hour.hour(), reason, count])?;
+                .execute(params![used.app, h.tool, hour, reason, count])?;
         }
     }
     change.commit()?;
