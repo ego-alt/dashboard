@@ -20,7 +20,7 @@ DEPLOY = {
 BACKUP = {"healthy": "ok", "running": "running now", "interrupted": "INTERRUPTED", "failed": "FAILED", "stale": "STALE (no recent run)", "late": "OUT OF DATE for another device, which has stopped sending its data"}
 
 
-def _app(a: dict[str, Any], uptime: dict[str, float | None]) -> str:
+def _app(a: dict[str, Any]) -> str:
     name = a.get("title") or a["name"]
     c = a.get("container") or {}
     parts = [c.get("state") or "no container"]
@@ -32,49 +32,49 @@ def _app(a: dict[str, Any], uptime: dict[str, float | None]) -> str:
         parts.append(f"GitHub has newer {latest[:7]}")
     if a.get("queued"):
         parts.append("deploy queued")
-    return f"{name}: " + ", ".join(parts + _uptime(uptime.get(a.get("container_name") or a["name"])))
+    return f"{name}: " + ", ".join(parts + _uptime(a))
 
 
-def _uptime(pct: float | None) -> list[str]:
+def _uptime(row: dict[str, Any]) -> list[str]:
+    pct = row.get("uptime")
     return [f"up {pct:g}% of the last 24h"] if pct is not None and pct < 100 else []
 
 
-def _device(d: dict[str, Any], apps: list[dict[str, Any]], uptime: dict[str, float | None]) -> list[str]:
+def _load(cpu: float | None, memory: float | None, disk: float | None, disk_name: str = "disk") -> list[str]:
+    """How busy and full a machine is, less what it couldn't read."""
+    said = (("CPU {:.0f}%", cpu), ("memory {:.0f}%", memory), (disk_name + " {:.0f}% full", disk))
+    return [words.format(value) for words, value in said if value is not None]
+
+
+def _device(d: dict[str, Any]) -> list[str]:
     """Another machine, its load, its apps and its models."""
     if not d["online"]:
         return [f"{d['name']}: OFFLINE, last heard from {ago(d.get('last_seen'))}"]
-    m = d.get("metrics") or {}
-    load = [f"CPU {m['cpu_percent']:.0f}%"] if m.get("cpu_percent") is not None else []
-    if m.get("memory_total"):
-        load.append(f"memory {100 * (m.get('memory_used') or 0) / m['memory_total']:.0f}%")
-    if m.get("disk_total"):
-        load.append(f"disk {100 * (m.get('disk_used') or 0) / m['disk_total']:.0f}% full")
-    lines = [f"{d['name']}: " + ", ".join(["online", *load])]
-    code = {a["title"]: a for a in apps if a["device"]["name"] == d["name"]}
-    for s in d.get("services") or []:
-        a, parts = code.get(s["name"]) or {}, [s["state"]]
-        if a.get("running"):
-            parts.append(f"running {a['running'][:7]}")
-        latest = (a.get("latest") or {}).get("sha")
-        if latest and latest != a["running"]:
+    m = d["metrics"]
+    memory, disk = (100 * (m.get(f"{k}_used") or 0) / m[f"{k}_total"] if m.get(f"{k}_total") else None for k in ("memory", "disk"))
+    lines = [f"{d['name']}: " + ", ".join(["online", *_load(m.get("cpu_percent"), memory, disk)])]
+    for s in d["services"]:
+        parts = [s["state"]]
+        if s.get("running"):
+            parts.append(f"running {s['running'][:7]}")
+        latest = (s.get("latest") or {}).get("sha")
+        if latest and latest != s["running"]:
             parts.append(f"GitHub has {latest[:7]}, which waits for Deploy now")
-        if a.get("unpushed"):
-            parts.append(f"{a['unpushed']} commits not on GitHub")
-        lines.append(f"  {s['name']}: " + ", ".join(parts + _uptime(uptime.get(f"{d['name']}/{s['name']}"))))
-    for model in d.get("models") or []:
+        if s.get("unpushed"):
+            parts.append(f"{s['unpushed']} commits not on GitHub")
+        lines.append(f"  {s['name']}: " + ", ".join(parts + _uptime(s)))
+    for model in d["models"]:
         speed = model.get("tokens_per_second")
         lines.append(f"  model {model['name']}: {model['state']}" + (f", {speed:.0f} tokens/s on its last call" if speed else ""))
     return lines
 
 
 def status(data: dict[str, Any]) -> str:
-    uptime = data.get("uptime_24h") or {}
-    away = [a for a in data["apps"] if a.get("device")]
-    lines = ["Apps on the Pi:"] + ["  " + _app(a, uptime) for a in data["apps"] if not a.get("device")]
-    if data.get("helpers"):
+    lines = ["Apps on the Pi:"] + ["  " + _app(a) for a in data["apps"]]
+    if data["helpers"]:
         lines.append("Their helpers: " + ", ".join(f"{h['name']} {h['state']}" for h in data["helpers"]))
-    for d in data.get("devices") or []:
-        lines += _device(d, away, uptime)
+    for d in data["devices"]:
+        lines += _device(d)
     b = data.get("backup") or {}
     if not b.get("available"):
         lines.append("Backup: no run recorded yet.")
@@ -86,7 +86,7 @@ def status(data: dict[str, Any]) -> str:
             line += f". Error: {b['error']}"
         lines.append(line)
     s = data.get("system") or {}
-    pi = [f"CPU {s.get('cpu_percent') or 0:.0f}%", f"memory {s.get('memory_percent') or 0:.0f}%", f"SD card {s.get('disk_percent') or 0:.0f}% full"]
+    pi = _load(s.get("cpu_percent"), s.get("memory_percent"), s.get("disk_percent"), "SD card")
     if s.get("data_disk_percent") is not None:
         pi.append(f"media disk {s['data_disk_percent']:.0f}% full")
     if s.get("cpu_temp_c") is not None:
@@ -142,8 +142,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         ),
     )
     async def homehub_usage(days: int = 7) -> str:
-        offset = datetime.now(deps.home_zone).utcoffset()
-        minutes = int(offset.total_seconds() // 60) if offset else 0
+        minutes = int(datetime.now(deps.home_zone).utcoffset().total_seconds() // 60)
         return usage(await deps.app("dashboard")("GET", "/models/usage", params={"days": days, "tz": minutes}))
 
     @server.tool(

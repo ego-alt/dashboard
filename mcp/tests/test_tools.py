@@ -591,15 +591,14 @@ async def test_homehub_status(config, backend, fake):
     fake.on("GET", "dashboard", r"/stack/status")(lambda r, m: httpx.Response(200, json={
         "apps": [
             {"name": "tapes", "title": "Tapes", "kind": "app", "container_name": "tapes", "container": {"state": "healthy"},
-             "pi": {"state": "live", "sha": "1dad86bc", "at": "2026-12-22T08:00:00Z"}, "latest": {"sha": "f78d6780"}, "queued": False},
-            {"name": "1/Agent", "title": "Agent", "kind": "device", "device": {"id": 1, "name": "Mac"}, "running": "6d444acf", "unpushed": 2, "latest": {"sha": "b8b754d1"}},
+             "pi": {"state": "live", "sha": "1dad86bc", "at": "2026-12-22T08:00:00Z"}, "latest": {"sha": "f78d6780"}, "queued": False, "uptime": 97.5},
         ],
         "helpers": [{"name": "searxng", "state": "down"}],
         "devices": [
             {"name": "Mac", "online": True, "metrics": {"cpu_percent": 13.4, "memory_used": 24, "memory_total": 32, "disk_used": 50, "disk_total": 200},
-             "services": [{"name": "Agent", "state": "up"}, {"name": "Splash", "state": "down"}], "models": [{"name": "Q", "state": "up", "tokens_per_second": 71.2}]},
+             "services": [{"name": "Agent", "state": "up", "running": "6d444acf", "unpushed": 2, "latest": {"sha": "b8b754d1"}}, {"name": "Splash", "state": "down", "uptime": 50}], "models": [{"name": "Q", "state": "up", "tokens_per_second": 71.2}]},
             {"name": "Old", "online": False, "last_seen": None}],
-        "uptime_24h": {"tapes": 97.5, "Mac/Splash": 50}, "github_problem": None,
+        "github_problem": None,
         "backup": {"available": True, "state": "failed", "finished_at": None, "error": "DNS lookup failed"},
         "system": {"cpu_percent": 4.2, "memory_percent": 61, "disk_percent": 31, "data_disk_percent": 40, "cpu_temp_c": 48.6}}))
     err, text = await run(config, backend, "homehub_status")

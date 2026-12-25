@@ -249,26 +249,23 @@ async fn usage(State(app): Ctx, _: Reader, Query(period): Query<Period>) -> Resu
         [start],
         |r| Ok(((r.get::<_, String>(0)?, r.get::<_, String>(1)?), Reason { reason: r.get(2)?, count: r.get(3)? })),
     )?;
-    let mut tools = app.db.all(
+    let tools = app.db.all(
         "SELECT app, tool, sum(calls), sum(failed), sum(refused), sum(scheduled), sum(ms) / 1000.0 / nullif(sum(timed), 0)
          FROM tool_hours WHERE hour >= ? GROUP BY app, tool ORDER BY sum(calls) DESC, sum(scheduled) DESC, tool",
         [start],
         |r| {
+            let (name, tool): (String, String) = (r.get(0)?, r.get(1)?);
             Ok(ToolShare {
-                app: r.get(0)?,
-                tool: r.get(1)?,
+                reasons: failures.extract_if(.., |((a, t), _)| *a == name && *t == tool).map(|(_, why)| why).collect(),
+                app: title(&name),
+                tool,
                 calls: r.get(2)?,
                 failed: r.get(3)?,
                 refused: r.get(4)?,
                 scheduled: r.get(5)?,
                 seconds: r.get(6)?,
-                reasons: vec![],
             })
         },
     )?;
-    for t in &mut tools {
-        t.reasons = failures.extract_if(.., |((app, tool), _)| *app == t.app && *tool == t.tool).map(|(_, r)| r).collect();
-        t.app = title(&t.app);
-    }
     Ok(Json(json!({"days": days, "apps": apps, "tools": tools, "prices": PRICES})))
 }

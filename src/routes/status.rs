@@ -1,7 +1,6 @@
 //! What assistants read about the stack: how it's doing, and one app's logs (the MCP server's
 //! homehub_status and homehub_logs). Nothing here changes anything.
 
-use std::collections::BTreeMap;
 use std::sync::Arc;
 
 use axum::extract::{Query, State};
@@ -26,22 +25,36 @@ pub fn routes() -> Router<Arc<App>> {
 }
 
 async fn status(State(app): Ctx, _: Reader) -> Result<impl IntoResponse> {
-    deploy::newest(&app).await?;
-    let mut apps = deploy::rows(&app).await;
-    let containers = app.docker.list().await.unwrap_or_default();
+    let (latest, containers) = tokio::join!(deploy::newest(&app), app.docker.list());
+    let (latest, containers) = (latest?, containers.unwrap_or_default());
+    let uptime = strips(&app, 1, 0, Stamp::now())?.services;
+    let about = |row: &mut Value, name: &str, watched: &str| {
+        row["latest"] = json!(latest.get(name));
+        row["uptime"] = json!(uptime.get(watched).map(|strip| strip.pct));
+    };
+    let mut apps = deploy::rows(&app, &containers);
+    for row in &mut apps {
+        let name = row["name"].as_str().unwrap_or("").to_string();
+        about(row, &name, &name);
+    }
+    let mut devices = json!(devices::devices(&app)?);
+    for device in devices.as_array_mut().into_iter().flatten() {
+        let (id, name) = (device["id"].clone(), device["name"].as_str().unwrap_or("").to_string());
+        for row in device["services"].as_array_mut().into_iter().flatten() {
+            let service = row["name"].as_str().unwrap_or("").to_string();
+            about(row, &format!("{id}/{service}"), &format!("{name}/{service}"));
+        }
+    }
     let helpers: Vec<Value> = containers
         .iter()
         .filter(|c| !apps.iter().any(|a| a["name"] == c.name()))
         .map(|c| json!({"name": c.name(), "state": c.state()}))
         .collect();
-    apps.extend(deploy::elsewhere(&app)?);
-    let uptime = strips(&app, 1, 0, Stamp::now())?.services;
     Ok(Json(json!({
         "apps": apps,
         "helpers": helpers,
-        "devices": devices::devices(&app)?,
+        "devices": devices,
         "github_problem": app.github.problem(),
-        "uptime_24h": uptime.into_iter().map(|(name, strip)| (name, strip.pct)).collect::<BTreeMap<_, _>>(),
         "backup": backups::read(&app)?,
         "system": app.system.read(),
     })))
@@ -50,12 +63,7 @@ async fn status(State(app): Ctx, _: Reader) -> Result<impl IntoResponse> {
 #[derive(Deserialize)]
 struct Wanted {
     app: String,
-    #[serde(default = "fifty")]
     lines: usize,
-}
-
-fn fifty() -> usize {
-    50
 }
 
 /// The end of one app's log, wherever it runs, without its passwords and keys.
@@ -63,14 +71,14 @@ async fn logs(State(app): Ctx, _: Reader, Query(wanted): Query<Wanted>) -> Resul
     let lines = wanted.lines.clamp(1, MOST_LINES);
     let name = wanted.app.trim().to_lowercase();
     let containers = app.docker.list().await.unwrap_or_default();
-    let away: Vec<_> =
-        devices::devices(&app)?.iter().flat_map(|d| d.services().map(|s| (d.id, s.to_string())).collect::<Vec<_>>()).collect();
+    let devices = devices::devices(&app)?;
+    let away: Vec<_> = devices.iter().flat_map(|d| d.services().map(move |s| (d.id, s))).collect();
     let text = if let Some(c) = containers.iter().find(|c| [c.name(), c.title()].iter().any(|n| n.to_lowercase() == name)) {
         app.docker.logs(&c.id, lines as u32).await?
     } else if let Some((device, service)) = away.iter().find(|(_, s)| s.to_lowercase() == name) {
-        devices::ask(&app, *device, service.clone(), "logs").await?
+        devices::ask(&app, *device, service.to_string(), "logs").await?
     } else {
-        let names: Vec<_> = containers.iter().map(|c| c.name()).chain(away.iter().map(|(_, s)| s.as_str())).collect();
+        let names: Vec<_> = containers.iter().map(|c| c.name()).chain(away.iter().map(|(_, s)| *s)).collect();
         return Err(refuse(404, format!("No app is called that. There are: {}.", names.join(", "))));
     };
     let all: Vec<_> = text.lines().collect();

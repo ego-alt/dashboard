@@ -115,16 +115,15 @@ function Usage({ days, apps, metric }) {
   );
 }
 
-/** What phones leave out of a tool's row, and why its calls failed. */
-function ToolDetail({ time, jobs, reasons }) {
-  const why = reasons.slice(0, REASONS_SHOWN).map((r) => [count(r.count), r.reason]);
-  const lines = [[time, 'on average', 'sm:hidden'], [jobs, 'in jobs', 'sm:hidden'], ...(why.length ? why : [['—', 'failed']])];
+/** Why a tool's calls failed, the commonest first. */
+function Reasons({ reasons }) {
+  if (!reasons.length) return 'No failures.';
   return (
-    <dl className="grid grid-cols-[3.5rem_1fr] gap-x-3 gap-y-1 text-xs text-[var(--color-text-secondary)]">
-      {lines.map(([figure, what, only]) => (
-        <Fragment key={what}>
-          <dt className={`text-right font-mono text-[var(--color-text-primary)] ${only ?? ''}`}>{figure}</dt>
-          <dd className={only}>{what}</dd>
+    <dl className="grid grid-cols-[auto_1fr] gap-x-3 gap-y-1">
+      {reasons.slice(0, REASONS_SHOWN).map((r) => (
+        <Fragment key={r.reason}>
+          <dt className="text-right font-mono text-[var(--color-text-primary)]">{count(r.count)}</dt>
+          <dd>{r.reason}</dd>
         </Fragment>
       ))}
     </dl>
@@ -135,7 +134,6 @@ function ToolDetail({ time, jobs, reasons }) {
 function Tools({ tools }) {
   const [sort, setSort] = useState('calls');
   const number = (n) => (n ? count(n) : '—');
-  const seconds = (t) => (t.seconds != null ? `${t.seconds.toFixed(1)} s` : '—');
   const counts = ['calls', 'failed', 'refused', 'scheduled'];
   const sorted = [...tools].sort((a, b) => b[sort] - a[sort]);
   const rest = sorted.slice(TOOLS_SHOWN);
@@ -143,8 +141,8 @@ function Tools({ tools }) {
   const rows = [...sorted.slice(0, TOOLS_SHOWN), ...(rest.length ? [others] : [])].map((t) => ({
     id: `${t.app}/${t.tool}`,
     tool: <span className="max-sm:text-xs">{t.tool}</span>,
-    seconds: seconds(t),
-    detail: t.reasons && <ToolDetail time={seconds(t)} jobs={number(t.scheduled)} reasons={t.reasons} />,
+    seconds: t.seconds != null ? `${t.seconds.toFixed(1)} s` : '—',
+    detail: t.reasons && <Reasons reasons={t.reasons} />,
     ...Object.fromEntries(counts.map((k) => [k, number(t[k])])),
   }));
   return rows.length > 0 && (

@@ -4,12 +4,12 @@ import { useState } from 'preact/hooks';
 /**
  * The one table for a card's rows. `columns` are `{ key, label, right, wide, className }`:
  * `right` for numbers, `wide` for one that phones leave out. `rows` hold an `id`
- * and a cell for each column's `key`; one with a `detail` opens to show it.
+ * and a cell for each column's `key`; one with a `detail` opens to show it, under what phones leave out.
  * Columns marked `sorts` have headings that call `onSort`; `sort` is the one in use.
  */
 export default function Table({ columns, rows, sort, onSort }) {
   const [open, setOpen] = useState(null);
-  const wide = columns.filter((c) => c.wide).length;
+  const wide = columns.filter((c) => c.wide);
   const cell = (c) => `truncate px-3 py-2 first:pl-4 last:pr-4 ${c.right ? 'text-right' : ''} ${c.wide ? 'hidden sm:table-cell' : ''} ${c.className ?? ''}`;
   const text = (c, i) => (i === 0 ? 'font-mono lowercase text-[var(--color-text-primary)]' : `text-[var(--color-text-secondary)] ${c.right ? 'font-mono text-xs' : ''}`);
   return (
@@ -42,8 +42,20 @@ export default function Table({ columns, rows, sort, onSort }) {
             </tr>
             {r.detail && open === r.id && (
               <tr className="bg-[var(--color-bg-inset)]">
-                <td colSpan={columns.length - wide} className="px-4 py-2">{r.detail}</td>
-                {wide > 0 && <td colSpan={wide} className="hidden sm:table-cell" />}
+                <td colSpan={columns.length - wide.length} className="px-4 py-2 text-xs text-[var(--color-text-secondary)]">
+                  {wide.length > 0 && (
+                    <dl className="mb-2 flex gap-4 sm:hidden">
+                      {wide.map((c) => (
+                        <div key={c.key} className="flex gap-1.5">
+                          <dt className="text-[var(--color-text-muted)]">{c.label}</dt>
+                          <dd className="font-mono">{r[c.key]}</dd>
+                        </div>
+                      ))}
+                    </dl>
+                  )}
+                  {r.detail}
+                </td>
+                {wide.length > 0 && <td colSpan={wide.length} className="hidden sm:table-cell" />}
               </tr>
             )}
           </Fragment>

@@ -273,7 +273,7 @@ async fn only_the_front_door_is_open() {
         "/models/usage?days=1",
         "/backups/status",
         "/stack/status",
-        "/stack/logs?app=x",
+        "/stack/logs?app=x&lines=1",
         "/deploy/apps",
         "/deploy/apps/latest",
         "/deploy/repos",
@@ -908,17 +908,18 @@ async fn an_assistant_sees_every_machine_and_its_logs() {
     let stack = mcp.get("/stack/status").await.json();
     assert_eq!(stack["helpers"], json!([{"name": "searxng", "state": "down"}]));
     assert_eq!((&stack["devices"][0]["online"], &stack["devices"][0]["models"][0]["name"]), (&json!(true), &json!("Q")));
-    let agent = stack["apps"].as_array().unwrap().iter().find(|a| a["title"] == "大鵰").unwrap();
+    let agent = &stack["devices"][0]["services"][0];
     assert_eq!((&agent["running"], &agent["latest"]["sha"], &agent["unpushed"]), (&json!("old"), &json!("new"), &json!(1)));
+    assert_eq!(agent["uptime"], json!(100.0));
 
     assert_eq!(mcp.get("/stack/logs?app=SearXNG&lines=2").await.json(), json!({"logs": "token=…\nthree"}));
-    let missing = mcp.get("/stack/logs?app=nothing").await;
+    let missing = mcp.get("/stack/logs?app=nothing&lines=9").await;
     assert_eq!((missing.status, missing.detail()), (404, "No app is called that. There are: dashboard, searxng, 大鵰.".into()));
     let work = async {
         let job = mac.get("/devices/work").await.json();
         mac.json(&format!("/devices/work/{}", job["id"]), json!({"ok": true, "text": "password: x\nhello"})).await;
     };
-    let (asked, ()) = tokio::join!(mcp.get("/stack/logs?app=%E5%A4%A7%E9%B5%B0"), work);
+    let (asked, ()) = tokio::join!(mcp.get("/stack/logs?app=%E5%A4%A7%E9%B5%B0&lines=9"), work);
     assert_eq!(asked.json(), json!({"logs": "password: …\nhello"}));
     assert_eq!(mcp.get("/models/usage?days=1").await.status, 200);
 }

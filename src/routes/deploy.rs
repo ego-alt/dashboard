@@ -25,6 +25,7 @@ use serde_json::{Value, json};
 use super::{Ctx, devices, phone_apps};
 use crate::App;
 use crate::auth::Admin;
+use crate::docker::Container;
 use crate::error::{Result, refuse};
 use crate::github::{self, Commit, Repo, app_name};
 use crate::manifest::{ICON_MAX_BYTES, Manifest, name_problem, parse};
@@ -123,10 +124,9 @@ fn replace(path: &FilePath, text: &str) -> Result<()> {
 
 /// The stack as the Pi sees it. What GitHub has is there only if it's known already: asking
 /// takes seconds, and the page does that apart (/deploy/apps/latest).
-pub async fn rows(app: &Arc<App>) -> Vec<Value> {
+pub fn rows(app: &App, containers: &[Container]) -> Vec<Value> {
     let status = std::fs::read_to_string(app.config.deploy.join("status.json")).ok();
     let status: Value = status.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let containers = app.docker.list().await.unwrap_or_default();
     let states: HashMap<_, _> = containers.iter().map(|c| (c.name(), c)).collect();
     deployed(app)
         .into_iter()
@@ -146,7 +146,7 @@ pub async fn rows(app: &Arc<App>) -> Vec<Value> {
 }
 
 /// The apps on the other devices, which update themselves when asked (devices.rs).
-pub fn elsewhere(app: &App) -> Result<Vec<Value>> {
+fn elsewhere(app: &App) -> Result<Vec<Value>> {
     let row = |(mut row, code): (Value, devices::Code)| {
         row["latest"] = json!(app.github.known_commit(&code.repo, &code.branch));
         row["running"] = code.running.into();
@@ -157,7 +157,7 @@ pub fn elsewhere(app: &App) -> Result<Vec<Value>> {
 }
 
 async fn list(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
-    let mut apps = rows(&app).await;
+    let mut apps = rows(&app, &app.docker.list().await.unwrap_or_default());
     apps.extend(elsewhere(&app)?);
     Ok(Json(json!({"apps": apps, "owner": app.config.github_owner, "github_problem": app.github.problem()})))
 }
