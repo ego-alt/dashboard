@@ -15,7 +15,7 @@ from ..backend import AppError
 from ..common import READ, Deps
 from ..constants import ABSTRACT_CHARS
 
-TIERS = {"major": "MAJOR", "headline": "HEADLINE"}
+TIERS = ("flash", "priority", "local", "routine")
 
 
 def _when(iso: str | None) -> str:
@@ -38,14 +38,16 @@ def _trim(text: str | None, n: int = ABSTRACT_CHARS) -> str:
 
 
 def _story(s: dict) -> str:
-    lines = [f"{TIERS.get(s['tier'], s['tier'].upper())} · {s.get('place') or 'world'} · {s['headline']}"]
-    detail = f"  {s['outlets']} outlets"
+    lines = [f"{s['tier'].upper()} · {s.get('place') or 'world'} · {s['headline']}"]
+    detail = f"  {s['outlets']} outlet{'' if s['outlets'] == 1 else 's'}"
     if s.get("first_seen"):
         detail += f", running since {_when(s['first_seen'])}"
     lines.append(detail)
     latest = s.get("latest")
     if latest:
         lines.append(f"  latest: {latest['title']} ({latest['outlet']}, {_when(latest.get('at'))}) {latest['url']}")
+    elif s.get("sources"):
+        lines.append(f"  {s['sources'][0]['outlet']}: {s['sources'][0]['url']}")
     return "\n".join(lines)
 
 
@@ -82,10 +84,8 @@ def _forecast(q: dict) -> str:
 
 def news(page: dict[str, Any]) -> str:
     counts = page.get("counts") or {}
-    out = [
-        f"Situation, updated {_when(page.get('fetched'))}: {counts.get('major', 0)} major and "
-        f"{counts.get('headline', 0)} headline stories from {counts.get('watched', 0)} articles watched."
-    ]
+    shown = ", ".join(f"{counts.get(t, 0)} {t}" for t in TIERS)
+    out = [f"Situation, updated {_when(page.get('fetched'))}: {shown}, from {counts.get('watched', 0)} events watched."]
     if page.get("stories"):
         out += ["", "Stories:"] + [_story(s) for s in page["stories"]]
     if page.get("ongoing"):
@@ -159,9 +159,10 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="situation_news",
         annotations=READ,
         description=(
-            "What's happening in the world right now, as the Situation news app sees it: the day's "
-            "ranked stories (major, then headline) with where they are, how many outlets carry them "
-            "and the latest report with its link; ongoing situations; any active disaster alerts; "
+            "What's happening in the world and in Hong Kong right now, as the Situation news app sees "
+            "it: the day's stories by what they'd cost you to miss (flash: grave and just happened; "
+            "priority: serious; local: Hong Kong's own news, in Chinese; routine: worth a line) with "
+            "where they are, how many outlets carry them and the latest report with its link; ongoing situations; any active disaster alerts; "
             "and Wikipedia's In the news. Situation reads its feeds every 15 minutes."
         ),
     )

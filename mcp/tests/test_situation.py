@@ -9,11 +9,14 @@ pytestmark = pytest.mark.anyio
 
 PAGE = {
     "fetched": "2026-12-11T12:20:57+00:00",
-    "counts": {"major": 1, "headline": 0, "watched": 880},
+    "counts": {"flash": 1, "priority": 0, "local": 1, "routine": 0, "watched": 880},
     "stories": [{
-        "id": 1, "tier": "major", "place": "Israel", "headline": "Eisenkot sworn in", "outlets": 14,
+        "id": 1, "tier": "flash", "place": "Israel", "headline": "Eisenkot sworn in", "outlets": 14,
         "first_seen": "2026-11-28T17:38:54+00:00",
         "latest": {"title": "Netanyahu calls for protests", "outlet": "Al Jazeera", "at": "2026-12-11T11:26:09+00:00", "url": "https://example.com/a"},
+    }, {
+        "id": 2, "tier": "local", "place": "Hong Kong", "headline": "寒冷天氣警告生效", "outlets": 1, "latest": None,
+        "sources": [{"outlet": "天文台", "url": "https://example.com/w"}],
     }],
     "ongoing": [{"topic": "Iran war", "isos": ["IR"], "latest": "Oil falls"}],
     "signals": [{"level": "Red", "kind": "EQ", "magnitude": 7.1, "title": "Earthquake", "place": "Japan", "started": "2026-12-11T01:00:00+00:00", "url": "https://example.com/q"}],
@@ -38,7 +41,9 @@ async def test_news_reads_stories_situations_alerts_and_quiet_feeds(config, back
     fake.on("GET", "situation", r"/api/situation")(lambda r, m: httpx.Response(200, json=PAGE))
     err, text = await run(config, backend, "situation_news")
     assert not err
-    assert "MAJOR · Israel · Eisenkot sworn in" in text and "running since 28 Nov 17:38 UTC" in text
+    assert "FLASH · Israel · Eisenkot sworn in" in text and "running since 28 Nov 17:38 UTC" in text
+    assert "1 flash, 0 priority, 1 local, 0 routine" in text
+    assert "LOCAL · Hong Kong · 寒冷天氣警告生效\n  1 outlet\n  天文台: https://example.com/w" in text
     assert "Iran war (IR)" in text and "Red EQ M7.1" in text and "Feeds not answering: NPR." in text
     assert fake.last().headers["X-Forwarded-User"]
 
