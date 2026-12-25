@@ -86,11 +86,16 @@ jobs:
       - name: Lint
         run: npm run lint
 
-  # The Pi runs this image instead of building it (dashboard/scripts/deploy.sh
-  # pulls the one tagged with the commit whose CI passed). A pull request only
-  # tries the build; pushes to master publish it. It's built alongside the checks
+  # The Pi runs these images instead of building them (dashboard/scripts/deploy.sh
+  # pulls the ones tagged with the commit whose CI passed). A pull request only
+  # tries the build; pushes to master publish them. They're built alongside the checks
   # above: an image whose checks fail is published, but the Pi never runs it.
   image:
+    strategy:
+      matrix:
+        include:
+          - { name: dashboard, context: ., suffix: "" }
+          - { name: mcp, context: ./mcp, suffix: -mcp }
     env:
       PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04-arm
@@ -110,20 +115,10 @@ jobs:
       - name: Build and publish the image
         uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
         with:
-          context: .
+          context: ${{ matrix.context }}
           platforms: linux/arm64
           push: ${{ env.PUBLISH }}
-          tags: ghcr.io/${{ github.repository }}:${{ github.sha }}
+          tags: ghcr.io/${{ github.repository }}${{ matrix.suffix }}:${{ github.sha }}
           labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=dashboard
-          cache-to: type=gha,mode=max,scope=dashboard
-      - name: Build and publish the mcp image
-        uses: docker/build-push-action@10e90e3645eae34f1e60eeb005ba3a3d33f178e8  # v6
-        with:
-          context: ./mcp
-          platforms: linux/arm64
-          push: ${{ env.PUBLISH }}
-          tags: ghcr.io/${{ github.repository }}-mcp:${{ github.sha }}
-          labels: org.opencontainers.image.source=https://github.com/${{ github.repository }}
-          cache-from: type=gha,scope=mcp
-          cache-to: type=gha,mode=max,scope=mcp
+          cache-from: type=gha,scope=${{ matrix.name }}
+          cache-to: type=gha,mode=max,scope=${{ matrix.name }}
