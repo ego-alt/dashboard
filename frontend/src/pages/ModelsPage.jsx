@@ -9,6 +9,7 @@ import { StateLabel } from '../components/Status.jsx';
 import Table from '../components/Table.jsx';
 import { day } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
+import { useKept } from '../lib/useKept';
 
 const POLL_MS = 60_000;
 const PERIODS = [7, 30, 90];
@@ -171,12 +172,12 @@ function ModelServers({ devices }) {
 
 /** What the home's own models were asked, and what Claude would have charged for it. */
 export default function ModelsPage() {
-  const [period, setPeriod] = useState(PERIODS[0]);
+  const [period, setPeriod] = useKept('models.period', PERIODS[0]);
   const [metric, setMetric] = useState('cost');
   const [app, setApp] = useState('');
   const [against, setAgainst] = useState('sonnet');
-  const [usage, setUsage] = useState(null);
-  const [devices, setDevices] = useState([]);
+  const [usage, setUsage] = useKept('models.usage', null);
+  const [devices, setDevices] = useKept('devices', []);
   const [error, setError] = useState('');
 
   async function load(days = period) {

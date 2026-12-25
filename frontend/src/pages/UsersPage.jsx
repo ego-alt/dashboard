@@ -1,6 +1,7 @@
 import { focus } from '../lib/focus';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { clock, sentence } from '../lib/format';
+import { useKept } from '../lib/useKept';
 import {
   listUsers,
   createUser,
@@ -91,8 +92,8 @@ function PasswordForm({ user, onDone, onCancel }) {
 
 export default function UsersPage() {
   const { user: me } = useAuth();
-  const [users, setUsers] = useState([]);
-  const [loading, setLoading] = useState(true);
+  const [users, setUsers] = useKept('users', []);
+  const [loading, setLoading] = useState(!users.length);
   const [error, setError] = useState('');
   const [form, setForm] = useState(BLANK);
   const [creating, setCreating] = useState(false);
@@ -108,7 +109,7 @@ export default function UsersPage() {
     } finally {
       setLoading(false);
     }
-  }, []);
+  }, [setUsers]);
 
   useEffect(() => {
     load();

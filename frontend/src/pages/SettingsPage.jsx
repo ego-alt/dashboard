@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'preact/hooks';
 import { useAuth } from '../auth.jsx';
 import Panel from '../components/Panel.jsx';
 import { ago, clock, day, device } from '../lib/format';
+import { useKept } from '../lib/useKept';
 import {
   changePassword,
   createApiToken,
@@ -385,8 +386,8 @@ const LOGIN_REASONS = {
 const SESSIONS_SHOWN = 3;
 
 function SessionsSection() {
-  const [sessions, setSessions] = useState(null);
-  const [events, setEvents] = useState(null);
+  const [sessions, setSessions] = useKept('settings.sessions', null);
+  const [events, setEvents] = useKept('settings.events', null);
   const [showAll, setShowAll] = useState(false);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
@@ -398,7 +399,7 @@ function SessionsSection() {
     loginEvents()
       .then(setEvents)
       .catch(() => setEvents([]));
-  }, []);
+  }, [setEvents, setSessions]);
 
   useEffect(() => {
     load();
@@ -503,7 +504,7 @@ function SessionsSection() {
  * stored server-side — so we surface a copy button and a "save it now" warning.
  */
 function ApiTokensSection() {
-  const [tokens, setTokens] = useState(null);
+  const [tokens, setTokens] = useKept('settings.tokens', null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [newName, setNewName] = useState('');
@@ -514,7 +515,7 @@ function ApiTokensSection() {
     listApiTokens()
       .then(setTokens)
       .catch(() => setTokens([]));
-  }, []);
+  }, [setTokens]);
 
   async function onCreate(e) {
     e.preventDefault();

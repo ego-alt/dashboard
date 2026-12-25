@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useMemo, useRef, useState } from 'preact/hooks';
+import { useCallback, useEffect, useMemo, useState } from 'preact/hooks';
 import { navigate, useAddress } from '../lib/router.jsx';
 import { apiJson, containerAction, deviceLogs, listDevices, uptime } from '../api';
 import { useAuth } from '../auth.jsx';
@@ -10,6 +10,7 @@ import ReportedDevice from '../components/ReportedDevice.jsx';
 import ServiceTable from '../components/ServiceTable.jsx';
 import { PROBLEM_RANK } from '../lib/state';
 import { age, cpuText, fmtMem, secondsSince, sentence } from '../lib/format';
+import { useKept } from '../lib/useKept';
 import { useNow, usePoll } from '../lib/usePoll';
 
 const POLL_MS = 5000;
@@ -54,21 +55,21 @@ export default function MonitorPage() {
   const isAdmin = !!user?.is_admin;
   const [adding, setAdding] = useState(false);
   const { pathname, searchParams } = useAddress();
-  const [containers, setContainers] = useState(null);
+  const [containers, setContainers] = useKept('monitor.containers', null);
   const [error, setError] = useState('');
   const [updatedAt, setUpdatedAt] = useState(null);
   const [live, setLive] = useState(true);
   const [pending, setPending] = useState({}); // id → verb in flight
   const [notice, setNotice] = useState('');
-  const [uptime24, setUptime24] = useState(null);
-  const [host, setHost] = useState(null);
+  const [uptime24, setUptime24] = useKept('monitor.uptime24', null);
+  const [host, setHost] = useKept('monitor.host', null);
   const [hostError, setHostError] = useState('');
-  const [devices, setDevices] = useState([]);
+  const [devices, setDevices] = useKept('devices', []);
   const [devicesError, setDevicesError] = useState('');
   const now = useNow(1000);
   // Previous stats snapshot ({ ts, byId }) — successive reads are diffed into
   // CPU% (the backend returns raw cumulative counters).
-  const prevRef = useRef(null);
+  const [prevRef] = useKept('monitor.sample', { current: null });
 
   // One stats read → diff against the previous snapshot → update rows.
   const sampleStats = useCallback(async () => {
@@ -107,7 +108,7 @@ export default function MonitorPage() {
     } catch (err) {
       setError(sentence(err.body?.detail, 'Couldn’t reach the dashboard.'));
     }
-  }, []);
+  }, [prevRef, setContainers]);
 
   // Fast first paint: metadata before the per-container stats, then a warm
   // second read so CPU% shows within a second, not after 5 s.
@@ -117,7 +118,7 @@ export default function MonitorPage() {
       .catch(() => {});
     const id = setTimeout(sampleStats, WARM_MS);
     return () => clearTimeout(id);
-  }, [sampleStats]);
+  }, [sampleStats, setContainers]);
 
   usePoll(sampleStats, POLL_MS, live);
   usePoll(
@@ -139,7 +140,7 @@ export default function MonitorPage() {
           setDevicesError('');
         })
         .catch(() => setDevicesError('Couldn’t load the other devices.')),
-    [],
+    [setDevices],
   );
   usePoll(loadDevices, DEVICES_POLL_MS, live);
   usePoll(

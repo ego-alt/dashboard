@@ -4,6 +4,7 @@ import LogsDrawer from '../components/LogsDrawer.jsx';
 import Panel from '../components/Panel.jsx';
 import { ago } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
+import { useKept } from '../lib/useKept';
 
 const short = (sha) => (sha ? sha.slice(0, 7) : '');
 
@@ -260,15 +261,15 @@ function AddApp({ onAdded, onClose }) {
 }
 
 export default function DeployPage() {
-  const [apps, setApps] = useState(null);
-  const [githubProblem, setGithubProblem] = useState('');
+  const [apps, setApps] = useKept('deploy.apps', null);
+  const [githubProblem, setGithubProblem] = useKept('deploy.githubProblem', '');
   const [error, setError] = useState('');
   const [adding, setAdding] = useState(false);
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState({});
   const [logFor, setLogFor] = useState(null);
 
-  const [latest, setLatest] = useState({});        // name → latest commit, from GitHub
+  const [latest, setLatest] = useKept('deploy.latest', {});        // name → latest commit, from GitHub
   const [checking, setChecking] = useState(false);
   const asking = useRef(false);
 
@@ -297,7 +298,7 @@ export default function DeployPage() {
       asking.current = false;
       setChecking(false);
     }
-  }, []);
+  }, [setApps, setGithubProblem, setLatest]);
 
   useEffect(() => {
     load();

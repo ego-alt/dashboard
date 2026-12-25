@@ -7,6 +7,7 @@ import { StateLabel } from '../components/Status.jsx';
 import Table from '../components/Table.jsx';
 import { ago, sentence } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
+import { useKept } from '../lib/useKept';
 
 const POLL_MS = 60_000;
 
@@ -57,7 +58,7 @@ function appRows(s) {
 
 /** Whether everything is safe: how the last backup went, and each app's part in it. */
 export default function BackupsPage() {
-  const [s, setStatus] = useState(null);
+  const [s, setStatus] = useKept('backups', null);
   const [error, setError] = useState('');
 
   usePoll(

@@ -7,6 +7,7 @@ import { StateDot, UptimeStrip } from '../components/Status.jsx';
 import { age, ago, clock, secondsSince } from '../lib/format';
 import { STATE } from '../lib/state';
 import { usePoll } from '../lib/usePoll';
+import { useKept } from '../lib/useKept';
 
 const SERVICES_POLL_MS = 30_000;
 const UPTIME_POLL_MS = 5 * 60_000;
@@ -249,12 +250,12 @@ function PhoneApps({ apps, onRemoved }) {
 export default function HomePage() {
   const { user } = useAuth();
   const isAdmin = !!user?.is_admin;
-  const [services, setServices] = useState(null); // null = loading
+  const [services, setServices] = useKept('home.services', null); // null = loading
   const [dockerDown, setDockerDown] = useState(false);
   const [error, setError] = useState('');
-  const [uptime30, setUptime30] = useState(null);
+  const [uptime30, setUptime30] = useKept('home.uptime30', null);
   const [starting, setStarting] = useState(null);
-  const [phone, setPhone] = useState(null);
+  const [phone, setPhone] = useKept('home.phone', null);
 
   const loadServices = useCallback(async () => {
     // Asked alongside the services, not after them: neither waits on the other.
@@ -273,7 +274,7 @@ export default function HomePage() {
         setServices((cur) => cur ?? []);
       }
     }
-  }, []);
+  }, [setPhone, setServices]);
 
   usePoll(loadServices, SERVICES_POLL_MS);
   usePoll(

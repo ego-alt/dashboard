@@ -1,6 +1,7 @@
 import { createContext } from 'preact';
 import { useCallback, useContext, useEffect, useState } from 'preact/hooks';
 import { AUTH_EXPIRED, apiJson, logout as apiLogout } from './api';
+import { forgetKept } from './lib/useKept';
 
 const AuthCtx = createContext(null);
 
@@ -28,6 +29,10 @@ export function AuthProvider({ children }) {
     window.addEventListener(AUTH_EXPIRED, onExpired);
     return () => window.removeEventListener(AUTH_EXPIRED, onExpired);
   }, []);
+
+  useEffect(() => {
+    if (user === null) forgetKept();
+  }, [user]);
 
   const logout = useCallback(async () => {
     await apiLogout();
