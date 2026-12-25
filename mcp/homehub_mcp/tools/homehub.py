@@ -86,7 +86,7 @@ def status(data: dict[str, Any]) -> str:
             line += f". Error: {b['error']}"
         lines.append(line)
     s = data.get("system") or {}
-    pi = [f"CPU {s.get('cpu_percent', 0):.0f}%", f"memory {s.get('memory_percent', 0):.0f}%", f"SD card {s.get('disk_percent') or 0:.0f}% full"]
+    pi = [f"CPU {s.get('cpu_percent') or 0:.0f}%", f"memory {s.get('memory_percent') or 0:.0f}%", f"SD card {s.get('disk_percent') or 0:.0f}% full"]
     if s.get("data_disk_percent") is not None:
         pi.append(f"media disk {s['data_disk_percent']:.0f}% full")
     if s.get("cpu_temp_c") is not None:
