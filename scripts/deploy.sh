@@ -489,7 +489,7 @@ EOF
 export DEPLOY_SINCE=${DEPLOY_SINCE:-$(date +%s)}
 for entry in "${REPOS[@]}" ${APPS[@]+"${APPS[@]}"}; do
   read -r state age <<<"$(recorded "${entry%%:*}")"
-  if [[ $state == waiting-for-ci ]] && (( age < 60 && $(date +%s) - DEPLOY_SINCE < CI_PATIENCE )); then
+  if [[ $state == waiting-for-ci ]] && (( age <= SECONDS + 1 && $(date +%s) - DEPLOY_SINCE < CI_PATIENCE )); then
     sleep "$CI_LOOK"
     exec "$0"
   fi
