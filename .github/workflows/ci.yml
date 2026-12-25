@@ -88,9 +88,9 @@ jobs:
 
   # The Pi runs this image instead of building it (dashboard/scripts/deploy.sh
   # pulls the one tagged with the commit whose CI passed). A pull request only
-  # tries the build; pushes to master publish it, once the checks above pass.
+  # tries the build; pushes to master publish it. It's built alongside the checks
+  # above: an image whose checks fail is published, but the Pi never runs it.
   image:
-    needs: [server, scripts, mcp, frontend]
     env:
       PUBLISH: ${{ github.event_name == 'push' && github.ref == 'refs/heads/master' }}
     runs-on: ubuntu-24.04-arm

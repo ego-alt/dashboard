@@ -25,7 +25,7 @@ The front door and control room of the home stack. It signs you in once for ever
  │    └─► /searxng/search        web search, for assistants    │
  │  jackett · qbittorrent        the library's downloads       │
  │                                                             │
- │  outside Docker: deploy.sh (every 5 min) · restic (nightly) │
+ │  outside Docker: deploy.sh (each minute) · restic (nightly) │
  └────────▲────────────────────────────────────────────────────┘
           │ reports, asks for work, sends data to back up
  ┌─ Mac mini (launchd) ─────────────────┐

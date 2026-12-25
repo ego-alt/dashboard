@@ -3,7 +3,7 @@
 # from anywhere:   sudo scripts/install-deploy-timer.sh
 #
 # Deploys run as the user who owns the repos (they need git and docker
-# access), every 5 minutes. Check on it with:
+# access), every minute. Check on it with:
 #   systemctl list-timers home-stack-deploy.timer
 #   journalctl -u home-stack-deploy -f
 #   cat /var/lib/home-stack-deploy/status.json
@@ -53,12 +53,12 @@ EOF
 
 cat >/etc/systemd/system/home-stack-deploy.timer <<EOF
 [Unit]
-Description=Check for home-stack deploys every 5 minutes
+Description=Check for home-stack deploys every minute
 
 [Timer]
 OnBootSec=3min
-OnUnitActiveSec=5min
-RandomizedDelaySec=30s
+OnUnitActiveSec=1min
+AccuracySec=5s
 
 [Install]
 WantedBy=timers.target
@@ -104,7 +104,7 @@ EOF
 
 systemctl daemon-reload
 systemctl enable --now home-stack-deploy.timer home-stack-deploy.path home-stack-power.path
-echo "Installed. Deploys run as $RUN_AS from $SCRIPT every 5 minutes, and at once on a Deploy tab request."
+echo "Installed. Deploys run as $RUN_AS from $SCRIPT every minute, and at once on a Deploy tab request."
 echo "Add to the dashboard's .env so compose and the dashboard find the deploy state:"
 echo "  DEPLOY_STATE_HOST_DIR=$STATE_DIR"
 echo "  STACK_APPS_COMPOSE=$STATE_DIR/generated/compose.apps.yml"
