@@ -18,7 +18,7 @@ PAGE = {
         "id": 2, "tier": "local", "place": "Hong Kong", "headline": "寒冷天氣警告生效", "outlets": 1, "latest": None,
         "sources": [{"outlet": "天文台", "url": "https://example.com/w"}],
     }],
-    "ongoing": [{"topic": "Iran war", "isos": ["IR"], "latest": "Oil falls"}],
+    "ongoing": [{"topic": "Iran war", "isos": ["IR"]}],
     "signals": [{"level": "Red", "kind": "EQ", "magnitude": 7.1, "title": "Earthquake", "place": "Japan", "started": "2026-12-11T01:00:00+00:00", "url": "https://example.com/q"}],
     "itn": ["Sindarov wins the World Chess Championship."],
     "sources": {"ok": 16, "total": 17, "silent": ["NPR"]},
@@ -67,10 +67,10 @@ async def test_country_gives_the_card_and_whats_on_the_page_there(config, backen
         "iso": "IL", "name": "Israel", "region": "Western Asia", "capital": "Jerusalem", "leader": "Gadi Eisenkot",
         "population": 9800000, "zone": "Asia/Jerusalem", "stories_30d": 12, "last": {"headline": "x", "at": None, "id": 1}}))
     fake.on("GET", "situation", r"/api/country/XX")(lambda r, m: httpx.Response(404, json={"error": "no such country"}))
-    page = {**PAGE, "stories": [{**PAGE["stories"][0], "iso": "IL"}], "ongoing": [{"topic": "Gaza", "isos": ["IL", "PS"], "latest": "Talks"}]}
+    page = {**PAGE, "stories": [{**PAGE["stories"][0], "iso": "IL"}], "ongoing": [{"topic": "Gaza", "isos": ["IL", "PS"]}]}
     fake.on("GET", "situation", r"/api/situation")(lambda r, m: httpx.Response(200, json=page))
     err, text = await run(config, backend, "situation_country", iso="il")
     assert text.startswith("Israel (IL), Western Asia, capital Jerusalem, leader Gadi Eisenkot, population 9.8 million, time zone Asia/Jerusalem.")
-    assert "Eisenkot sworn in" in text and "Ongoing: Gaza (latest: Talks)" in text and "12 stories in the last 30 days." in text
+    assert "Eisenkot sworn in" in text and "Ongoing: Gaza" in text and "12 stories in the last 30 days." in text
     err, text = await run(config, backend, "situation_country", iso="xx")
     assert err and "two-letter ISO code" in text

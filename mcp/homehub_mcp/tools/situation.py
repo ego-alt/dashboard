@@ -89,8 +89,8 @@ def news(page: dict[str, Any]) -> str:
     if page.get("stories"):
         out += ["", "Stories:"] + [_story(s) for s in page["stories"]]
     if page.get("ongoing"):
-        out += ["", "Ongoing situations:"]
-        out += [f"- {o['topic']} ({', '.join(o.get('isos') or [])}): latest: {o.get('latest', '')}" for o in page["ongoing"]]
+        out += ["", "Ongoing wars:"]
+        out += [f"- {o['topic']} ({', '.join(o.get('isos') or [])})" for o in page["ongoing"]]
     if page.get("signals"):
         out += ["", "Disaster alerts (GDACS, USGS):"] + [_signal(g) for g in page["signals"]]
     if page.get("itn"):
@@ -143,7 +143,7 @@ def country(card: dict[str, Any], page: dict[str, Any]) -> str:
     if stories:
         out += ["", "On the page now:"] + [_story(s) for s in stories]
     if ongoing:
-        out += ["", "Ongoing: " + "; ".join(f"{o['topic']} (latest: {o.get('latest') or '?'})" for o in ongoing)]
+        out += ["", "Ongoing: " + "; ".join(o["topic"] for o in ongoing)]
     out.append("")
     out.append(f"{card.get('stories_30d', 0)} stories in the last 30 days.")
     last = card.get("last")
@@ -160,9 +160,10 @@ def register(server: MCPServer, deps: Deps) -> None:
         annotations=READ,
         description=(
             "What's happening in the world and in Hong Kong right now, as the Situation news app sees "
-            "it: the day's stories by what they'd cost you to miss (flash: grave and just happened; "
-            "priority: serious; local: Hong Kong's own news, in Chinese; routine: worth a line) with "
-            "where they are, how many outlets carry them and the latest report with its link; ongoing situations; any active disaster alerts; "
+            "it: the day's stories by how far they reach (flash: grave and just happened; priority: felt "
+            "well beyond where it happened; local: Hong Kong's own news, in Chinese; routine: the rest) "
+            "with where they are, how many outlets carry them and the latest report with its link; "
+            "the ongoing wars; any active disaster alerts; "
             "and Wikipedia's In the news. Situation reads its feeds every 15 minutes."
         ),
     )
@@ -190,7 +191,7 @@ def register(server: MCPServer, deps: Deps) -> None:
         annotations=READ,
         description=(
             "One country as Situation sees it: its capital, leader, population and time zone, "
-            "today's stories and ongoing situations there, how many stories it had in the last "
+            "today's stories and ongoing wars there, how many stories it had in the last "
             "30 days, and its latest headline."
         ),
     )
