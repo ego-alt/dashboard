@@ -24,10 +24,9 @@ PAGE = {
 ISSUE = {
     "editions": ["2026-12-10", "2026-12-11"],
     "edition": {"id": "2026-12-11", "number": 345},
-    "sources": {"total": 10, "failing": ["Nature"]},
+    "sources": {"total": 10, "failing": ["Wikipedia"]},
     "sections": {
-        "papers": [{"title": "Cilia", "source": "Current Biology", "published": "2026-10-27", "url": "https://doi.org/x",
-                    "authors": ["A", "B", "C", "D"], "free": {"url": "https://pmc/x"}, "abstract": "word " * 400}],
+        "print": {"title": "Cranes", "maker": "Hokusai", "source": "Cleveland Museum of Art", "url": "https://clevelandart.org/x", "text": "word " * 400},
         "poem": {"book": "古文觀止", "title": "周鄭交質", "author": "左傳", "form": "文", "lines": ["鄭武公、莊公為平王卿士"]},
         "dates": [{"kind": "Holiday", "title": "Christmas Day", "day": "2026-12-25", "until": "2026-12-26"}],
     },
@@ -48,9 +47,9 @@ async def test_dispatch_asks_for_a_given_day_and_trims_long_text(config, backend
     fake.on("GET", "situation", r"/api/dispatch")(lambda r, m: httpx.Response(200, json=ISSUE))
     err, text = await run(config, backend, "situation_dispatch", date="2026-12-11")
     assert not err and fake.last().url.params["edition"] == "2026-12-11"
-    assert "Dispatch No. 345, Fri 11 Dec 2026" in text and "A, B, C et al." in text
+    assert "Dispatch No. 345, Fri 11 Dec 2026" in text and "Cranes · Hokusai" in text
     assert "The passage:" in text and "Fri 25 Dec to Sat 26 Dec" in text and "79% yes" in text
-    assert "…" in text and "didn't answer for this issue: Nature." in text
+    assert "…" in text and "didn't answer for this issue: Wikipedia." in text
 
 
 async def test_dispatch_refuses_a_malformed_date_without_calling(config, backend, fake):

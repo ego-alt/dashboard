@@ -54,19 +54,6 @@ def _signal(g: dict) -> str:
     return f"- {g['level']} {g['kind']}{size}: {g['title']} ({g.get('place') or g.get('iso') or ''}) since {_when(g.get('started'))} {g.get('url') or ''}".rstrip()
 
 
-def _paper(p: dict) -> str:
-    authors = p.get("authors") or []
-    who = ", ".join(authors[:3]) + (" et al." if len(authors) > 3 else "")
-    lines = [f"- {p['title']} ({p['source']}, {p.get('published', '')}){' · ' + who if who else ''}", f"  {p['url']}"]
-    if (p.get("free") or {}).get("url"):
-        lines.append(f"  free copy: {p['free']['url']}")
-    for c in p.get("commentary") or []:
-        lines.append(f"  commentary: {c.get('title', '')} {c.get('url', '')}".rstrip())
-    if p.get("abstract"):
-        lines.append(f"  {_trim(p['abstract'])}")
-    return "\n".join(lines)
-
-
 def _poem(p: dict) -> str:
     head = f"{p['title']} · {p['author']} ({p['book']}, {p['form']})"
     text = "\n".join(line for line in p.get("lines") or [])
@@ -117,8 +104,6 @@ def news(page: dict[str, Any]) -> str:
 def dispatch(issue: dict[str, Any]) -> str:
     ed, s = issue["edition"], issue.get("sections") or {}
     out = [f"Dispatch No. {ed['number']}, {_day(ed['id'])} {ed['id'][:4]}. Issues kept: {', '.join(issue.get('editions') or [])}."]
-    if s.get("papers"):
-        out += ["", "Papers:"] + [_paper(p) for p in s["papers"]]
     if s.get("print"):
         p = s["print"]
         out += ["", "The print:", f"{p['title']} · {p.get('maker', '')}, {p.get('date', '')}, {p.get('technique', '')} ({p['source']}) {p['url']}"]
@@ -187,9 +172,8 @@ def register(server: MCPServer, deps: Deps) -> None:
         name="situation_dispatch",
         annotations=READ,
         description=(
-            "The day's Dispatch, Situation's daily issue: research papers (with abstracts and free "
-            "copies), a museum print, a classical Chinese poem or 古文觀止 passage, the bird of the "
-            "day, coming dates (Hong Kong holidays, climbing World Cups, UFC cards) and the forecast "
+            "The day's Dispatch, Situation's daily issue: a museum print, a classical Chinese poem "
+            "or 古文觀止 passage, the bird of the day, coming dates (Hong Kong holidays, climbing World Cups, UFC cards) and the forecast "
             "question. Issues from the last seven days are kept."
         ),
     )
