@@ -24,8 +24,9 @@ never connects here: the reporter asks it for work. --service only watches an ad
 
 --splash is the folder with Splash's `api-key`; its calls are read from its log.
 
-`apply` makes each app's launchd service from its homestack.toml (`service`, `run`, `port`,
-`log`), so no app keeps a launchd file of its own. One whose file hasn't changed is left running.
+`apply` makes each app's launchd service from its homestack.toml (`service`, `run` with `{port}`,
+`log`), the same way as the reporter's own, so no app keeps a launchd file of its own. One whose
+file hasn't changed is left running, and needs no password.
 """
 import argparse
 import ctypes
@@ -64,7 +65,7 @@ MAC = platform.system() == "Darwin"
 MB = 1024 * 1024
 GB = MB * 1024
 SPLASH_URL = "http://127.0.0.1:8000"
-SERVICE_PATH = "{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
+SERVICE_PATH = f"{HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 SPLASH_LOG = HOME / "Library/Logs/splash/splash.log"
 CLOCK = re.compile(r"(\d\d):(\d\d):(\d\d) ")
 DONE = re.compile(r"Done · request \d+ · input ([\d,]+)(?: · cached ([\d,]+))?.*? · output ([\d,]+)")
@@ -157,8 +158,10 @@ def read_app(folder):
         name, equals, value = line.partition("=")
         if equals and not name.lstrip().startswith("#"):
             app[name.strip()] = json.loads(value)
-    if str(app.get("health", "")).startswith("/") and app.get("port"):
+    if app.get("health", "").startswith("/") and app.get("port"):
         app["health"] = f"http://127.0.0.1:{app['port']}{app['health']}"
+    if "log" in app:
+        app["log"] = str(Path(app["log"]).expanduser())
     return app
 
 
@@ -250,7 +253,7 @@ def app_report(app, state=None):
 
 
 def logs(app):
-    with Path(app["log"]).expanduser().open("rb") as f:
+    with open(app["log"], "rb") as f:
         f.seek(max(0, f.seek(0, os.SEEK_END) - LOG_BYTES))
         return "\n".join(f.read().decode(errors="replace").splitlines()[-LOG_LINES:])
 
@@ -483,9 +486,7 @@ def _report_once():
             state["unsent"] = []
             state["hours"] = dict(sorted(state["hours"].items())[-48:])
     finally:
-        partial = STATE.with_suffix(".part")
-        partial.write_text(json.dumps(state))
-        partial.replace(STATE)
+        _write_json(STATE, state)
 
 
 def run():
@@ -509,21 +510,43 @@ def run():
 
 # ---------- installing ----------
 
-def plist(python, script, user):
-    log = FOLDER / "reporter.log"
-    return f"""<?xml version="1.0" encoding="UTF-8"?>
-<!DOCTYPE plist PUBLIC "-//Apple//DTD PLIST 1.0//EN" "http://www.apple.com/DTDs/PropertyList-1.0.dtd">
-<plist version="1.0"><dict>
-<key>Label</key><string>{LABEL}</string>
-<key>UserName</key><string>{user}</string>
-<key>ProgramArguments</key><array><string>{python}</string><string>{script}</string><string>run</string></array>
-<key>RunAtLoad</key><true/>
-<key>KeepAlive</key><true/>
-<key>ProcessType</key><string>Background</string>
-<key>StandardOutPath</key><string>{log}</string>
-<key>StandardErrorPath</key><string>{log}</string>
-</dict></plist>
-"""
+def daemon(label, command, folder, log):
+    """A launchd file: the command, in that folder, as this user, started at boot and again whenever it
+    stops. A bare program name is looked up on the PATH it's given; any other is in the folder."""
+    head = shutil.which(command[0], path=SERVICE_PATH) if "/" not in command[0] else str(Path(folder) / command[0])
+    user = getpass.getuser()
+    return plistlib.dumps({
+        "Label": label, "UserName": user, "ProgramArguments": [head or command[0], *command[1:]],
+        "WorkingDirectory": str(folder), "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 10,
+        "ProcessType": "Interactive", "StandardOutPath": str(log), "StandardErrorPath": str(log),
+        "EnvironmentVariables": {"HOME": str(HOME), "USER": user, "PATH": SERVICE_PATH, "LANG": "en_US.UTF-8"},
+    })
+
+
+def load(label, text):
+    """Puts a launchd file in place and starts it again, unless it's there already as it is. Whether it was."""
+    target = Path(f"/Library/LaunchDaemons/{label}.plist")
+    try:
+        if target.read_bytes() == text:
+            return False
+    except OSError:
+        pass
+    subprocess.run(["sudo", "tee", str(target)], input=text, stdout=subprocess.DEVNULL, check=True)
+    subprocess.run(["sudo", "launchctl", "bootout", f"system/{label}"], stderr=subprocess.DEVNULL, check=False)
+    subprocess.run(["sudo", "launchctl", "bootstrap", "system", str(target)], check=True)
+    return True
+
+
+def _folder(path):
+    return str(Path(path).expanduser().resolve())
+
+
+def _write_json(path, data):
+    """Written whole or not at all, and readable only by this user."""
+    partial = path.with_suffix(".part")
+    partial.write_text(json.dumps(data, indent=2, ensure_ascii=False) + "\n")
+    partial.chmod(0o600)
+    partial.replace(path)
 
 
 def unit(python, script, user):
@@ -550,11 +573,8 @@ def install(args):
     where = urlparse(args.url)
     if where.scheme == "https":
         CERT.write_text(ssl.get_server_certificate((where.hostname, where.port or 443)))
-    CONFIG.touch(mode=0o600)
-    CONFIG.write_text(json.dumps({"url": args.url, "key": key.strip(), "services": services,
-                                  "apps": [str(Path(a).expanduser().resolve()) for a in args.app],
-                                  "splash": str(Path(args.splash).expanduser().resolve()) if args.splash else None},
-                                 indent=2, ensure_ascii=False))
+    _write_json(CONFIG, {"url": args.url, "key": key.strip(), "services": services, "apps": [_folder(a) for a in args.app],
+                         "splash": _folder(args.splash) if args.splash else None})
     script = FOLDER / "reporter.py"
     if Path(__file__).resolve() != script.resolve():
         shutil.copyfile(__file__, script)
@@ -566,42 +586,23 @@ def install(args):
 
 def start():
     script = FOLDER / "reporter.py"
-    python, user = os.path.realpath(sys.executable), getpass.getuser()
-    if MAC:
-        text, target = plist(python, script, user), f"/Library/LaunchDaemons/{LABEL}.plist"
-        after = [["launchctl", "bootout", f"system/{LABEL}"], ["launchctl", "bootstrap", "system", target]]
-    else:
-        text, target = unit(python, script, user), "/etc/systemd/system/home-reporter.service"
-        after = [["systemctl", "daemon-reload"], ["systemctl", "enable", "home-reporter"],
-                 ["systemctl", "restart", "home-reporter"]]
+    python = os.path.realpath(sys.executable)
     print("Starting it at boot needs your password.")
-    subprocess.run(["sudo", "tee", target], input=text, text=True, stdout=subprocess.DEVNULL, check=True)
-    for command in after:
-        subprocess.run(["sudo", *command], check="bootout" not in command,
-                       stderr=subprocess.DEVNULL if "bootout" in command else None)
+    if MAC:
+        load(LABEL, daemon(LABEL, [python, str(script), "run"], FOLDER, FOLDER / "reporter.log"))
+    else:
+        text = unit(python, script, getpass.getuser())
+        subprocess.run(["sudo", "tee", "/etc/systemd/system/home-reporter.service"], input=text, text=True,
+                       stdout=subprocess.DEVNULL, check=True)
+        for command in (["daemon-reload"], ["enable", "home-reporter"], ["restart", "home-reporter"]):
+            subprocess.run(["sudo", "systemctl", *command], check=True)
     print("Done. It reports every minute from now on.")
 
 
-def service_file(app, home=HOME, user=None):
-    """The launchd file an app's homestack.toml describes: `run`, with `{port}` filled in and `PORT` set,
-    in its folder, as this user, started at boot and again whenever it stops."""
-    path = SERVICE_PATH.format(home=home)
-    port = str(app.get("port", ""))
-    command = [word.replace("{port}", port) for word in shlex.split(app["run"])]
-    if "/" not in command[0]:
-        command[0] = shutil.which(command[0], path=path) or command[0]
-    elif not command[0].startswith("/"):
-        command[0] = str(app["folder"] / command[0])
-    log = str(Path(app["log"]).expanduser())
-    env = {"HOME": str(home), "USER": user or getpass.getuser(), "PATH": path, "LANG": "en_US.UTF-8"}
-    if port:
-        env["PORT"] = port
-    return plistlib.dumps({
-        "Label": app["service"], "UserName": env["USER"], "ProgramArguments": command,
-        "WorkingDirectory": str(app["folder"]), "EnvironmentVariables": env,
-        "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 10, "ProcessType": "Interactive",
-        "StandardOutPath": log, "StandardErrorPath": log,
-    })
+def service_file(app):
+    """The launchd file an app's homestack.toml describes: `run`, with `{port}` filled in, in its folder."""
+    command = [word.replace("{port}", str(app.get("port", ""))) for word in shlex.split(app["run"])]
+    return daemon(app["service"], command, app["folder"], app["log"])
 
 
 def apply(folders):
@@ -609,32 +610,15 @@ def apply(folders):
     if not MAC:
         sys.exit("apply is for a Mac: on Linux, apps run in Docker")
     config = json.loads(CONFIG.read_text())
-    for folder in folders:
-        folder = str(Path(folder).expanduser().resolve())
+    for folder in map(_folder, folders):
         read_app(folder)
         if folder not in config["apps"]:
             config["apps"].append(folder)
-    partial = CONFIG.with_suffix(".part")
-    partial.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
-    partial.chmod(0o600)
-    partial.replace(CONFIG)
+    _write_json(CONFIG, config)
     for app in apps(config):
-        if not app.get("run"):
-            continue
-        text, target = service_file(app), Path(f"/Library/LaunchDaemons/{app['service']}.plist")
-        Path(app["log"]).expanduser().parent.mkdir(parents=True, exist_ok=True)
-        if target.exists() and _readable(target) == text:
-            print(f"{app['title']}: unchanged")
-            continue
-        subprocess.run(["sudo", "tee", str(target)], input=text, stdout=subprocess.DEVNULL, check=True)
-        subprocess.run(["sudo", "launchctl", "bootout", f"system/{app['service']}"], stderr=subprocess.DEVNULL, check=False)
-        subprocess.run(["sudo", "launchctl", "bootstrap", "system", str(target)], check=True)
-        print(f"{app['title']}: started")
-
-
-def _readable(target):
-    """A launchd file's bytes; root's files can only be read with sudo."""
-    return subprocess.run(["sudo", "cat", str(target)], capture_output=True, check=False).stdout
+        if app.get("run"):
+            Path(app["log"]).parent.mkdir(parents=True, exist_ok=True)
+            print(f"{app['title']}: {'started' if load(app['service'], service_file(app)) else 'unchanged'}")
 
 
 def main():

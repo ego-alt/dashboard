@@ -1,6 +1,7 @@
 """What a device's reporter counts from Splash's log, and what it sends again."""
 import json
 import os
+import plistlib
 import sqlite3
 import subprocess
 import tarfile
@@ -189,16 +190,15 @@ def test_the_models_an_apps_health_lists_are_reported_and_go_down_when_it_is_sil
 
 
 def test_an_apps_launchd_service_is_made_from_its_homestack_toml(tmp_path):
-    import plistlib
     folder = tmp_path / "speech"
     _app(folder, 'service = "local.speech"\nrun = "uv run --frozen python -m speech --port {port}"\nport = 8001\n'
                  'health = "/health"\nlog = "~/Library/Logs/speech/server.log"\n')
     app = reporter.read_app(folder)
     assert app["health"] == "http://127.0.0.1:8001/health"
-    made = plistlib.loads(reporter.service_file(app, home=Path("/Users/eg"), user="eg"))
-    assert made["Label"] == "local.speech" and made["UserName"] == "eg" and made["WorkingDirectory"] == str(folder)
-    assert made["ProgramArguments"][0].endswith("/uv") and made["ProgramArguments"][-1] == "8001"
-    assert made["EnvironmentVariables"]["PORT"] == "8001" and made["EnvironmentVariables"]["HOME"] == "/Users/eg"
+    made = plistlib.loads(reporter.service_file(app))
+    assert made["Label"] == "local.speech" and made["WorkingDirectory"] == str(folder)
+    assert made["ProgramArguments"][0].endswith("/uv") and made["ProgramArguments"][-2:] == ["--port", "8001"]
+    assert "PORT" not in made["EnvironmentVariables"] and made["EnvironmentVariables"]["HOME"] == str(Path.home())
     assert made["StandardOutPath"] == str(Path("~/Library/Logs/speech/server.log").expanduser())
-    app["run"] = "./serve.sh"
-    assert plistlib.loads(reporter.service_file(app))["ProgramArguments"] == [str(folder / "serve.sh")]
+    app["run"] = "./serve.sh {port}"
+    assert plistlib.loads(reporter.service_file(app))["ProgramArguments"] == [str(folder / "serve.sh"), "8001"]

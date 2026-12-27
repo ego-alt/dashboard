@@ -127,14 +127,14 @@ On a Mac, an app that launchd runs has a `homestack.toml` in its folder, one set
 title = "大鵰"
 kind = "launchd"
 service = "local.dadiaochat"              # its launchd label: allows Restart
-run = "uv run --directory web --frozen --no-dev python -m dadiao"   # what launchd runs, in this folder
-port = 8080                               # given to it as PORT, and as {port} in run
+run = "uv run --directory web --frozen --no-dev python -m dadiao --port {port}"   # what launchd runs, in this folder
+port = 8080                               # filled in for {port} in run
 health = "/"                              # on that port; or a whole address
 log = "~/Library/Logs/dadiao/server.log"  # allows Logs
 backup = ["data/chats", "data/*.db"]      # what to send to the Pi
 ```
 
-`reporter.py apply [DIR ...]` adds those folders to the reporter, then makes each app's launchd service from its file: as you, in its folder, started at boot and again whenever it stops. It asks for your password, and leaves running any app whose service hasn't changed. Run it again after changing `run`, `port` or `log`. No app keeps a launchd file of its own.
+`reporter.py apply [DIR ...]` adds those folders to the reporter, then makes each app's launchd service from its file: as you, in its folder, started at boot and again whenever it stops. It asks for your password only when a service has changed, and leaves the others running. The reporter's own service is made the same way. Run it again after changing `run`, `port` or `log`. No app keeps a launchd file of its own.
 
 An app that serves models of its own (Speech does) lists them in its health answer: JSON `{"models": [{"name", "state", "seconds"}]}`, with `state` `up`, `idle` (loaded only while needed, so not a fault) or `down`, and `seconds` the time its last answer took. They're listed under Monitor → Models with Splash's; while the app is silent, those it listed before show as down.
 
