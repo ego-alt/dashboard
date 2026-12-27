@@ -533,6 +533,10 @@ def load(label, text):
         pass
     subprocess.run(["sudo", "tee", str(target)], input=text, stdout=subprocess.DEVNULL, check=True)
     subprocess.run(["sudo", "launchctl", "bootout", f"system/{label}"], stderr=subprocess.DEVNULL, check=False)
+    for _ in range(50):
+        if subprocess.run(["launchctl", "print", f"system/{label}"], capture_output=True, check=False).returncode:
+            break
+        time.sleep(0.2)
     subprocess.run(["sudo", "launchctl", "bootstrap", "system", str(target)], check=True)
     return True
 
