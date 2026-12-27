@@ -703,7 +703,8 @@ async fn a_device_reports_itself() {
     let report = |calls| {
         json!({
             "metrics": {"cpu_percent": 12.5}, "services": [{"name": "splash", "state": "up"}],
-            "models": [{"name": "qwen", "state": "up", "tokens_per_second": 88.8}], "usage": [hour(calls)],
+            "models": [{"name": "qwen", "state": "up", "tokens_per_second": 88.8}, {"name": "qwen3-asr-1.7b", "state": "idle", "seconds": 1.2}],
+            "usage": [hour(calls)],
         })
     };
     assert_eq!(home.visitor().json("/devices/report", report(1)).await.status, 401);
@@ -718,6 +719,8 @@ async fn a_device_reports_itself() {
         (&json!(true), &json!(12.5), &json!("up"))
     );
     assert_eq!(device["models"][0]["tokens_per_second"], 88.8);
+    assert_eq!(device["models"][1]["state"], "idle");
+    assert_eq!(device["models"][1]["seconds"], 1.2);
     assert_eq!(root.get("/uptime").await.json()["services"]["Mac_mini/splash"]["pct"], 100.0);
     let usage = root.get("/models/usage?days=2").await.json();
     assert_eq!(

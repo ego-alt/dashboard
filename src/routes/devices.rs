@@ -103,8 +103,19 @@ pub struct Code {
 #[derive(Deserialize, Serialize)]
 struct ModelServer {
     name: String,
-    state: Health,
+    state: ModelState,
     tokens_per_second: Option<f64>,
+    /// How long its last answer took, for a model that isn't measured in tokens.
+    seconds: Option<f64>,
+}
+
+/// A model loaded only while it's needed is idle between calls, which isn't a fault.
+#[derive(Clone, Copy, Deserialize, Serialize)]
+#[serde(rename_all = "lowercase")]
+enum ModelState {
+    Up,
+    Idle,
+    Down,
 }
 
 /// What a device last said, as it's kept and shown.

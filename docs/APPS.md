@@ -110,7 +110,10 @@ health = "http://127.0.0.1:8080"
 service = "local.dadiaochat"              # its launchd label: allows Restart
 log = "~/Library/Logs/dadiao/server.log"  # allows Logs
 backup = ["chats", "data/*.db"]           # what to send to the Pi
+models = "http://127.0.0.1:8001/health"   # the models it serves, for Monitor → Models
 ```
+
+An app that serves models of its own (Speech does) names where it lists them: JSON `{"models": [{"name", "state", "seconds"}]}`, with `state` `up`, `idle` (loaded only while needed, so not a fault) or `down`, and `seconds` the time its last answer took. They're listed under Monitor → Models with Splash's; while the app is silent, those it listed before show as down.
 
 - **Restart** stops the app and launchd starts it again, so it needs no password. It can't start one that's off.
 - **Deploy** is offered when the folder is a git clone of one of the owner's repos. **Deploy now** pulls the branch and restarts the app; if there are commits that aren't on GitHub, it stops and says so. Nothing deploys there on its own.

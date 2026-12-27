@@ -369,6 +369,20 @@ def read_calls(log, state):
             state["unsent"].append(hour)
 
 
+def app_models(app, state):
+    """The models an app serves, from the `models` address its homestack.toml names: each one's name, state
+    (up, idle or down) and the seconds its last answer took. Those it named before are down while it's silent."""
+    known = state.setdefault("app_models", {})
+    try:
+        with urllib.request.urlopen(app["models"], timeout=5) as r:
+            found = [{"name": str(m["name"]), "state": m["state"] if m["state"] in ("up", "idle", "down") else "down",
+                      "seconds": m.get("seconds")} for m in json.load(r)["models"]]
+        known[app["title"]] = [m["name"] for m in found]
+        return found
+    except (OSError, ValueError, KeyError, TypeError):
+        return [{"name": name, "state": "down", "seconds": None} for name in known.get(app["title"], [])]
+
+
 def splash_model(folder):
     """The served model's name, or None when Splash isn't answering."""
     try:
@@ -405,6 +419,7 @@ def build(config, state):
                 dict(zip(("model", "hour", "calls", "input", "cached", "output"), (state["model"], h, *state["hours"][h])))
                 for h in state.get("unsent", [])
             ]
+    report["models"] += [m for a in apps(config) if a.get("models") for m in app_models(a, state)]
     return report
 
 

@@ -160,7 +160,7 @@ function ModelServers({ devices }) {
       name: m.name,
       device: d.name,
       state: <StateLabel state={d.online ? m.state : 'unknown'} />,
-      speed: m.tokens_per_second != null ? `${Math.round(m.tokens_per_second)} tokens/s` : '—',
+      speed: m.tokens_per_second != null ? `${Math.round(m.tokens_per_second)} tokens/s` : m.seconds != null ? `${m.seconds.toFixed(1)} s` : '—',
     })),
   );
   return rows.length > 0 && (
