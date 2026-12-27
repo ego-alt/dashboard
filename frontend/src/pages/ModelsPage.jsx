@@ -17,6 +17,7 @@ const PERIODS = [7, 30, 90];
 const dollars = (n) => `$${n.toLocaleString('en', { minimumFractionDigits: 2, maximumFractionDigits: 2 })}`;
 const compact = new Intl.NumberFormat('en', { notation: 'compact', maximumSignificantDigits: 3 }).format;
 const count = (n) => n.toLocaleString('en');
+const seconds = (s) => (s != null ? `${s.toFixed(1)} s` : '—');
 const total = (rows, key) => rows.reduce((n, r) => n + r[key], 0);
 
 const METRICS = [
@@ -142,7 +143,7 @@ function Tools({ tools }) {
   const rows = [...sorted.slice(0, TOOLS_SHOWN), ...(rest.length ? [others] : [])].map((t) => ({
     id: `${t.app}/${t.tool}`,
     tool: <span className="max-sm:text-xs">{t.tool}</span>,
-    seconds: t.seconds != null ? `${t.seconds.toFixed(1)} s` : '—',
+    seconds: seconds(t.seconds),
     detail: t.reasons && <Reasons reasons={t.reasons} />,
     ...Object.fromEntries(counts.map((k) => [k, number(t[k])])),
   }));
@@ -160,7 +161,7 @@ function ModelServers({ devices }) {
       name: m.name,
       device: d.name,
       state: <StateLabel state={d.online ? m.state : 'unknown'} />,
-      speed: m.tokens_per_second != null ? `${Math.round(m.tokens_per_second)} tokens/s` : m.seconds != null ? `${m.seconds.toFixed(1)} s` : '—',
+      speed: m.tokens_per_second != null ? `${Math.round(m.tokens_per_second)} tokens/s` : seconds(m.seconds),
     })),
   );
   return rows.length > 0 && (

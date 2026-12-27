@@ -52,6 +52,7 @@ LABEL = "local.home-reporter"
 EVERY = 60
 BACKUP_EVERY = 6 * 3600
 LOG_LINES, LOG_BYTES = 200, 200_000
+HEALTH_BYTES = 65_536
 MAC = platform.system() == "Darwin"
 MB = 1024 * 1024
 GB = MB * 1024
@@ -115,15 +116,23 @@ def metrics():
     }
 
 
-def service_state(url):
-    """Up if it answers at all (a sign-in page counts), degraded on a server error."""
+def health(url):
+    """(up if it answers at all (a sign-in page counts), degraded on a server error, or down; and its
+    answer, when that's JSON)."""
     try:
-        with urllib.request.urlopen(url, timeout=5):
-            return "up"
+        with urllib.request.urlopen(url, timeout=5) as r:
+            try:
+                return "up", json.loads(r.read(HEALTH_BYTES))
+            except ValueError:
+                return "up", None
     except urllib.error.HTTPError as e:
-        return "degraded" if e.code >= 500 else "up"
+        return ("degraded" if e.code >= 500 else "up"), None
     except (OSError, ValueError):
-        return "down"
+        return "down", None
+
+
+def service_state(url):
+    return health(url)[0]
 
 
 # ---------- the apps here ----------
@@ -211,8 +220,8 @@ def app_usage(pid):
     return round(sum(cpu[p] for p in family), 1), round(sum(map(footprint, family)), 1)
 
 
-def app_report(app):
-    report = {"name": app["title"], "state": service_state(app["health"]), "actions": ["logs"] if app.get("log") else []}
+def app_report(app, state=None):
+    report = {"name": app["title"], "state": state or service_state(app["health"]), "actions": ["logs"] if app.get("log") else []}
     if MAC and app.get("service"):
         pid, _ = launchd(app["service"])
         since = started(pid) if pid else None
@@ -369,18 +378,23 @@ def read_calls(log, state):
             state["unsent"].append(hour)
 
 
-def app_models(app, state):
-    """The models an app serves, from the `models` address its homestack.toml names: each one's name, state
-    (up, idle or down) and the seconds its last answer took. Those it named before are down while it's silent."""
-    known = state.setdefault("app_models", {})
+def served(answer):
+    """The models an app's health answer lists, each with its state (up, idle or down) and the seconds its
+    last answer took; None if it lists none."""
     try:
-        with urllib.request.urlopen(app["models"], timeout=5) as r:
-            found = [{"name": str(m["name"]), "state": m["state"] if m["state"] in ("up", "idle", "down") else "down",
-                      "seconds": m.get("seconds")} for m in json.load(r)["models"]]
-        known[app["title"]] = [m["name"] for m in found]
+        return [{"name": str(m["name"]), "state": m["state"] if m["state"] in ("up", "idle", "down") else "down",
+                 "seconds": m.get("seconds")} for m in answer["models"]]
+    except (KeyError, TypeError):
+        return None
+
+
+def remembered(state, source, found):
+    """The models a source serves now; while it's silent (None), those it served last, as down."""
+    known = state.setdefault("served", {})
+    if found is not None:
+        known[source] = found
         return found
-    except (OSError, ValueError, KeyError, TypeError):
-        return [{"name": name, "state": "down", "seconds": None} for name in known.get(app["title"], [])]
+    return [{**m, "state": "down"} for m in known.get(source, [])]
 
 
 def splash_model(folder):
@@ -397,9 +411,10 @@ def splash_model(folder):
 # ---------- reporting ----------
 
 def build(config, state):
+    checked = [(a, *health(a["health"])) for a in apps(config)]
     report = {
         "metrics": metrics(),
-        "services": [app_report(a) for a in apps(config)]
+        "services": [app_report(a, up) for a, up, _ in checked]
                     + [{"name": n, "state": service_state(u)} for n, u in config.get("services", {}).items()],
         "models": [],
         "usage": [],
@@ -412,14 +427,14 @@ def build(config, state):
             read_calls(SPLASH_LOG, state)
         except OSError as e:
             print(f"can't read Splash's log: {e}", file=sys.stderr)
+        report["models"] = remembered(state, "splash", model and [
+            {"name": model, "state": "up", "tokens_per_second": state.get("tokens_per_second")}])
         if state.get("model"):
-            report["models"] = [{"name": state["model"], "state": "up" if model else "down",
-                                 "tokens_per_second": state.get("tokens_per_second")}]
             report["usage"] = [
                 dict(zip(("model", "hour", "calls", "input", "cached", "output"), (state["model"], h, *state["hours"][h])))
                 for h in state.get("unsent", [])
             ]
-    report["models"] += [m for a in apps(config) if a.get("models") for m in app_models(a, state)]
+    report["models"] += [m for a, _, answer in checked for m in remembered(state, a["title"], served(answer))]
     return report
 
 

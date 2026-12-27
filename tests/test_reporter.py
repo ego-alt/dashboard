@@ -158,7 +158,7 @@ def test_deploying_never_overwrites_work_that_isnt_pushed(tmp_path, monkeypatch)
         raise AssertionError("it merged")
 
 
-def test_an_apps_own_models_are_reported_and_go_down_when_it_is_silent(tmp_path, monkeypatch):
+def test_the_models_an_apps_health_lists_are_reported_and_go_down_when_it_is_silent(tmp_path, monkeypatch):
     import threading
     from http.server import BaseHTTPRequestHandler, HTTPServer
 
@@ -174,13 +174,14 @@ def test_an_apps_own_models_are_reported_and_go_down_when_it_is_silent(tmp_path,
             self.wfile.write(body)
     server = HTTPServer(("127.0.0.1", 0), Health)
     threading.Thread(target=server.serve_forever, daemon=True).start()
-    monkeypatch.setattr(reporter, "service_state", lambda url: "up")
     monkeypatch.setattr(reporter, "metrics", dict)
-    config = _app(tmp_path / "speech", f'models = "http://127.0.0.1:{server.server_port}/health"\n')
+    config = _app(tmp_path / "speech", f'health = "http://127.0.0.1:{server.server_port}/health"\n')
     state = {}
     assert reporter.build(config, state)["models"] == [{"name": "qwen3-asr-1.7b", "state": "idle", "seconds": 1.2},
                                                        {"name": "kokoro", "state": "down", "seconds": None}]
     server.shutdown()
     server.server_close()
-    assert [(m["name"], m["state"]) for m in reporter.build(config, state)["models"]] == [
-        ("qwen3-asr-1.7b", "down"), ("kokoro", "down")]
+    report = reporter.build(config, state)
+    assert report["services"][0]["state"] == "down"
+    assert report["models"] == [{"name": "qwen3-asr-1.7b", "state": "down", "seconds": 1.2},
+                                {"name": "kokoro", "state": "down", "seconds": None}]
