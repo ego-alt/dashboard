@@ -51,7 +51,7 @@ The rules are in `src/manifest.rs` for the Deploy tab and `scripts/stack_manifes
 
 What the stack gives every app:
 
-- **Sign-in.** nginx lets a request through only with a dashboard session (or a dashboard API token, for native apps), and adds `X-Forwarded-User`: who it is. Which apps a user may open will be decided here too ([roadmap](roadmap.md)), so apps never need to know.
+- **Sign-in.** nginx lets a request through only with a dashboard session (or a dashboard API token, for native apps), and adds `X-Forwarded-User`: who it is. Which apps a user may open will be decided here too (a ticket), so apps never need to know.
 - **Signed out.** When the session ends, nginx answers the page's requests with a 401 and `X-Signed-Out: 1`, and a full page load goes to the dashboard's sign-in.
 - **Its own path:** `/<name>/` (or its `path`), with the prefix removed before the request reaches the app and passed as `X-Forwarded-Prefix`. `APPLICATION_ROOT` is set to `/<name>` (in Flask, `ProxyFix(x_prefix=1)` makes `url_for` use it).
 - **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, `INTERNAL_AUTH_SECRET` (empty until the Pi's `.env` sets it), and anything under `[env]`.
@@ -75,7 +75,7 @@ Where the apps stand:
 | | Signs people in by the header | On its own |
 |---|---|---|
 | Calendar, Library | yes | its own sign-in |
-| Tapes | yes | **open**: one local user, for development ([roadmap](roadmap.md)) |
+| Tapes | yes | **open**: one local user, for development (a ticket) |
 | Situation | reads it only to keep each person's forecast answers | refuses whatever lacks `X-Internal-Auth` once the secret is set, open without it |
 
 ## Phone apps
@@ -98,6 +98,26 @@ accent = "#2ba88c"
 - **The app checks for updates** with `GET /phone-apps/<name>/latest?installed=<versionCode>&installed_name=<versionName>` and downloads from `GET /phone-apps/<name>/download`. Both take the dashboard API token the app already holds (`Authorization: Bearer …`); a token reaches nothing else in the dashboard but what an admin's assistant may read.
 
 The code is `src/routes/phone_apps.rs`.
+
+## Devices
+
+Any macOS or Linux machine can join. It shows on Monitor with its load and what runs on it. **Monitor → Add a device** gives a key, shown once, and the command to run there. That installs [`device/reporter.py`](../device/reporter.py) as a service that starts at boot: one file, no dependencies, Python 3.9 or later. It calls the dashboard:
+
+| | |
+|---|---|
+| Every minute | posts its CPU, memory and disk, whether its apps answer, the models they serve, and its model server's calls |
+| All the time | keeps asking for work, so a Logs or Restart from the dashboard reaches it at once |
+| Every 6 hours | sends the data its apps want backed up |
+
+Its key is good for those three things only, and it does only what an app's own file allows. After three minutes without a report, the device shows as offline.
+
+| Option | |
+|---|---|
+| `--app <folder>` | an app with a `homestack.toml` (below); repeat for more |
+| `--service <name>=<url>` | an address to watch, and nothing more; repeat for more |
+| `--splash <folder>` | a Splash server, whose calls are counted for Monitor → Models |
+
+They're kept in `~/.config/home-reporter/config.json`, read again for every report. The reporter's log is beside it on a Mac, and in the journal on Linux. To update the reporter, run the command again with the same key and options.
 
 ## Apps on a device
 

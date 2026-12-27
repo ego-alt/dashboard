@@ -29,7 +29,7 @@ The front door and control room of the home stack. It signs you in once for ever
  └────────▲────────────────────────────────────────────────────┘
           │ reports, asks for work, sends data to back up
  ┌─ Mac mini (launchd) ─────────────────┐
- │  reporter.py ──► 大鵰 · Splash        │
+ │  reporter.py ──► 大鵰 · Splash · Speech │
  └──────────────────────────────────────┘
 ```
 
@@ -38,6 +38,21 @@ The front door and control room of the home stack. It signs you in once for ever
 - **The deploy script** pulls commits that passed CI, checks they start, and rolls back those that don't.
 - **Each app describes itself** in a `homestack.toml` in its own repo; its container, route and tile are made from that.
 - **Other devices** run a reporter, which calls the Pi. Nothing connects to them.
+- **The MCP server** (`mcp/`) is a second program in this repo, in its own container: it gives AI assistants the apps as tools, signed in as you.
+
+### The rules it keeps to
+
+The Pi is the **hub**: the front door and the record of what runs where. It's a role, not a machine; another could take it over from a backup. Each **device** has a name, its resources and the apps put on it. An **app** is a repo with a `homestack.toml`, which names what it needs, never a machine.
+
+1. **Devices call the hub, never the reverse.** A new one opens no ports and needs only a key.
+2. **Every device runs the same agent**, and every app ships the same way: its checks pass, it deploys, its health is checked, and it rolls back if that fails.
+3. **People place apps.** The dashboard shows what each device has to spare and moves nothing.
+4. **Control goes through the hub; heavy traffic needn't.** An app calls the model directly, so if the hub is down, the rest keeps working.
+5. **Tailscale is the network, not the sign-in.**
+
+Only the glue between standard parts is written here: nginx is the front door, GitHub Actions and `scripts/deploy.sh` deploy, Docker and launchd run things, restic backs up, and Tailscale is the network. Scheduling, failover and clustering are never built here; if they're needed, move to a tool that has them (Komodo is the closest, but can't use a Mac's GPU; Nomad is mainly a scheduler; Kubernetes is more work than the apps).
+
+Where it falls short today: the Pi has its own deploy script instead of the reporter; **Deploy now** on a Mac doesn't wait for checks, test health or roll back; and the dashboard's `.env` holds the model's IP address. Each is a ticket.
 
 ## Adding to it
 
@@ -49,7 +64,7 @@ The front door and control room of the home stack. It signs you in once for ever
 | **New versions** | by themselves, once CI passes | offered to phones, once CI passes | **Deploy now** |
 | **Guide** | [APPS.md](docs/APPS.md#adding-one) | [APPS.md](docs/APPS.md#phone-apps) | [APPS.md](docs/APPS.md#apps-on-a-device) |
 
-- **A device**: **Monitor → Add a device** gives one command to run there ([ECOSYSTEM.md](docs/ECOSYSTEM.md#devices)).
+- **A device**: **Monitor → Add a device** gives one command to run there ([APPS.md](docs/APPS.md#devices)).
 - **A person**: **Users → Add user**.
 - **An AI assistant**: point any MCP client at `/mcp` ([mcp/README.md](mcp/README.md)).
 
@@ -101,9 +116,11 @@ It starts without apps: those come from the Deploy tab, once the [deploy script 
 
 | | |
 |---|---|
-| [ECOSYSTEM.md](docs/ECOSYSTEM.md) | How the hub, devices and apps fit together, and how to add a device |
-| [APPS.md](docs/APPS.md) | How an app joins, and what the stack and the app owe each other |
+| [APPS.md](docs/APPS.md) | How an app or a device joins, and what the stack and the app owe each other |
 | [OPERATIONS.md](docs/OPERATIONS.md) | Deploys and backups on the Pi, and how to restore |
 | [design.md](docs/design.md) | The design rules every app follows |
-| [roadmap.md](docs/roadmap.md) | What's left to do |
 | [mcp/README.md](mcp/README.md) | The MCP server |
+
+What's left to do is in 大鵰's tickets (repo `dashboard`), not in a file.
+
+Decided against: **push alerts**, for the stack or any app (Monitor is where a down service shows), and **a trusted certificate for the everyday address**, which is an IP address no public certificate covers (Tailscale's HTTPS address is there for installing apps on a phone).

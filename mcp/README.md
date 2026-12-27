@@ -9,7 +9,7 @@ local model in LM Studio, Goose or Open WebUI.
 > "download this album and put it on Road trip", "do I own *Piranesi*?"
 
 It speaks the open Model Context Protocol, so nothing in it is tied to one
-vendor. Open items are in the dashboard's [roadmap](../docs/roadmap.md).
+vendor. Open items are 大鵰's tickets for the `dashboard` repo.
 
 ## Two ways to connect
 
