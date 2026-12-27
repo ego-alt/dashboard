@@ -11,6 +11,8 @@ install command from the dashboard: Monitor → Devices → Add a device.
     reporter.py start       start it at boot (the end of install, on its own; asks for your password)
     reporter.py once        send one report now
     reporter.py run         report every minute (what the installed service does)
+    reporter.py apply [DIR ...]   on a Mac: add these apps, and set up every app that has a `run`
+                                  as a service that starts at boot (asks for your password)
 
 `install` asks for the device's key, keeps it in ~/.config/home-reporter/ and
 sets up a service that starts at boot. It also keeps the dashboard's
@@ -21,6 +23,9 @@ only what that file names can be read, restarted, updated or backed up. The dash
 never connects here: the reporter asks it for work. --service only watches an address.
 
 --splash is the folder with Splash's `api-key`; its calls are read from its log.
+
+`apply` makes each app's launchd service from its homestack.toml (`service`, `run`, `port`,
+`log`), so no app keeps a launchd file of its own. One whose file hasn't changed is left running.
 """
 import argparse
 import ctypes
@@ -28,7 +33,9 @@ import getpass
 import json
 import os
 import platform
+import plistlib
 import re
+import shlex
 import shutil
 import signal
 import sqlite3
@@ -57,6 +64,7 @@ MAC = platform.system() == "Darwin"
 MB = 1024 * 1024
 GB = MB * 1024
 SPLASH_URL = "http://127.0.0.1:8000"
+SERVICE_PATH = "{home}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 SPLASH_LOG = HOME / "Library/Logs/splash/splash.log"
 CLOCK = re.compile(r"(\d\d):(\d\d):(\d\d) ")
 DONE = re.compile(r"Done · request \d+ · input ([\d,]+)(?: · cached ([\d,]+))?.*? · output ([\d,]+)")
@@ -149,6 +157,8 @@ def read_app(folder):
         name, equals, value = line.partition("=")
         if equals and not name.lstrip().startswith("#"):
             app[name.strip()] = json.loads(value)
+    if str(app.get("health", "")).startswith("/") and app.get("port"):
+        app["health"] = f"http://127.0.0.1:{app['port']}{app['health']}"
     return app
 
 
@@ -572,6 +582,61 @@ def start():
     print("Done. It reports every minute from now on.")
 
 
+def service_file(app, home=HOME, user=None):
+    """The launchd file an app's homestack.toml describes: `run`, with `{port}` filled in and `PORT` set,
+    in its folder, as this user, started at boot and again whenever it stops."""
+    path = SERVICE_PATH.format(home=home)
+    port = str(app.get("port", ""))
+    command = [word.replace("{port}", port) for word in shlex.split(app["run"])]
+    if "/" not in command[0]:
+        command[0] = shutil.which(command[0], path=path) or command[0]
+    elif not command[0].startswith("/"):
+        command[0] = str(app["folder"] / command[0])
+    log = str(Path(app["log"]).expanduser())
+    env = {"HOME": str(home), "USER": user or getpass.getuser(), "PATH": path, "LANG": "en_US.UTF-8"}
+    if port:
+        env["PORT"] = port
+    return plistlib.dumps({
+        "Label": app["service"], "UserName": env["USER"], "ProgramArguments": command,
+        "WorkingDirectory": str(app["folder"]), "EnvironmentVariables": env,
+        "RunAtLoad": True, "KeepAlive": True, "ThrottleInterval": 10, "ProcessType": "Interactive",
+        "StandardOutPath": log, "StandardErrorPath": log,
+    })
+
+
+def apply(folders):
+    """Adds these apps to the config, then sets up every app with a `run` as a launchd service."""
+    if not MAC:
+        sys.exit("apply is for a Mac: on Linux, apps run in Docker")
+    config = json.loads(CONFIG.read_text())
+    for folder in folders:
+        folder = str(Path(folder).expanduser().resolve())
+        read_app(folder)
+        if folder not in config["apps"]:
+            config["apps"].append(folder)
+    partial = CONFIG.with_suffix(".part")
+    partial.write_text(json.dumps(config, indent=2, ensure_ascii=False) + "\n")
+    partial.chmod(0o600)
+    partial.replace(CONFIG)
+    for app in apps(config):
+        if not app.get("run"):
+            continue
+        text, target = service_file(app), Path(f"/Library/LaunchDaemons/{app['service']}.plist")
+        Path(app["log"]).expanduser().parent.mkdir(parents=True, exist_ok=True)
+        if target.exists() and _readable(target) == text:
+            print(f"{app['title']}: unchanged")
+            continue
+        subprocess.run(["sudo", "tee", str(target)], input=text, stdout=subprocess.DEVNULL, check=True)
+        subprocess.run(["sudo", "launchctl", "bootout", f"system/{app['service']}"], stderr=subprocess.DEVNULL, check=False)
+        subprocess.run(["sudo", "launchctl", "bootstrap", "system", str(target)], check=True)
+        print(f"{app['title']}: started")
+
+
+def _readable(target):
+    """A launchd file's bytes; root's files can only be read with sudo."""
+    return subprocess.run(["sudo", "cat", str(target)], capture_output=True, check=False).stdout
+
+
 def main():
     parser = argparse.ArgumentParser(description=__doc__, formatter_class=argparse.RawDescriptionHelpFormatter)
     commands = parser.add_subparsers(dest="command", required=True)
@@ -584,6 +649,7 @@ def main():
     commands.add_parser("start")
     commands.add_parser("once")
     commands.add_parser("run")
+    commands.add_parser("apply").add_argument("folders", nargs="*", metavar="DIR")
     args = parser.parse_args()
     if args.command == "install":
         install(args)
@@ -591,6 +657,8 @@ def main():
         start()
     elif args.command == "once":
         report_once()
+    elif args.command == "apply":
+        apply(args.folders)
     else:
         run()
 

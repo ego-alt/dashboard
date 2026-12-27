@@ -126,11 +126,15 @@ On a Mac, an app that launchd runs has a `homestack.toml` in its folder, one set
 ```toml
 title = "大鵰"
 kind = "launchd"
-health = "http://127.0.0.1:8080"
 service = "local.dadiaochat"              # its launchd label: allows Restart
+run = "uv run --directory web --frozen --no-dev python -m dadiao"   # what launchd runs, in this folder
+port = 8080                               # given to it as PORT, and as {port} in run
+health = "/"                              # on that port; or a whole address
 log = "~/Library/Logs/dadiao/server.log"  # allows Logs
-backup = ["chats", "data/*.db"]           # what to send to the Pi
+backup = ["data/chats", "data/*.db"]      # what to send to the Pi
 ```
+
+`reporter.py apply [DIR ...]` adds those folders to the reporter, then makes each app's launchd service from its file: as you, in its folder, started at boot and again whenever it stops. It asks for your password, and leaves running any app whose service hasn't changed. Run it again after changing `run`, `port` or `log`. No app keeps a launchd file of its own.
 
 An app that serves models of its own (Speech does) lists them in its health answer: JSON `{"models": [{"name", "state", "seconds"}]}`, with `state` `up`, `idle` (loaded only while needed, so not a fault) or `down`, and `seconds` the time its last answer took. They're listed under Monitor → Models with Splash's; while the app is silent, those it listed before show as down.
 
