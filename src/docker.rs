@@ -1,7 +1,7 @@
 //! Docker, over its socket. One call lists every container with its health; the few facts
 //! the list leaves out (when it started, how often it restarted) take one more each.
 
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::Path;
 use std::time::Duration;
 
@@ -74,6 +74,17 @@ impl Container {
     }
 }
 
+/// The containers without the replacements still waiting: while Compose updates one, the new
+/// container is there beside the old, named after it with an id in front ("a3c9b40474cb_tapes").
+fn settled(mut containers: Vec<Container>) -> Vec<Container> {
+    let names: HashSet<String> = containers.iter().map(|c| c.name().to_string()).collect();
+    containers.retain(|c| {
+        let old = c.name().split_once('_').filter(|(id, _)| id.len() == 12 && id.bytes().all(|b| b.is_ascii_hexdigit()));
+        !old.is_some_and(|(_, name)| names.contains(name))
+    });
+    containers
+}
+
 /// Since when it has been up, or down, and how often Docker restarted it.
 #[derive(Default, Serialize)]
 pub struct History {
@@ -125,7 +136,7 @@ impl Docker {
     }
 
     pub async fn list(&self) -> Result<Vec<Container>> {
-        Ok(self.get("/containers/json?all=1").await?.json().await?)
+        Ok(settled(self.get("/containers/json?all=1").await?.json().await?))
     }
 
     async fn inspect(&self, id: &str) -> Result<Value> {
@@ -234,6 +245,17 @@ mod tests {
         assert_eq!(container("exited", "Exited (0) 2 hours ago").state(), State::Down);
         assert_eq!(container("paused", "Up 2 hours (Paused)").state(), State::Down);
         assert_eq!(container("running", "").name(), "music");
+    }
+
+    #[test]
+    fn a_replacement_waits_its_turn() {
+        let named = |names: &[&str]| -> Vec<Container> {
+            names.iter().map(|n| Container { names: vec![format!("/{n}")], ..container("created", "Created") }).collect()
+        };
+        let kept = |names: &[&str]| settled(named(names)).iter().map(|c| c.name().to_string()).collect::<Vec<_>>();
+        assert_eq!(kept(&["a3c9b40474cb_tapes", "tapes", "library"]), ["tapes", "library"]);
+        assert_eq!(kept(&["a3c9b40474cb_tapes", "library"]), ["a3c9b40474cb_tapes", "library"], "the old one is gone");
+        assert_eq!(kept(&["my_tapes", "tapes"]), ["my_tapes", "tapes"]);
     }
 
     #[test]
