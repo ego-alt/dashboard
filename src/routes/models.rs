@@ -13,10 +13,10 @@ use rusqlite::{Row, params};
 use serde::{Deserialize, Serialize};
 use serde_json::json;
 
-use super::{Body, Ctx, done};
+use super::{Body, Ctx, done, named};
 use crate::App;
 use crate::auth::{Caller, Reader};
-use crate::error::{Result, refuse};
+use crate::error::Result;
 use crate::stamp::Stamp;
 
 pub fn routes() -> Router<Arc<App>> {
@@ -62,13 +62,6 @@ async fn call(State(app): Ctx, _: Caller, Body(call): Body<Call>) -> Result<impl
         params![call.app, Stamp::now().hour(), call.input, call.cached, call.output],
     )?;
     Ok(done())
-}
-
-fn named(name: &str, most: usize) -> Result<()> {
-    if name.is_empty() || name.chars().count() > most {
-        return Err(refuse(422, "a name is empty or too long"));
-    }
-    Ok(())
 }
 
 /// An app's calls in one hour: totals, so sending them twice is harmless.

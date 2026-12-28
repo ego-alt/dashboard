@@ -510,6 +510,9 @@ function SessionsSection() {
  */
 const PUSHABLE = typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined' && 'PushManager' in window;
 
+/** This browser's push subscription, if it has one. */
+const ownPush = () => navigator.serviceWorker.getRegistration('/sw.js').then((r) => r?.pushManager.getSubscription());
+
 /** The browser's own push subscription, made with the stack's key if there isn't one. */
 async function subscribeHere(key) {
   const registration = await navigator.serviceWorker.register('/sw.js');
@@ -533,8 +536,7 @@ function NotificationsSection() {
   useEffect(() => {
     load();
     if (PUSHABLE) {
-      navigator.serviceWorker.getRegistration('/sw.js')
-        .then((r) => r?.pushManager.getSubscription())
+      ownPush()
         .then((s) => setHere(s?.endpoint || null))
         .catch(() => {});
     }
@@ -565,8 +567,7 @@ function NotificationsSection() {
 
   const turnOff = (s) => run(async () => {
     if (s.endpoint === here) {
-      const r = await navigator.serviceWorker.getRegistration('/sw.js');
-      await (await r?.pushManager.getSubscription())?.unsubscribe();
+      await (await ownPush())?.unsubscribe();
       setHere(null);
     }
     await unsubscribePush(s.id);

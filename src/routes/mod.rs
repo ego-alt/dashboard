@@ -43,6 +43,14 @@ struct Body<T>(T);
 #[from_request(via(axum::Form), rejection(Error))]
 struct Fields<T>(T);
 
+/// A name or a line of text that's there and short enough.
+fn named(name: &str, most: usize) -> crate::error::Result<()> {
+    if name.trim().is_empty() || name.chars().count() > most {
+        return Err(crate::error::refuse(422, "a name is empty or too long"));
+    }
+    Ok(())
+}
+
 fn done() -> axum::Json<Value> {
     axum::Json(json!({"ok": true}))
 }

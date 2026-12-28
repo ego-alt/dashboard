@@ -38,6 +38,7 @@ pub fn tidy(app: &App, now: Stamp) -> rusqlite::Result<()> {
         app.db.run(&format!("DELETE FROM {table} WHERE hour < ?"), [now - TimeDelta::days(KEEP_DAYS)])?;
     }
     app.db.run("DELETE FROM user_sessions WHERE expires_at <= ?", [now])?;
+    app.db.run("DELETE FROM notifications WHERE sent_at < ?", [now - TimeDelta::days(KEEP_DAYS)])?;
     Ok(())
 }
 
