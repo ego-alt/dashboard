@@ -2,6 +2,7 @@ import { focus } from '../lib/focus';
 import { useCallback, useEffect, useState } from 'preact/hooks';
 import { useAuth } from '../auth.jsx';
 import Panel from '../components/Panel.jsx';
+import { Item, ItemList } from '../components/ItemList.jsx';
 import { ago, clock, day, device } from '../lib/format';
 import { useKept } from '../lib/useKept';
 import {
@@ -442,33 +443,21 @@ function SessionsSection() {
       {sessions === null ? (
         <p className="bp-loading">Loading…</p>
       ) : (
-        <ul className="mb-3 divide-y divide-[var(--color-border)]">
+        <ItemList className="mb-3">
           {(showAll ? sessions : sessions.slice(0, SESSIONS_SHOWN)).map((s) => (
-            <li key={s.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-              <div>
-                <div className="font-medium text-[var(--color-text-primary)]">
-                  {device(s.user_agent)}
-                  {s.current && (
-                    <span className="ml-2 text-xs font-normal text-[var(--color-ok)]">this device</span>
-                  )}
-                </div>
-                <div className="text-xs text-[var(--color-text-muted)]">
-                  {s.ip || 'unknown address'} · signed in {clock(s.created_at)} · last seen{' '}
-                  {ago(s.last_seen_at)}
-                </div>
-              </div>
-              {!s.current && (
-                <button
-                  onClick={() => run(() => revokeSession(s.id))}
-                  disabled={busy}
-                  className="btn-link btn-link-danger text-xs"
-                >
+            <Item
+              key={s.id}
+              name={device(s.user_agent)}
+              tag={s.current && <span className="text-[var(--color-ok)]">this device</span>}
+              detail={`${s.ip || 'unknown address'} · signed in ${clock(s.created_at)} · last seen ${ago(s.last_seen_at)}`}
+              actions={!s.current && (
+                <button onClick={() => run(() => revokeSession(s.id))} disabled={busy} className="btn-link btn-link-danger text-xs">
                   Sign out
                 </button>
               )}
-            </li>
+            />
           ))}
-        </ul>
+        </ItemList>
       )}
       {sessions?.length > SESSIONS_SHOWN && (
         <div className="mb-3 text-xs">
@@ -656,38 +645,21 @@ function ApiTokensSection() {
       ) : tokens.length === 0 ? (
         <p className="mb-3 text-sm text-[var(--color-text-muted)]">No tokens yet.</p>
       ) : (
-        <ul className="mb-3 divide-y divide-[var(--color-border)]">
+        <ItemList className="mb-3">
           {tokens.map((t) => (
-            <li
+            <Item
               key={t.id}
-              className="flex items-center justify-between py-2 text-sm"
-            >
-              <div>
-                <div className="font-medium text-[var(--color-text-primary)]">
-                  {t.name}{' '}
-                  <span className="font-mono text-xs text-[var(--color-text-muted)]">
-                    {t.prefix}…
-                  </span>
-                </div>
-                <div className="text-xs text-[var(--color-text-muted)]">
-                  added {day(t.created_at)}
-                  {t.last_used_at ? (
-                    <> · last used {day(t.last_used_at)}</>
-                  ) : (
-                    <> · never used</>
-                  )}
-                </div>
-              </div>
-              <button
-                onClick={() => onDelete(t.id)}
-                disabled={busy}
-                className="btn-link btn-link-danger text-xs"
-              >
-                Revoke
-              </button>
-            </li>
+              name={t.name}
+              tag={<span className="font-mono text-[var(--color-text-muted)]">{t.prefix}…</span>}
+              detail={`added ${day(t.created_at)} · ${t.last_used_at ? `last used ${day(t.last_used_at)}` : 'never used'}`}
+              actions={
+                <button onClick={() => onDelete(t.id)} disabled={busy} className="btn-link btn-link-danger text-xs">
+                  Revoke
+                </button>
+              }
+            />
           ))}
-        </ul>
+        </ItemList>
       )}
 
       <form onSubmit={onCreate} className="flex items-end gap-2">

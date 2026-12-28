@@ -12,7 +12,7 @@ import {
 } from '../api';
 import { useAuth } from '../auth.jsx';
 import Panel from '../components/Panel.jsx';
-import { CELL } from '../components/Table.jsx';
+import { Item, ItemList } from '../components/ItemList.jsx';
 
 const BLANK = { username: '', display_name: '', password: '', is_admin: false };
 
@@ -288,74 +288,24 @@ export default function UsersPage() {
         </p>
       )}
 
-      <Panel flush title="Accounts">
-        {/* Desktop table. */}
-        <table className="hidden min-w-full text-sm sm:table">
-          <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
-            <tr>
-              <th className={`${CELL} font-medium`}>Username</th>
-              <th className={`${CELL} font-medium`}>Name</th>
-              <th className={`${CELL} font-medium`}>Admin</th>
-              <th className={`${CELL} font-medium`}>2FA</th>
-              <th className={`${CELL} font-medium`}>Last sign-in</th>
-              <th className={CELL}></th>
-            </tr>
-          </thead>
-          <tbody className="divide-y divide-[var(--color-border)]">
+      <Panel title="Accounts">
+        {users.length === 0 ? (
+          <p className="text-sm text-[var(--color-text-muted)]">No users.</p>
+        ) : (
+          <ItemList>
             {users.map((u) => (
-              <UserRow key={u.id} u={u} {...rowProps} />
+              <UserItem key={u.id} u={u} {...rowProps} />
             ))}
-          </tbody>
-        </table>
-
-        {/* Phone cards. */}
-        <ul className="divide-y divide-[var(--color-border)] sm:hidden">
-          {users.map((u) => {
-            const self = u.id === me?.id;
-            return (
-              <li key={u.id} className="space-y-2 px-4 py-3 text-sm">
-                <div className="flex items-baseline gap-2">
-                  <span className="font-medium text-[var(--color-text-primary)]">
-                    {u.display_name || u.username}
-                  </span>
-                  <span className="text-xs text-[var(--color-text-muted)]">
-                    @{u.username}
-                    {self && ' · you'}
-                  </span>
-                </div>
-                <div className="flex flex-wrap items-center gap-x-4 gap-y-1 text-xs text-[var(--color-text-muted)]">
-                  <AdminToggle u={u} self={self} onToggle={toggleAdmin} label />
-                  <span>2FA {u.totp_enabled ? 'on' : 'off'}</span>
-                  <span>last sign-in {u.last_login_at ? clock(u.last_login_at) : 'never'}</span>
-                </div>
-                {editingPw === u.id ? (
-                  <PasswordForm
-                    user={u}
-                    onDone={(text) => {
-                      setEditingPw(null);
-                      setNotice({ text });
-                    }}
-                    onCancel={() => setEditingPw(null)}
-                  />
-                ) : (
-                  <RowActions u={u} self={self} {...rowProps} />
-                )}
-              </li>
-            );
-          })}
-        </ul>
-
-        {users.length === 0 && (
-          <p className="px-4 py-6 text-center text-[var(--color-text-muted)]">No users</p>
+          </ItemList>
         )}
       </Panel>
     </div>
   );
 }
 
-function AdminToggle({ u, self, onToggle, label = false }) {
+function AdminToggle({ u, self, onToggle }) {
   return (
-    <label className="flex items-center gap-2">
+    <label className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
       <input
         type="checkbox"
         checked={u.is_admin}
@@ -365,68 +315,39 @@ function AdminToggle({ u, self, onToggle, label = false }) {
         title={self ? "You can't change your own role" : u.is_admin ? 'Remove admin' : 'Make admin'}
         className="disabled:opacity-40"
       />
-      {label && 'admin'}
+      admin
     </label>
   );
 }
 
-function RowActions({ u, self, setEditingPw, reset2fa, remove }) {
-  return (
-    <span className="flex items-center gap-3 sm:justify-end">
-      <button onClick={() => setEditingPw(u.id)} className="btn-link text-xs">
-        Password
-      </button>
-      {u.totp_enabled && (
-        <button onClick={() => reset2fa(u)} className="btn-link text-xs">
-          Reset 2FA
-        </button>
-      )}
-      {!self && (
-        <button onClick={() => remove(u)} className="btn-link btn-link-danger text-xs">
-          Delete
-        </button>
-      )}
-    </span>
-  );
-}
-
-function UserRow({ u, me, editingPw, setEditingPw, setNotice, toggleAdmin, reset2fa, remove }) {
+/** An account: its name and username, its two-factor and last sign-in, and what an admin can
+ * do to it, with its new password's form open under it. */
+function UserItem({ u, me, editingPw, setEditingPw, setNotice, toggleAdmin, reset2fa, remove }) {
   const self = u.id === me?.id;
   return (
-    <>
-      <tr className="hover:bg-[var(--color-highlight-soft)]">
-        <td className={`${CELL} text-[var(--color-text-secondary)]`}>
-          @{u.username}
-          {self && <span className="text-xs text-[var(--color-text-muted)]"> · you</span>}
-        </td>
-        <td className={`${CELL} text-[var(--color-text-primary)]`}>
-          {u.display_name || <span className="text-[var(--color-text-muted)]">—</span>}
-        </td>
-        <td className={CELL}>
+    <Item
+      name={u.display_name || u.username}
+      tag={<span className="text-[var(--color-text-muted)]">@{u.username}{self && ' · you'}</span>}
+      detail={`2FA ${u.totp_enabled ? 'on' : 'off'} · last sign-in ${u.last_login_at ? clock(u.last_login_at) : 'never'}`}
+      actions={
+        <>
           <AdminToggle u={u} self={self} onToggle={toggleAdmin} />
-        </td>
-        <td className={`${CELL} text-[var(--color-text-secondary)]`}>{u.totp_enabled ? 'on' : '—'}</td>
-        <td className={`${CELL} text-[var(--color-text-muted)]`}>
-          {u.last_login_at ? clock(u.last_login_at) : '—'}
-        </td>
-        <td className={`whitespace-nowrap ${CELL} text-right`}>
-          <RowActions u={u} self={self} setEditingPw={setEditingPw} reset2fa={reset2fa} remove={remove} />
-        </td>
-      </tr>
+          <button onClick={() => setEditingPw(u.id)} className="btn-link text-xs">Password</button>
+          {u.totp_enabled && <button onClick={() => reset2fa(u)} className="btn-link text-xs">Reset 2FA</button>}
+          {!self && <button onClick={() => remove(u)} className="btn-link btn-link-danger text-xs">Delete</button>}
+        </>
+      }
+    >
       {editingPw === u.id && (
-        <tr className="bg-[var(--color-bg-inset)]">
-          <td colSpan={6} className="px-4 py-3">
-            <PasswordForm
-              user={u}
-              onDone={(text) => {
-                setEditingPw(null);
-                setNotice({ text });
-              }}
-              onCancel={() => setEditingPw(null)}
-            />
-          </td>
-        </tr>
+        <PasswordForm
+          user={u}
+          onDone={(text) => {
+            setEditingPw(null);
+            setNotice({ text });
+          }}
+          onCancel={() => setEditingPw(null)}
+        />
       )}
-    </>
+    </Item>
   );
 }
