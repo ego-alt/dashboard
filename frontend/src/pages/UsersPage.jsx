@@ -12,7 +12,7 @@ import {
 } from '../api';
 import { useAuth } from '../auth.jsx';
 import Panel from '../components/Panel.jsx';
-import { Item, ItemList } from '../components/ItemList.jsx';
+import Table from '../components/Table.jsx';
 
 const BLANK = { username: '', display_name: '', password: '', is_admin: false };
 
@@ -61,7 +61,7 @@ function PasswordForm({ user, onDone, onCancel }) {
         placeholder="8+ characters"
         className="input font-mono sm:w-56"
       />
-      <div className="flex items-center gap-2">
+      <div className="flex flex-wrap items-center gap-2">
         <button
           type="button"
           onClick={() => {
@@ -288,15 +288,11 @@ export default function UsersPage() {
         </p>
       )}
 
-      <Panel title="Accounts">
+      <Panel flush title="Accounts">
         {users.length === 0 ? (
-          <p className="text-sm text-[var(--color-text-muted)]">No users.</p>
+          <p className="p-4 text-sm text-[var(--color-text-muted)]">No users.</p>
         ) : (
-          <ItemList>
-            {users.map((u) => (
-              <UserItem key={u.id} u={u} {...rowProps} />
-            ))}
-          </ItemList>
+          <Table columns={ACCOUNT_COLUMNS} rows={users.map((u) => account(u, rowProps))} open={editingPw} onOpen={setEditingPw} />
         )}
       </Panel>
     </div>
@@ -305,7 +301,7 @@ export default function UsersPage() {
 
 function AdminToggle({ u, self, onToggle }) {
   return (
-    <label className="flex items-center gap-2 text-xs text-[var(--color-text-muted)]">
+    <label className="flex items-center">
       <input
         type="checkbox"
         checked={u.is_admin}
@@ -315,39 +311,46 @@ function AdminToggle({ u, self, onToggle }) {
         title={self ? "You can't change your own role" : u.is_admin ? 'Remove admin' : 'Make admin'}
         className="disabled:opacity-40"
       />
-      admin
     </label>
   );
 }
 
-/** An account: its name and username, its two-factor and last sign-in, and what an admin can
- * do to it, with its new password's form open under it. */
-function UserItem({ u, me, editingPw, setEditingPw, setNotice, toggleAdmin, reset2fa, remove }) {
+const ACCOUNT_COLUMNS = [
+  { key: 'username', label: 'Username', className: 'w-[40%] sm:w-[22%]' },
+  { key: 'name', label: 'Name', wide: true },
+  { key: 'admin', label: 'Admin', className: 'w-20' },
+  { key: '2fa', label: '2FA', wide: true, className: 'w-16' },
+  { key: 'last', label: 'Last sign-in', wide: true },
+  { key: 'actions', label: '', className: 'w-36 sm:w-56' },
+];
+
+/** An account as the table's row: what an admin can do to it, and its new password's form
+ * open under it. */
+function account(u, { me, editingPw, setEditingPw, setNotice, toggleAdmin, reset2fa, remove }) {
   const self = u.id === me?.id;
-  return (
-    <Item
-      name={u.display_name || u.username}
-      tag={<span className="text-[var(--color-text-muted)]">@{u.username}{self && ' · you'}</span>}
-      detail={`2FA ${u.totp_enabled ? 'on' : 'off'} · last sign-in ${u.last_login_at ? clock(u.last_login_at) : 'never'}`}
-      actions={
-        <>
-          <AdminToggle u={u} self={self} onToggle={toggleAdmin} />
-          <button onClick={() => setEditingPw(u.id)} className="btn-link text-xs">Password</button>
-          {u.totp_enabled && <button onClick={() => reset2fa(u)} className="btn-link text-xs">Reset 2FA</button>}
-          {!self && <button onClick={() => remove(u)} className="btn-link btn-link-danger text-xs">Delete</button>}
-        </>
-      }
-    >
-      {editingPw === u.id && (
-        <PasswordForm
-          user={u}
-          onDone={(text) => {
-            setEditingPw(null);
-            setNotice({ text });
-          }}
-          onCancel={() => setEditingPw(null)}
-        />
-      )}
-    </Item>
-  );
+  return {
+    id: u.id,
+    username: <>@{u.username}{self && <span className="text-xs text-[var(--color-text-muted)]"> · you</span>}</>,
+    name: u.display_name || '—',
+    admin: <AdminToggle u={u} self={self} onToggle={toggleAdmin} />,
+    '2fa': u.totp_enabled ? 'on' : '—',
+    last: u.last_login_at ? clock(u.last_login_at) : '—',
+    actions: (
+      <span className="flex justify-end gap-3">
+        <button onClick={() => setEditingPw(u.id)} className="btn-link text-xs">Password</button>
+        {u.totp_enabled && <button onClick={() => reset2fa(u)} className="btn-link text-xs">Reset 2FA</button>}
+        {!self && <button onClick={() => remove(u)} className="btn-link btn-link-danger text-xs">Delete</button>}
+      </span>
+    ),
+    detail: editingPw === u.id && (
+      <PasswordForm
+        user={u}
+        onDone={(text) => {
+          setEditingPw(null);
+          setNotice({ text });
+        }}
+        onCancel={() => setEditingPw(null)}
+      />
+    ),
+  };
 }

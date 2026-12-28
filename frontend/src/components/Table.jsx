@@ -7,10 +7,13 @@ export const CELL = 'px-3 py-2 first:pl-4 last:pr-4';
  * The one table for a card's rows. `columns` are `{ key, label, right, wide, className }`:
  * `right` for numbers, `wide` for one that phones leave out. `rows` hold an `id`
  * and a cell for each column's `key`; one with a `detail` opens to show it, under what phones leave out.
- * Columns marked `sorts` have headings that call `onSort`; `sort` is the one in use.
+ * Columns marked `sorts` have headings that call `onSort`; `sort` is the one in use. With `onOpen`, the
+ * page opens a row itself (`open` is its id), as from a button in it, and a click on the row does nothing.
  */
-export default function Table({ columns, rows, sort, onSort }) {
-  const [open, setOpen] = useState(null);
+export default function Table({ columns, rows, sort, onSort, open: opened, onOpen }) {
+  const [own, setOwn] = useState(null);
+  const open = onOpen ? opened : own;
+  const byClick = (r) => r.detail && !onOpen;
   const wide = columns.filter((c) => c.wide);
   const cell = (c) => `truncate ${CELL} ${c.right ? 'text-right' : ''} ${c.wide ? 'hidden sm:table-cell' : ''} ${c.className ?? ''}`;
   const text = (c, i) => (i === 0 ? 'font-mono lowercase text-[var(--color-text-primary)]' : `text-[var(--color-text-secondary)] ${c.right ? 'font-mono text-xs' : ''}`);
@@ -33,12 +36,12 @@ export default function Table({ columns, rows, sort, onSort }) {
         {rows.map((r) => (
           <Fragment key={r.id}>
             <tr
-              className={`hover:bg-[var(--color-highlight-soft)] ${r.detail ? 'cursor-pointer' : ''}`}
-              onClick={r.detail && (() => setOpen(open === r.id ? null : r.id))}
+              className={`hover:bg-[var(--color-highlight-soft)] ${byClick(r) ? 'cursor-pointer' : ''}`}
+              onClick={byClick(r) && (() => setOwn(open === r.id ? null : r.id))}
             >
               {columns.map((c, i) => (
                 <td key={c.key} className={`${cell(c)} ${text(c, i)}`}>
-                  {i === 0 && r.detail ? <button type="button" aria-expanded={open === r.id} className="max-w-full cursor-pointer truncate align-bottom lowercase">{r[c.key]}</button> : r[c.key]}
+                  {i === 0 && byClick(r) ? <button type="button" aria-expanded={open === r.id} className="max-w-full cursor-pointer truncate align-bottom lowercase">{r[c.key]}</button> : r[c.key]}
                 </td>
               ))}
             </tr>

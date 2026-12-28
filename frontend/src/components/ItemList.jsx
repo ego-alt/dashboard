@@ -1,4 +1,4 @@
-/** A card's list of things to act on (where you're signed in, API tokens, accounts), ruled apart. */
+/** A card's list of passing things to act on (where you're signed in, API tokens), ruled apart. */
 export function ItemList({ className = '', children }) {
   return <ul className={`divide-y divide-[var(--color-border)] ${className}`}>{children}</ul>;
 }
