@@ -142,10 +142,12 @@ function AppTable({ rows }) {
               <Name a={a} />
               <span className={`ml-auto text-xs ${s.tone}`}>{s.text}</span>
             </div>
-            <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)]">
-              <span>running <span className="font-mono">{short(a.running) || '—'}</span></span>
-              <span>latest <span className="font-mono">{short(a.latest?.sha) || '—'}</span></span>
-              <span className="ml-auto"><Actions {...props} /></span>
+            <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-muted)]">
+              <span className="whitespace-nowrap font-mono" title="Running, then the newer commit on GitHub">
+                {short(a.running) || '—'}
+                {a.latest?.sha && a.latest.sha !== a.running && <> → {short(a.latest.sha)}</>}
+              </span>
+              <span className="ml-auto whitespace-nowrap"><Actions {...props} /></span>
             </div>
           </li>
         ))}
