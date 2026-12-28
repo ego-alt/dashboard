@@ -1,3 +1,5 @@
+import { createContext } from 'preact';
+import { useContext, useEffect, useState } from 'preact/hooks';
 import { NavLink } from '../lib/router.jsx';
 import { StateDot } from './Status.jsx';
 
@@ -28,11 +30,29 @@ function Freshness({ fresh }) {
   );
 }
 
-/** The bar at the top of every admin page: its tabs, if it has any, and how fresh its data is. */
+const Shown = createContext(null);
+
+/** Holds what the page on screen says of its data's freshness, for the top bar to show. */
+export function FreshnessSlot({ children }) {
+  const slot = useState(null);
+  return <Shown.Provider value={slot}>{children}</Shown.Provider>;
+}
+
+/** The top bar's readout: how fresh the page's data is, when the page updates by itself. */
+export function PageFreshness() {
+  const [fresh] = useContext(Shown);
+  return fresh ? <Freshness fresh={fresh} /> : null;
+}
+
+/** An admin page's bar: its tabs, on a line, when it has any. Its data's freshness shows in
+ * the top bar, the same place on every page. */
 export default function PageBar({ tabs, fresh }) {
+  const [, show] = useContext(Shown);
+  useEffect(() => { show(fresh || null); }, [show, fresh]);
+  useEffect(() => () => show(null), [show]);
+  if (!tabs) return null;
   return (
     <div className="mb-4 flex h-11 items-end gap-3 border-b border-[var(--color-border)]">
-      {tabs && (
       <nav aria-label="Monitor" className="flex gap-6">
         {tabs.map((t) => (
           <NavLink
@@ -50,8 +70,6 @@ export default function PageBar({ tabs, fresh }) {
           </NavLink>
         ))}
       </nav>
-      )}
-      {fresh && <div className="ml-auto py-2"><Freshness fresh={fresh} /></div>}
     </div>
   );
 }

@@ -2,6 +2,7 @@ import { useState } from 'preact/hooks';
 import { apiJson } from './api.js';
 import { useAuth } from './auth.jsx';
 import { NavLink, Redirect, useAddress } from './lib/router.jsx';
+import { FreshnessSlot, PageFreshness } from './components/PageBar.jsx';
 import LoginPage from './pages/LoginPage.jsx';
 import HomePage from './pages/HomePage.jsx';
 import BackupsPage from './pages/BackupsPage.jsx';
@@ -111,6 +112,7 @@ function TopBar() {
           ))}
         </nav>
         <div className="ml-auto flex items-center gap-3">
+          <PageFreshness />
           <span className="text-sm text-[var(--color-text-muted)]">
             {user?.display_name || user?.username}
           </span>
@@ -179,8 +181,10 @@ export default function App() {
   if (pathname.startsWith('/admin/') && !user.is_admin) return <Redirect to="/" />;
   const Page = PAGES[pathname] ?? HomePage;
   return (
-    <Shell>
-      <Page />
-    </Shell>
+    <FreshnessSlot>
+      <Shell>
+        <Page />
+      </Shell>
+    </FreshnessSlot>
   );
 }

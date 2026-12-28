@@ -210,11 +210,7 @@ export default function MonitorPage() {
 
   return (
     <div>
-      <PageBar
-        tabs={MONITOR}
-       
-        fresh={fresh}
-      />
+      <PageBar tabs={MONITOR} fresh={fresh} />
 
       <div className="space-y-6">
       <DeviceCard
