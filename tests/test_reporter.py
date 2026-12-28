@@ -197,7 +197,7 @@ def test_an_apps_launchd_service_is_made_from_its_homestack_toml(tmp_path):
     assert app["health"] == "http://127.0.0.1:8001/health"
     made = plistlib.loads(reporter.service_file(app))
     assert made["Label"] == "local.speech" and made["WorkingDirectory"] == str(folder)
-    assert made["ProgramArguments"][0].endswith("/uv") and made["ProgramArguments"][-2:] == ["--port", "8001"]
+    assert Path(made["ProgramArguments"][0]).name == "uv" and made["ProgramArguments"][-2:] == ["--port", "8001"]
     assert "PORT" not in made["EnvironmentVariables"] and made["EnvironmentVariables"]["HOME"] == str(Path.home())
     assert made["StandardOutPath"] == str(Path("~/Library/Logs/speech/server.log").expanduser())
     app["run"] = "./serve.sh {port}"
