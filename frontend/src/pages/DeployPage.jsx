@@ -380,6 +380,7 @@ export default function DeployPage() {
       <div className="space-y-3">
       <Panel
         flush
+        collapsible
         title="Raspberry Pi"
         description="Commits that pass CI deploy on their own within 5 minutes; a deploy that doesn't come up healthy is rolled back."
         aside={notice && <span className="text-xs text-[var(--color-text-secondary)]">{notice}</span>}
@@ -407,7 +408,7 @@ export default function DeployPage() {
 
       {devices.map((d) => (
         <div key={d.id} className="space-y-3">
-          <Panel flush title={d.name} description={`${d.online ? '' : 'Offline. '}Deploys only when you ask: it pulls the latest commit and restarts the app.`}>
+          <Panel flush collapsible title={d.name} description={`${d.online ? '' : 'Offline. '}Deploys only when you ask: it pulls the latest commit and restarts the app.`}>
             <AppTable rows={(apps || []).filter((a) => a.device?.id === d.id).map(row)} onAdd={adding === d.name ? null : () => setAdding(d.name)} />
           </Panel>
           {adding === d.name && <AddToDevice name={d.name} onClose={() => setAdding(null)} />}
