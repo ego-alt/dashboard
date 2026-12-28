@@ -190,6 +190,8 @@ body {
   border-bottom: 1px solid var(--color-border);
   background: var(--color-bg-chrome);
 }
+/* Its words centred by their letters, not by each font's spacing, which differs by device. */
+.bp-topbar :is(.bp-brand, .bp-nav-link, .bp-fresh, .text-sm) { text-box: trim-both cap alphabetic; }
 /* Phones: the page nav along the bottom, parted from the page by the same hairline. */
 .bp-bottombar {
   border-top: 1px solid var(--color-border);
@@ -260,7 +262,7 @@ body {
 .bp-loading-inset { padding: var(--space-6) var(--space-4); }
 /* The square mark a state or a reading is shown with. */
 .bp-mark { display: inline-block; width: 0.5rem; height: 0.5rem; flex-shrink: 0; }
-/* A page's freshness, at the right of its bar: mono figures, quiet until it's stale. */
+/* A page's freshness, in the top bar after the pages: mono figures, quiet until it's stale. */
 .bp-fresh { display: inline-flex; align-items: center; gap: var(--space-2); background: none; border: none; padding: 0;
   cursor: pointer; font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.25rem; color: var(--color-text-muted); white-space: nowrap; }
 .bp-fresh:hover { color: var(--color-text-primary); }

@@ -101,8 +101,8 @@ function TopBar() {
   const linkCls = (here) => `bp-nav-link${here ? ' bp-nav-link-active' : ''}`;
   return (
     <header className="bp-topbar h-[var(--bar-h)]">
-      {/* One row: tabs at the left edge, account at the right edge. On phones
-          the tabs move to the bottom bar. */}
+      {/* One row: the pages and how fresh this one is at the left, the account at the right.
+          On phones the pages move to the bottom bar. */}
       <div className="flex h-full items-center gap-4 px-4 sm:px-6">
         <span className="bp-brand">Home</span>
         <nav className="hidden gap-1 sm:flex">
@@ -112,8 +112,8 @@ function TopBar() {
             </NavLink>
           ))}
         </nav>
+        <Freshness />
         <div className="ml-auto flex items-center gap-3">
-          <Freshness />
           <span className="text-sm text-[var(--color-text-muted)]">
             {user?.display_name || user?.username}
           </span>
