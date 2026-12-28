@@ -3,7 +3,7 @@ import { STATE } from '../lib/state';
 
 export function StateDot({ state, className = '' }) {
   const s = STATE[state] || STATE.unknown;
-  return <span className={`inline-block h-2 w-2 shrink-0 rounded-full ${s.dot} ${className}`} />;
+  return <span className={`bp-mark ${s.dot} ${className}`} />;
 }
 
 /** A state's dot and word, or a `label` that says it better. */

@@ -251,7 +251,7 @@ function TwoFactorSection() {
       title="Two-factor authentication"
       aside={
         <span
-          className={`rounded-full px-2 py-px text-xs ${
+          className={`rounded-[var(--radius-sm)] px-2 py-px text-xs ${
             user?.totp_enabled
               ? 'bg-[var(--color-ok-soft)] text-[var(--color-ok)]'
               : 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]'

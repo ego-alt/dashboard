@@ -13,9 +13,9 @@ function Metric({ label, value, percent, colour = tone(percent, 75, 90) }) {
         <dt className="text-xs text-[var(--color-text-muted)]">{label}</dt>
         <dd className="whitespace-nowrap font-mono text-xs text-[var(--color-text-primary)]">{value}</dd>
       </div>
-      <div className="mt-1 h-1.5 w-full overflow-hidden rounded-full bg-[var(--color-bg-inset)]">
+      <div className="mt-1 h-1.5 w-full overflow-hidden bg-[var(--color-bg-inset)]">
         <div
-          className={`h-full rounded-full ${BAR_FILL[colour]}`}
+          className={`h-full ${BAR_FILL[colour]}`}
           style={{ width: `${Math.min(100, Math.max(0, percent || 0))}%` }}
         />
       </div>
