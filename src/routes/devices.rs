@@ -151,7 +151,7 @@ pub struct Shown {
     pub id: i64,
     pub name: String,
     last_seen: Option<Stamp>,
-    online: bool,
+    pub online: bool,
     #[serde(flatten)]
     latest: Latest,
 }

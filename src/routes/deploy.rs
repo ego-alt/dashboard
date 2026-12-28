@@ -159,7 +159,10 @@ fn elsewhere(app: &App) -> Result<Vec<Value>> {
 async fn list(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
     let mut apps = rows(&app, &app.docker.list().await.unwrap_or_default());
     apps.extend(elsewhere(&app)?);
-    Ok(Json(json!({"apps": apps, "owner": app.config.github_owner, "github_problem": app.github.problem()})))
+    let devices: Vec<_> =
+        devices::devices(&app)?.into_iter().map(|d| json!({"id": d.id, "name": d.name, "online": d.online})).collect();
+    let problem = app.github.problem();
+    Ok(Json(json!({"apps": apps, "devices": devices, "owner": app.config.github_owner, "github_problem": problem})))
 }
 
 /// Each app's newest commit on GitHub with its CI result, every repo asked at once.

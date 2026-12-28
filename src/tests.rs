@@ -795,6 +795,9 @@ async fn a_device_does_what_its_apps_allow() {
         (&away[0]["title"], &away[0]["device"]["name"], &away[0]["running"]),
         (&json!("大鵰"), &json!("Mac mini"), &json!("abc"))
     );
+    let devices = root.get("/deploy/apps").await.json()["devices"].clone();
+    assert_eq!(devices.as_array().unwrap().len(), root.get("/devices").await.json().as_array().unwrap().len());
+    assert!(devices.as_array().unwrap().iter().any(|d| d["name"] == "Mac mini" && d["online"].is_boolean()));
 
     let run = json!({"ok": true, "finished_at": Stamp::now().iso()});
     std::fs::write(&home.app.config.backup_status, run.to_string()).unwrap();

@@ -1,5 +1,5 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, deviceAction, deviceLogs, listDevices, removeApp } from '../api';
+import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, deviceAction, deviceLogs, removeApp } from '../api';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import Panel from '../components/Panel.jsx';
 import { ago } from '../lib/format';
@@ -356,7 +356,7 @@ export default function DeployPage() {
 
   const [latest, setLatest] = useKept('deploy.latest', {});        // name → latest commit, from GitHub
   const [checking, setChecking] = useState(false);
-  const [devices, setDevices] = useKept('devices', []);
+  const [devices, setDevices] = useKept('deploy.devices', []);
   const asking = useRef(false);
   const fresh = useFreshness(30000);
   const { done, fail } = fresh;
@@ -367,6 +367,7 @@ export default function DeployPage() {
     try {
       r = await deployApps();
       setApps(r.apps);
+      setDevices(r.devices || []);
       setGithubProblem(r.github_problem || '');
       setError('');
       done();
@@ -388,9 +389,7 @@ export default function DeployPage() {
       asking.current = false;
       setChecking(false);
     }
-  }, [setApps, setGithubProblem, setLatest, done, fail]);
-  // Devices report once a minute, so their list needn't follow a deploy's 5 s.
-  usePoll(() => listDevices().then(setDevices).catch(() => {}), 60000, fresh.live);
+  }, [setApps, setDevices, setGithubProblem, setLatest, done, fail]);
 
   // Faster while something is on its way out.
   const active = (apps || []).some((a) => a.queued || a.pi?.state === 'deploying' || (a.kind === 'app' && !a.container));
