@@ -8,7 +8,7 @@ const SERVER = process.env.DASHBOARD_API_TARGET || 'http://localhost:8000'
 
 // The server's own addresses. A browser opening one of them gets the page (as /login does).
 const ENDPOINTS = ['/login', '/logout', '/me', '/auth', '/ping', '/containers', '/stats', '/services', '/users', '/backups',
-  '/uptime', '/devices', '/models', '/deploy', '/phone-apps', '/system']
+  '/uptime', '/devices', '/models', '/deploy', '/phone-apps', '/system', '/notify']
 
 const proxied = {
   target: SERVER,

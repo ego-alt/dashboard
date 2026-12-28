@@ -87,6 +87,29 @@ export async function deleteApiToken(id) {
   return apiJson(`/auth/tokens/${id}`, { method: 'DELETE' });
 }
 
+// ---------- Notifications ----------
+
+/** `{ key, subscriptions, sent }`: the push key, this person's browsers, and the latest sent. */
+export async function notifications() {
+  return apiJson('/notify');
+}
+
+export async function subscribePush(subscription) {
+  return apiJson('/notify/subscriptions', {
+    method: 'POST',
+    headers: { 'Content-Type': 'application/json' },
+    body: JSON.stringify(subscription),
+  });
+}
+
+export async function unsubscribePush(id) {
+  return apiJson(`/notify/subscriptions/${id}`, { method: 'DELETE' });
+}
+
+export async function testPush() {
+  return apiJson('/notify/test', { method: 'POST' });
+}
+
 // ---------- User management (admin) ----------
 
 export async function listUsers() {
