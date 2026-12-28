@@ -32,8 +32,8 @@ function parse(text) {
 
 /** The last lines of a log in the side pane, optionally following new lines.
  * A container's log by default; pass `title` and `fetchText` for another one
- * (the Deploy tab's deploy logs). */
-export default function LogsDrawer({ container, title, fetchText, onClose }) {
+ * (the Deploy tab's deploy logs), and `footer` for what goes under the lines. */
+export default function LogsDrawer({ container, title, fetchText, footer, onClose }) {
   const name = title || container?.name;
   const [lines, setLines] = useState(null);
   const [error, setError] = useState('');
@@ -107,6 +107,7 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
           ))
         )}
       </div>
+      {footer}
     </SidePane>
   );
 }

@@ -77,8 +77,8 @@ function CommitCell({ commit, ci }) {
   );
 }
 
-/** What a row can do: only an app leaves, the stack itself stays. */
-function Actions({ a, busy, onDeploy, onLog, onRemove }) {
+/** What a row can do. */
+function Actions({ a, busy, onDeploy, onLog }) {
   return (
     <span className="flex items-center justify-end gap-3 whitespace-nowrap">
       <button className="btn-link text-xs" onClick={() => onLog(a)}
@@ -87,12 +87,18 @@ function Actions({ a, busy, onDeploy, onLog, onRemove }) {
         title={a.kind === 'device' ? 'Pull the latest commit and restart it' : a.part_of ? `Start it again on ${a.part_of}'s commit` : 'Deploy the latest commit now (it still has to pass CI)'}>
         {busy && a.kind === 'device' ? 'Deploying…' : 'Deploy now'}
       </button>
-      {a.kind === 'app' && (
-        <button className="btn-link btn-link-danger text-xs" disabled={busy} onClick={() => onRemove(a)} title="Take it off the stack; its data stays">
-          Remove
-        </button>
-      )}
     </span>
+  );
+}
+
+/** Under an app's deploy log, the undo for adding it: only the apps added here leave, the stack itself stays. */
+function RemoveApp({ a, onRemove }) {
+  const ask = () => window.confirm(`Remove ${a.title} from the stack? Its container stops; its repo and data stay on the Pi.`) && onRemove();
+  return (
+    <div className="flex items-center gap-3 border-t border-[var(--color-border)] px-4 py-3">
+      <span className="text-xs text-[var(--color-text-secondary)]">Stops it and takes it off the stack. Its folder and data stay on the Pi.</span>
+      <button className="btn-link btn-link-danger ml-auto text-xs" onClick={ask}>Remove</button>
+    </div>
   );
 }
 
@@ -423,8 +429,6 @@ export default function DeployPage() {
         ? run(x, () => deviceAction(x.device.id, x.title, 'deploy'), `${x.title} is on its latest commit.`)
         : run(x, deployNow, `Asked the Pi to deploy ${x.name}.`)),
       onLog: (x) => { setAdding(null); setLogFor(x); },
-      onRemove: (x) => window.confirm(`Remove ${x.title} from the stack? Its container stops; its repo and data stay on the Pi.`)
-        && run(x, removeApp, `Removing ${x.name}.`),
     } };
   };
 
@@ -470,7 +474,12 @@ export default function DeployPage() {
       )}
       {adding && adding !== 'pi' && <AddToDevice name={adding} onClose={close} />}
       {logFor && (
-        <LogsDrawer title={logFor.device ? `${logFor.device.name} · ${logFor.title}` : `deploy · ${logFor.name}`} fetchText={fetchLog} onClose={() => setLogFor(null)} />
+        <LogsDrawer
+          title={logFor.device ? `${logFor.device.name} · ${logFor.title}` : `deploy · ${logFor.name}`}
+          fetchText={fetchLog}
+          onClose={() => setLogFor(null)}
+          footer={logFor.kind === 'app' && <RemoveApp a={logFor} onRemove={() => { setLogFor(null); run(logFor, removeApp, `Removing ${logFor.name}.`); }} />}
+        />
       )}
     </div>
   );
