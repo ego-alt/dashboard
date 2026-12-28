@@ -190,8 +190,8 @@ body {
   border-bottom: 1px solid var(--color-border);
   background: var(--color-bg-chrome);
 }
-/* Its words centred by their letters, not by each font's spacing, which differs by device. */
-.bp-topbar :is(.bp-brand, .bp-nav-link, .bp-fresh, .text-sm) { text-box: trim-both cap alphabetic; }
+/* Its words, and a page's tabs, placed by their letters, not by each font's spacing, which differs by device. */
+.bp-topbar :is(.bp-brand, .bp-nav-link, .bp-fresh, .text-sm), .bp-tab { text-box: trim-both cap alphabetic; }
 /* Phones: the page nav along the bottom, parted from the page by the same hairline. */
 .bp-bottombar {
   border-top: 1px solid var(--color-border);
