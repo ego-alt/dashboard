@@ -64,7 +64,7 @@ def compose_yaml(apps: list[tuple[dict, dict]], folders: dict[str, str], stack_d
         n = app["name"]
         path = m["path"] or n
         env = {"APPLICATION_ROOT": f"/{path}", "AUTH_PROXY_HEADER": "X-Forwarded-User",
-               "INTERNAL_AUTH_SECRET": "${INTERNAL_AUTH_SECRET:-}", **m["env"]}
+               "INTERNAL_AUTH_SECRET": "${INTERNAL_AUTH_SECRET:-}", "DASHBOARD_URL": "http://dashboard:8000", **m["env"]}
         lines += [
             f"  {n}:",
             f"    build: {json.dumps(str(stack_dir / n))}",

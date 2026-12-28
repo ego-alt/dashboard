@@ -55,6 +55,7 @@ def test_render_compose_and_routes(tmp_path):
     assert f'"{stack / "situation" / "instance"}:/app/instance"' in compose and '"5000"' in compose
     assert 'homehub.accent: "#ffb020"' in compose
     assert 'INTERNAL_AUTH_SECRET: "${INTERNAL_AUTH_SECRET:-}"' in compose          # read from the Pi's .env
+    assert 'DASHBOARD_URL: "http://dashboard:8000"' in compose
     route = (state_dir / "generated" / "nginx" / "situation.locations").read_text()
     assert "set                $app_situation http://situation:5000;" in route and "auth_request" in route
     assert "proxy_set_header   X-Internal-Auth $internal_auth;" in route           # with who you are

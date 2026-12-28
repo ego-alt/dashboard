@@ -54,7 +54,7 @@ What the stack gives every app:
 - **Sign-in.** nginx lets a request through only with a dashboard session (or a dashboard API token, for native apps), and adds `X-Forwarded-User`: who it is. Which apps a user may open will be decided here too (a ticket), so apps never need to know.
 - **Signed out.** When the session ends, nginx answers the page's requests with a 401 and `X-Signed-Out: 1`, and a full page load goes to the dashboard's sign-in.
 - **Its own path:** `/<name>/` (or its `path`), with the prefix removed before the request reaches the app and passed as `X-Forwarded-Prefix`. `APPLICATION_ROOT` is set to `/<name>` (in Flask, `ProxyFix(x_prefix=1)` makes `url_for` use it).
-- **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, `INTERNAL_AUTH_SECRET` (empty until the Pi's `.env` sets it), and anything under `[env]`.
+- **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, `INTERNAL_AUTH_SECRET` (empty until the Pi's `.env` sets it), `DASHBOARD_URL` (the dashboard on the stack's own network), and anything under `[env]`.
 - **A secret with the user header.** nginx and `mcp` send `X-Internal-Auth: <INTERNAL_AUTH_SECRET>` alongside `X-Forwarded-User` (nginx renders it from `nginx/templates/` into a tmpfs at start).
 - **Deploys, rollbacks and backups** ([OPERATIONS.md](OPERATIONS.md)), websockets, and uploads of up to 2 GB.
 - **API tokens** for clients that can't hold a session cookie, like phone apps and assistants. One is made in **Settings → API tokens** and sent as `Authorization: Bearer <token>`. It works for the apps like a browser session. In the dashboard itself it reaches only phone-app updates and, for an admin, what the MCP server reads: `/stack/status`, `/stack/logs` and `/models/usage`.
