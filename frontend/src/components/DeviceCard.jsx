@@ -4,7 +4,7 @@ import { StateDot } from './Status.jsx';
 // Bars go amber, then red, so a filling disk reads at a glance.
 const tone = (value, amber, red) => (value >= red ? 'red' : value >= amber ? 'amber' : 'slate');
 
-const BAR_FILL = { slate: 'bg-[var(--color-text-muted)]', amber: 'bg-amber-500', red: 'bg-red-500' };
+const BAR_FILL = { slate: 'bg-[var(--color-text-muted)]', amber: 'bg-[var(--color-warn)]', red: 'bg-[var(--color-danger)]' };
 
 function Metric({ label, value, percent, colour = tone(percent, 75, 90) }) {
   return (

@@ -20,8 +20,8 @@ export function StateLabel({ state, label, title }) {
 function bucketTone(b) {
   if (!b) return null;
   const [, degraded, down] = b;
-  if (down > 0) return 'bg-red-500';
-  if (degraded > 0) return 'bg-amber-500';
+  if (down > 0) return 'bg-[var(--color-danger)]';
+  if (degraded > 0) return 'bg-[var(--color-warn)]';
   return 'bg-[var(--color-text-muted)]';
 }
 

@@ -13,7 +13,7 @@ const TONE = {
   quiet: 'text-[var(--color-text-muted)]',
   info: 'text-[var(--color-text-secondary)]',
   busy: 'text-[var(--color-accent)]',
-  warn: 'text-amber-300',
+  warn: 'text-[var(--color-warn)]',
   bad: 'text-[var(--color-danger)]',
 };
 
@@ -63,7 +63,7 @@ function CommitCell({ commit, ci }) {
       <span className="font-mono text-xs text-[var(--color-text-primary)]">{short(commit.sha)}</span>
       {ci && (
         <span
-          className={`text-xs ${ci === 'passed' ? 'text-green-400' : ci === 'failed' ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}
+          className={`text-xs ${ci === 'passed' ? 'text-[var(--color-ok)]' : ci === 'failed' ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}
           title={`CI ${ci}`}
         >
           {ci === 'passed' ? '✓' : ci === 'failed' ? '✕' : ci === 'running' ? '…' : '–'}
@@ -224,7 +224,7 @@ function AddApp({ onAdded, onClose }) {
                       <ul className="space-y-1 text-sm">
                         {check.checks.map((c) => (
                           <li key={c.label} className="flex gap-2">
-                            <span className={c.ok ? 'text-green-400' : 'text-[var(--color-danger)]'}>{c.ok ? '✓' : '✕'}</span>
+                            <span className={c.ok ? 'text-[var(--color-ok)]' : 'text-[var(--color-danger)]'}>{c.ok ? '✓' : '✕'}</span>
                             <span className="text-[var(--color-text-primary)]">{c.label}</span>
                             {c.detail && <span className="text-[var(--color-text-muted)]">{c.detail}</span>}
                           </li>
@@ -364,7 +364,7 @@ export default function DeployPage() {
         aside={notice && <span className="text-xs text-[var(--color-text-secondary)]">{notice}</span>}
       >
         {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
-        {githubProblem && <p className="px-4 pt-3 text-sm text-amber-300">{githubProblem}</p>}
+        {githubProblem && <p className="px-4 pt-3 text-sm text-[var(--color-warn)]">{githubProblem}</p>}
         {apps === null ? (
           <p className="px-4 py-6 text-[var(--color-text-muted)]">{error ? '' : 'Loading…'}</p>
         ) : (

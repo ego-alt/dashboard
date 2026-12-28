@@ -42,11 +42,11 @@ function RecoveryCodes({ codes, onDone }) {
   }
   return (
     <div className="space-y-3">
-      <p className="text-sm font-medium text-amber-300">
+      <p className="text-sm font-medium text-[var(--color-warn)]">
         Save these recovery codes somewhere safe. They won't be shown again. Each one
         signs you in once if you lose your authenticator.
       </p>
-      <ul className="grid grid-cols-2 gap-2 rounded-lg bg-amber-500/15 p-3 font-mono text-sm text-amber-300">
+      <ul className="grid grid-cols-2 gap-2 rounded-lg bg-[var(--color-warn-soft)] p-3 font-mono text-sm text-[var(--color-warn)]">
         {codes.map((c) => (
           <li key={c}>{c}</li>
         ))}
@@ -253,7 +253,7 @@ function TwoFactorSection() {
         <span
           className={`rounded-full px-2 py-px text-xs ${
             user?.totp_enabled
-              ? 'bg-green-500/15 text-green-300'
+              ? 'bg-[var(--color-ok-soft)] text-[var(--color-ok)]'
               : 'bg-[var(--color-bg-inset)] text-[var(--color-text-secondary)]'
           }`}
         >
@@ -324,7 +324,7 @@ function TwoFactorSection() {
           <p className="text-sm text-[var(--color-text-secondary)]">
             Signing in asks for a code from your authenticator app.{' '}
             {left != null && (
-              <span className={left <= 2 ? 'text-amber-300' : ''}>
+              <span className={left <= 2 ? 'text-[var(--color-warn)]' : ''}>
                 {left} recovery {left === 1 ? 'code' : 'codes'} left.
               </span>
             )}
@@ -446,7 +446,7 @@ function SessionsSection() {
                 <div className="font-medium text-[var(--color-text-primary)]">
                   {device(s.user_agent)}
                   {s.current && (
-                    <span className="ml-2 text-xs font-normal text-green-300">this device</span>
+                    <span className="ml-2 text-xs font-normal text-[var(--color-ok)]">this device</span>
                   )}
                 </div>
                 <div className="text-xs text-[var(--color-text-muted)]">
@@ -481,7 +481,7 @@ function SessionsSection() {
           <ul className="mt-2 space-y-1 text-xs">
             {events.map((e, i) => (
               <li key={i} className="flex gap-3">
-                <span className={`w-3 ${e.success ? 'text-green-300' : 'text-[var(--color-danger)]'}`}>
+                <span className={`w-3 ${e.success ? 'text-[var(--color-ok)]' : 'text-[var(--color-danger)]'}`}>
                   {e.success ? '✓' : '✗'}
                 </span>
                 <span className="w-24 shrink-0 text-[var(--color-text-muted)]">{clock(e.at)}</span>
@@ -566,8 +566,8 @@ function ApiTokensSection() {
     >
 
       {freshToken && (
-        <div className="mb-3 space-y-2 rounded-lg bg-amber-500/15 p-3">
-          <p className="text-sm font-medium text-amber-300">
+        <div className="mb-3 space-y-2 rounded-lg bg-[var(--color-warn-soft)] p-3">
+          <p className="text-sm font-medium text-[var(--color-warn)]">
             Copy this token now — it won't be shown again.
           </p>
           <div className="flex items-center gap-2">

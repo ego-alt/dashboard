@@ -108,7 +108,7 @@ function StateBadge({ state }) {
     return <span className="absolute -right-1 -top-1 h-3.5 w-3.5 rounded-full border-2 border-[var(--color-bg-elevated)] bg-[var(--color-accent)]" />;
   if (state === 'current')
     return (
-      <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-[var(--color-bg-elevated)] bg-green-400 text-[var(--color-bg-elevated)]">
+      <span className="absolute -bottom-1 -right-1 flex h-4 w-4 items-center justify-center rounded-full border-2 border-[var(--color-bg-elevated)] bg-[var(--color-ok)] text-[var(--color-bg-elevated)]">
         <svg viewBox="0 0 12 12" className="h-2.5 w-2.5" aria-hidden><path d="M2.5 6.2l2.2 2.2 4.8-4.9" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" /></svg>
       </span>
     );

@@ -14,7 +14,7 @@ const TS = /^(\d{4}-\d\d-\d\dT\d\d:\d\d:\d\d)(\.\d+)?(Z|[+-]\d\d:\d\d)?\s/;
 
 function lineTone(line) {
   if (/\b(ERROR|CRITICAL|FATAL|Traceback|Exception|failed|rolling back|not healthy)\b/i.test(line)) return 'text-[var(--color-danger)]';
-  if (/\bWARN(ING)?\b/i.test(line)) return 'text-amber-300';
+  if (/\bWARN(ING)?\b/i.test(line)) return 'text-[var(--color-warn)]';
   return 'text-[var(--color-text-secondary)]';
 }
 
@@ -105,7 +105,7 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
         <div className="ml-auto flex items-center gap-2">
           <button
             onClick={() => setFollow((f) => !f)}
-            className={`btn ${follow ? 'border-green-500/40 bg-green-500/10 text-green-300' : 'btn-secondary'}`}
+            className={`btn ${follow ? 'border-[var(--color-ok)] text-[var(--color-ok)]' : 'btn-secondary'}`}
             title={follow ? `Following: new lines every ${FOLLOW_MS / 1000} s` : 'Follow new lines'}
           >
             {follow ? 'Following' : 'Follow'}
