@@ -127,9 +127,6 @@ CREATE TABLE IF NOT EXISTS installed_apps (
 
 -- Notifications: the stack's one key for the push services, the browsers that asked for them,
 -- and what was sent.
-DROP TABLE IF EXISTS push_key;
-DROP TABLE IF EXISTS push_subscriptions;
-DROP TABLE IF EXISTS notifications;
 CREATE TABLE IF NOT EXISTS sent_notifications (
     id INTEGER PRIMARY KEY,
     user_id INTEGER REFERENCES users (id) ON DELETE CASCADE,
