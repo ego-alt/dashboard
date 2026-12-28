@@ -1,4 +1,5 @@
 import { useState } from 'preact/hooks';
+import Chevron from './Chevron.jsx';
 import { StateDot } from './Status.jsx';
 
 // Bars go amber, then red, so a filling disk reads at a glance.
@@ -67,9 +68,7 @@ export default function DeviceCard({ name, state, note, metrics, message, stale 
               <span className="block truncate font-semibold leading-5 text-[var(--color-text-primary)]">{name}</span>
               <span className="block text-xs text-[var(--color-text-secondary)]">{note}</span>
             </span>
-            <svg viewBox="0 0 12 12" className={`h-3 w-3 shrink-0 text-[var(--color-text-muted)] @2xl:absolute @2xl:right-0 @2xl:top-1/2 @2xl:-translate-y-1/2 ${open ? 'rotate-180' : ''}`} aria-hidden>
-              <path d="M2 4l4 4 4-4" fill="none" stroke="currentColor" stroke-width="1.5" />
-            </svg>
+            <Chevron open={open} className="@2xl:absolute @2xl:right-0 @2xl:top-1/2 @2xl:-translate-y-1/2" />
           </button>
           <div className={`min-w-0 flex-1 transition-opacity ${stale ? 'opacity-50' : ''}`}>
             {metrics ? <Metrics m={metrics} /> : <p className="text-sm text-[var(--color-text-secondary)]">{message}</p>}

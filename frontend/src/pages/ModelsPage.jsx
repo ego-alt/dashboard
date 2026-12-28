@@ -206,7 +206,7 @@ export default function ModelsPage() {
 
   return (
     <div>
-      <PageBar tabs={MONITOR} label="Monitor" fresh={fresh} />
+      <PageBar tabs={MONITOR} fresh={fresh} />
       <div className="space-y-6">
         {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
         {!usage ? (

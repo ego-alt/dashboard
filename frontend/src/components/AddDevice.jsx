@@ -22,7 +22,6 @@ export default function AddDevice({ onAdded, onClose }) {
     }
   }
 
-  const code = 'mt-1 block rounded break-all bg-[var(--color-bg-inset)] p-3 font-mono text-xs text-[var(--color-text-primary)] select-all';
   return (
     <Panel
       title={added ? `Set up ${added.name}` : 'Add a device'}
@@ -34,13 +33,13 @@ export default function AddDevice({ onAdded, onClose }) {
         <ol className="list-decimal space-y-4 pl-6 text-sm text-[var(--color-text-secondary)]">
           <li>
             Run this on the device (macOS or Linux):
-            <code className={code}>{`curl -fsSk ${url}/devices/reporter.py -o home-reporter.py && python3 home-reporter.py install --url ${url}`}</code>
+            <code className="bp-cmd">{`curl -fsSk ${url}/devices/reporter.py -o home-reporter.py && python3 home-reporter.py install --url ${url}`}</code>
             For an app with a homestack.toml, add <span className="bp-code">--app folder</span>. To only watch an address, add{' '}
             <span className="bp-code">--service name=http://127.0.0.1:port</span>. Once for each.
           </li>
           <li>
             Paste its key when asked. It’s shown only this once:
-            <code className={code}>{added.key}</code>
+            <code className="bp-cmd">{added.key}</code>
           </li>
         </ol>
       ) : (

@@ -4,6 +4,7 @@ import LogsDrawer from '../components/LogsDrawer.jsx';
 import Panel from '../components/Panel.jsx';
 import { ago } from '../lib/format';
 import { useFreshness, usePoll } from '../lib/usePoll';
+import AddTile from '../components/AddTile.jsx';
 import PageBar from '../components/PageBar.jsx';
 import { useKept } from '../lib/useKept';
 
@@ -100,16 +101,6 @@ function Name({ a }) {
     : <span className="font-mono text-sm lowercase text-[var(--color-text-primary)]">{a.title}</span>;
 }
 
-/** The last row of a device's table, for putting another app on it. */
-function AddRow({ onAdd }) {
-  return (
-    <button type="button" className="bp-add-row" onClick={onAdd}>
-      <span aria-hidden>+</span>
-      Add an app
-    </button>
-  );
-}
-
 /** A device's apps: a row each, or a card each where it's narrow, then a row to add one. */
 function AppTable({ rows, onAdd }) {
   return (
@@ -139,7 +130,7 @@ function AppTable({ rows, onAdd }) {
               <td className="whitespace-nowrap px-4 py-2 text-right"><Actions {...props} /></td>
             </tr>
           ))}
-          {onAdd && <tr><td colSpan={5} className="p-0"><AddRow onAdd={onAdd} /></td></tr>}
+          {onAdd && <tr><td colSpan={5} className="p-0"><AddTile row label="Add an app" onClick={onAdd} /></td></tr>}
         </tbody>
       </table>
       <ul className="divide-y divide-[var(--color-border)] @4xl:hidden">
@@ -156,7 +147,7 @@ function AppTable({ rows, onAdd }) {
             </div>
           </li>
         ))}
-        {onAdd && <li><AddRow onAdd={onAdd} /></li>}
+        {onAdd && <li><AddTile row label="Add an app" onClick={onAdd} /></li>}
       </ul>
     </div>
   );
@@ -173,7 +164,7 @@ function AddToDevice({ name, onClose }) {
         Give the repo a <span className="bp-code">homestack.toml</span> with <span className="bp-code">run</span>,{' '}
         <span className="bp-code">port</span> and <span className="bp-code">health</span>, clone it on {name}, then run this there:
       </p>
-      <code className="mt-1 block rounded break-all bg-[var(--color-bg-inset)] p-3 font-mono text-xs text-[var(--color-text-primary)] select-all">
+      <code className="bp-cmd">
         python3 ~/.config/home-reporter/reporter.py apply ~/folder
       </code>
       <p className="mt-3 text-sm text-[var(--color-text-secondary)]">It starts at once and shows here on its next report.</p>
@@ -311,7 +302,7 @@ export default function DeployPage() {
   const load = useCallback(async () => {
     let r;
     try {
-      [r] = await Promise.all([deployApps(), listDevices().then(setDevices).catch(() => {})]);
+      r = await deployApps();
       setApps(r.apps);
       setGithubProblem(r.github_problem || '');
       setError('');
@@ -334,7 +325,9 @@ export default function DeployPage() {
       asking.current = false;
       setChecking(false);
     }
-  }, [setApps, setDevices, setGithubProblem, setLatest, done, fail]);
+  }, [setApps, setGithubProblem, setLatest, done, fail]);
+  // Devices report once a minute, so their list needn't follow a deploy's 5 s.
+  usePoll(() => listDevices().then(setDevices).catch(() => {}), 60000, fresh.live);
 
   // Faster while something is on its way out.
   const active = (apps || []).some((a) => a.queued || a.pi?.state === 'deploying' || (a.kind === 'app' && !a.container));
@@ -394,7 +387,7 @@ export default function DeployPage() {
         )}
       </Panel>
 
-      {adding === 'pi' ? (
+      {adding === 'pi' && (
         <AddApp
           onClose={() => setAdding(null)}
           onAdded={(name, phone) => {
@@ -403,7 +396,7 @@ export default function DeployPage() {
             load();
           }}
         />
-      ) : null}
+      )}
       </div>
 
       {devices.map((d) => (

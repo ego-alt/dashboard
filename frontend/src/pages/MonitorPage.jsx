@@ -212,7 +212,7 @@ export default function MonitorPage() {
     <div>
       <PageBar
         tabs={MONITOR}
-        label="Monitor"
+       
         fresh={fresh}
       />
 

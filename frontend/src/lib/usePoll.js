@@ -57,12 +57,18 @@ export function useFreshness(ms) {
   const [live, setLive] = useState(true);
   const [at, setAt] = useState(null);
   const [failed, setFailed] = useState(false);
-  const now = useNow(1000);
+  const [old, setOld] = useState(false);
+  useEffect(() => {
+    setOld(false);
+    if (!live || at == null) return undefined;
+    const id = setTimeout(() => setOld(true), at + 3 * ms - Date.now());
+    return () => clearTimeout(id);
+  }, [at, live, ms]);
   const done = useCallback(() => {
     setAt(Date.now());
     setFailed(false);
   }, []);
   const fail = useCallback(() => setFailed(true), []);
-  const toggle = useCallback(() => setLive((v) => !v), [setLive]);
-  return { live, toggle, at, done, fail, stale: failed || (live && at != null && now - at > 3 * ms) };
+  const toggle = useCallback(() => setLive((v) => !v), []);
+  return { live, toggle, at, done, fail, stale: failed || old };
 }

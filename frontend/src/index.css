@@ -238,19 +238,20 @@ body {
 .btn-danger:hover:not(:disabled) { background: var(--color-danger-hover); border-color: var(--color-danger-hover); color: var(--color-on-accent-hover); }
 .btn-ghost     { background: transparent; border-color: transparent; color: var(--color-text-muted); padding: var(--control-py); font-size: var(--text-base); }
 .btn-ghost:hover:not(:disabled) { color: var(--color-text-primary); }
-/* Bare text actions for table rows and inline lists (Monitor, Users, Settings). */
-/* The short bar after a list that adds one more: dashed and quiet, a control's height. */
+/* Adding one more: a dashed bar after a list, or (with .bp-add-row) a table's last row. Quiet until pointed at. */
 .bp-add { display: flex; width: 100%; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--control-py) var(--space-3);
   border: 1px dashed var(--color-border); border-radius: var(--radius-sm); background: transparent; cursor: pointer;
-  font: inherit; font-size: var(--text-sm); color: var(--color-text-muted); transition: border-color 0.18s ease, color 0.18s ease; }
-@media (hover: hover) { .bp-add:hover { border-color: var(--color-accent); color: var(--color-text-primary); } }
+  font: inherit; font-size: var(--text-sm); color: var(--color-text-muted); transition: border-color 0.18s ease, color 0.18s ease, background 0.18s ease; }
+.bp-add-row { padding: var(--space-2) var(--space-4); border: none; border-radius: 0; }
+@media (hover: hover) {
+  .bp-add:hover { border-color: var(--color-accent); color: var(--color-text-primary); }
+  .bp-add-row:hover { background: var(--color-highlight-soft); }
+}
 .bp-add:focus-visible { outline: 2px solid var(--color-accent-hover); outline-offset: 2px; }
-/* A table's last row, for adding one more: a row's height, muted until it's pointed at. */
-.bp-add-row { display: flex; width: 100%; align-items: center; justify-content: center; gap: var(--space-2); padding: var(--space-2) var(--space-4);
-  border: none; background: transparent; cursor: pointer; font: inherit; font-size: var(--text-sm);
-  color: var(--color-text-muted); transition: color 0.18s ease, background 0.18s ease; }
-@media (hover: hover) { .bp-add-row:hover { color: var(--color-text-primary); background: var(--color-highlight-soft); } }
-.bp-add-row:focus-visible { outline: 2px solid var(--color-accent-hover); outline-offset: -2px; }
+.bp-add-row:focus-visible { outline-offset: -2px; }
+/* A command to copy and run elsewhere. */
+.bp-cmd { display: block; margin-top: var(--space-1); padding: var(--space-3); border-radius: var(--radius-sm); word-break: break-all;
+  background: var(--color-bg-inset); font-family: var(--font-mono); font-size: 0.75rem; color: var(--color-text-primary); user-select: all; }
 /* What a page or a card says until its data is in: one size and colour everywhere. */
 .bp-loading { font-size: var(--text-sm); color: var(--color-text-muted); }
 .bp-loading-inset { padding: var(--space-6) var(--space-4); }
@@ -261,6 +262,7 @@ body {
   cursor: pointer; font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.25rem; color: var(--color-text-muted); white-space: nowrap; }
 .bp-fresh:hover { color: var(--color-text-primary); }
 .bp-fresh:focus-visible { outline: 2px solid var(--color-accent-hover); outline-offset: 2px; }
+/* Bare text actions for table rows and inline lists (Monitor, Users, Settings). */
 .btn-link { background: none; border: none; padding: 0; font: inherit; white-space: nowrap; cursor: pointer; color: var(--color-text-secondary); transition: color 0.2s ease; }
 .btn-link:hover:not(:disabled) { color: var(--color-text-primary); text-decoration: underline; }
 .btn-link:disabled { color: var(--color-text-muted); cursor: not-allowed; }

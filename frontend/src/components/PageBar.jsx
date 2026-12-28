@@ -1,4 +1,5 @@
 import { NavLink } from '../lib/router.jsx';
+import { StateDot } from './Status.jsx';
 
 export const MONITOR = [
   { to: '/admin/monitor', label: 'Devices' },
@@ -11,8 +12,7 @@ const hms = (t) => [t.getHours(), t.getMinutes(), t.getSeconds()].map((n) => Str
 /** When the page's data last came in: a square mark and the time. A click pauses or resumes the page. */
 function Freshness({ fresh }) {
   const { live, stale, at, toggle } = fresh;
-  const tone = stale ? 'var(--color-danger)' : live ? 'var(--color-ok)' : 'var(--color-text-muted)';
-  const word = stale ? 'stale' : live ? '' : 'paused';
+  const [state, word] = stale ? ['down', 'stale'] : live ? ['up', ''] : ['idle', 'paused'];
   return (
     <button
       type="button"
@@ -21,19 +21,20 @@ function Freshness({ fresh }) {
       aria-live="polite"
       title={live ? 'Updating by itself. Click to pause.' : 'Paused. Click to resume.'}
     >
-      <span className="bp-mark" style={{ background: tone }} />
-      {word && <span style={{ color: stale ? 'var(--color-danger)' : undefined }}>{word}</span>}
+      <StateDot state={state} />
+      {word && <span className={stale ? 'text-[var(--color-danger)]' : ''}>{word}</span>}
       <span>{at ? hms(new Date(at)) : '--:--:--'}</span>
     </button>
   );
 }
 
 /** The bar at the top of every admin page: its tabs, if it has any, and how fresh its data is. */
-export default function PageBar({ tabs, label, fresh }) {
+export default function PageBar({ tabs, fresh }) {
   return (
     <div className="mb-4 flex h-11 items-end gap-3 border-b border-[var(--color-border)]">
-      <nav aria-label={label} className="flex flex-1 gap-6">
-        {(tabs || []).map((t) => (
+      {tabs && (
+      <nav aria-label="Monitor" className="flex gap-6">
+        {tabs.map((t) => (
           <NavLink
             key={t.to}
             to={t.to}
@@ -49,7 +50,8 @@ export default function PageBar({ tabs, label, fresh }) {
           </NavLink>
         ))}
       </nav>
-      {fresh && <div className="py-2"><Freshness fresh={fresh} /></div>}
+      )}
+      {fresh && <div className="ml-auto py-2"><Freshness fresh={fresh} /></div>}
     </div>
   );
 }
