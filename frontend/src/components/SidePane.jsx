@@ -1,6 +1,7 @@
 import { useEffect, useRef } from 'preact/hooks';
 
-const PANE_QUERY = '(min-width: 1024px)';
+/** Wide enough for the pane to sit beside the page. */
+export const PANE_QUERY = '(min-width: 1024px)';
 
 /** A pane at the right: beside the page on desktop (the page moves over; you can keep using it), full screen on phones.
  * Its header has the bar's height: the title, an optional note, then `actions` and ×. Escape or × closes it, and on phones a tap outside too. */

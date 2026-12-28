@@ -6,7 +6,7 @@ import { ago } from '../lib/format';
 import { useFreshness, usePoll } from '../lib/usePoll';
 import AddTile from '../components/AddTile.jsx';
 import PageBar from '../components/PageBar.jsx';
-import SidePane from '../components/SidePane.jsx';
+import SidePane, { PANE_QUERY } from '../components/SidePane.jsx';
 import { StateDot } from '../components/Status.jsx';
 import { useKept } from '../lib/useKept';
 
@@ -208,8 +208,8 @@ function RepoRow({ r, check, open, onPick, children }) {
   const [state, note] = check === undefined ? ['idle', 'Checking…']
     : check === false ? ['down', 'Couldn’t check']
     : check.ok ? ['up', ''] : ['down', `Needs ${lacking.join(' · ')}`];
-  const warn = !!note && state === 'down' && !open;
-  const line = (warn || state === 'idle' ? note : '') || r.description;
+  const warn = state === 'down' && !open;
+  const line = (state === 'down' && open ? '' : note) || r.description;
   return (
     <li className={open ? 'bg-[var(--color-highlight-soft)]' : ''}>
       <button
@@ -240,32 +240,32 @@ function Verdict({ check, busy, onDeploy, onRecheck }) {
     <div className="grid grid-cols-[auto_1fr] gap-x-3 px-4 pb-4 text-xs">
       <span className="invisible" aria-hidden="true"><StateDot state="idle" /></span>
       <div className="min-w-0 space-y-3">
-      {!check && <p className="text-[var(--color-danger)]">Couldn’t check that repo.</p>}
-      {check && !check.ok && (
-        <ul className="space-y-2">
-          {check.checks.map((c) => (
-            <li key={c.label} className="grid grid-cols-[auto_1fr] items-baseline gap-x-2">
-              <StateDot state={c.ok ? 'up' : 'down'} />
-              <span className={c.ok ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-primary)]'}>{c.label}</span>
-              {!c.ok && c.detail && <span className="col-start-2 text-[var(--color-danger)]">{c.detail}</span>}
-            </li>
-          ))}
-        </ul>
-      )}
-      {check?.ok && m && (
-        <p className="font-mono text-[var(--color-text-muted)]">
-          {[m.title, place, m.kind === 'android' ? m.package : `port ${m.port}`, m.health && `health ${m.health}`, m.data && `keeps ${m.data}`]
-            .filter(Boolean).join(' · ')}
-        </p>
-      )}
-      <div className="flex items-center gap-4 text-sm">
-        {check?.ok && (
-          <button className="btn btn-primary w-full sm:w-auto" disabled={busy} onClick={onDeploy}>
-            {busy ? 'Adding…' : m?.kind === 'android' ? `Add ${check.name} to Phone apps` : `Deploy ${check.name}`}
-          </button>
+        {!check && <p className="text-[var(--color-danger)]">Couldn’t check that repo.</p>}
+        {check && !check.ok && (
+          <ul className="space-y-2">
+            {check.checks.map((c) => (
+              <li key={c.label} className="grid grid-cols-[auto_1fr] items-baseline gap-x-2">
+                <StateDot state={c.ok ? 'up' : 'down'} />
+                <span className={c.ok ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-primary)]'}>{c.label}</span>
+                {!c.ok && c.detail && <span className="col-start-2 text-[var(--color-danger)]">{c.detail}</span>}
+              </li>
+            ))}
+          </ul>
         )}
-        {!check?.ok && <button className="btn btn-secondary" onClick={onRecheck}>Check again</button>}
-      </div>
+        {check?.ok && m && (
+          <p className="font-mono text-[var(--color-text-muted)]">
+            {[m.title, place, m.kind === 'android' ? m.package : `port ${m.port}`, m.health && `health ${m.health}`, m.data && `keeps ${m.data}`]
+              .filter(Boolean).join(' · ')}
+          </p>
+        )}
+        <div className="flex items-center gap-4 text-sm">
+          {check?.ok && (
+            <button className="btn btn-primary w-full sm:w-auto" disabled={busy} onClick={onDeploy}>
+              {busy ? 'Adding…' : m?.kind === 'android' ? `Add ${check.name} to Phone apps` : `Deploy ${check.name}`}
+            </button>
+          )}
+          {!check?.ok && <button className="btn btn-secondary" onClick={onRecheck}>Check again</button>}
+        </div>
       </div>
     </div>
   );
@@ -330,7 +330,7 @@ function AddApp({ device, onAdded, onClose }) {
   const head = repos?.length > 0 && (
     <div className="flex items-center gap-3 border-b border-[var(--color-border)] px-4 py-3">
       <input
-        autoFocus={window.matchMedia('(min-width: 1024px)').matches}
+        autoFocus={window.matchMedia(PANE_QUERY).matches}
         type="search"
         className="input min-w-0 flex-1"
         placeholder={`Filter ${owner || 'your'} repos`}
