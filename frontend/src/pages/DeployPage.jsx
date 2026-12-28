@@ -152,6 +152,25 @@ function AppTable({ rows }) {
   );
 }
 
+/** Adding an app to a device: it's installed there, from a clone of its repo, not from here. */
+function AddToDevice({ name, onClose }) {
+  return (
+    <Panel
+      title={`Add an app to ${name}`}
+      aside={<button className="btn btn-ghost" onClick={onClose} aria-label="Close" title="Close">×</button>}
+    >
+      <p className="text-sm text-[var(--color-text-secondary)]">
+        Give the repo a <span className="bp-code">homestack.toml</span> with <span className="bp-code">run</span>,{' '}
+        <span className="bp-code">port</span> and <span className="bp-code">health</span>, clone it on {name}, then run this there:
+      </p>
+      <code className="mt-1 block rounded break-all bg-[var(--color-bg-inset)] p-3 font-mono text-xs text-[var(--color-text-primary)] select-all">
+        python3 ~/.config/home-reporter/reporter.py apply ~/folder
+      </code>
+      <p className="mt-3 text-sm text-[var(--color-text-secondary)]">It starts at once and shows here on its next report.</p>
+    </Panel>
+  );
+}
+
 function AddApp({ onAdded, onClose }) {
   const [repos, setRepos] = useState(null);
   const [owner, setOwner] = useState('');
@@ -266,7 +285,7 @@ export default function DeployPage() {
   const [apps, setApps] = useKept('deploy.apps', null);
   const [githubProblem, setGithubProblem] = useKept('deploy.githubProblem', '');
   const [error, setError] = useState('');
-  const [adding, setAdding] = useState(false);
+  const [adding, setAdding] = useState(null);   // 'pi', or a device's name
   const [notice, setNotice] = useState('');
   const [busy, setBusy] = useState({});
   const [logFor, setLogFor] = useState(null);
@@ -345,6 +364,7 @@ export default function DeployPage() {
 
       <div className="space-y-6">
 
+      <div className="space-y-3">
       <Panel
         flush
         title="Raspberry Pi"
@@ -360,23 +380,30 @@ export default function DeployPage() {
         )}
       </Panel>
 
-      {[...new Set((apps || []).filter((a) => a.device).map((a) => a.device.name))].map((name) => (
-        <Panel key={name} flush title={name} description="Deploys only when you ask: it pulls the latest commit and restarts the app.">
-          <AppTable rows={apps.filter((a) => a.device?.name === name).map(row)} />
-        </Panel>
-      ))}
-      {adding ? (
+      {adding === 'pi' ? (
         <AddApp
-          onClose={() => setAdding(false)}
+          onClose={() => setAdding(null)}
           onAdded={(name, phone) => {
-            setAdding(false);
+            setAdding(null);
             setNotice(phone ? `Added ${name} to Phone apps on Services.` : `Added ${name}. The Pi is cloning and building it.`);
             load();
           }}
         />
       ) : (
-        <AddTile label="Add an app" onClick={() => setAdding(true)} />
+        <AddTile label="Add an app to Raspberry Pi" onClick={() => setAdding('pi')} />
       )}
+      </div>
+
+      {[...new Set((apps || []).filter((a) => a.device).map((a) => a.device.name))].map((name) => (
+        <div key={name} className="space-y-3">
+          <Panel flush title={name} description="Deploys only when you ask: it pulls the latest commit and restarts the app.">
+            <AppTable rows={apps.filter((a) => a.device?.name === name).map(row)} />
+          </Panel>
+          {adding === name
+            ? <AddToDevice name={name} onClose={() => setAdding(null)} />
+            : <AddTile label={`Add an app to ${name}`} onClick={() => setAdding(name)} />}
+        </div>
+      ))}
       </div>
 
       {logFor && (
