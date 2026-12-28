@@ -23,7 +23,6 @@ sha2 = "0.11.3"
 tokio = { version = "1.55.0", features = ["rt-multi-thread", "macros", "net", "fs", "time", "signal", "sync", "io-util"] }
 toml = "1.2.3"
 tower-http = { version = "0.6", features = ["fs", "set-header"] }
-web-push-native = "0.6.0"
 
 [dev-dependencies]
 tempfile = "3.27.0"

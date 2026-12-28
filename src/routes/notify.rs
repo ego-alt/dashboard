@@ -1,42 +1,40 @@
-//! Notifications to people's phones and computers by Web Push: each browser's own push service
-//! carries them, encrypted for that browser alone. The stack's apps send them (`/notify/send`,
-//! with the shared secret); each person turns them on for a browser in Settings.
+//! Notifications to people's phones. The stack's apps send them here (`/notify/send`, with the
+//! shared secret) and the dashboard keeps them; the Home stack phone app collects what's new every
+//! quarter of an hour, with the sign-in its pages hold, and shows each under the app it's from.
 
 use std::sync::Arc;
 
-use axum::extract::{Path, State};
+use axum::extract::{Query, State};
 use axum::response::IntoResponse;
-use axum::routing::{delete, get, post};
+use axum::routing::{get, post};
 use axum::{Json, Router};
-use data_encoding::BASE64URL_NOPAD;
 use rusqlite::params;
 use serde::{Deserialize, Serialize};
 use serde_json::json;
-use web_push_native::WebPushBuilder;
-use web_push_native::jwt_simple::algorithms::{ECDSAP256PublicKeyLike, ES256KeyPair};
 
-use super::{Body, Ctx, done, named};
+use super::{Body, Ctx, named};
 use crate::App;
-use crate::auth::{SignedIn, Stack, Visitor};
+use crate::auth::{SignedIn, Stack};
 use crate::error::{Result, refuse};
 use crate::stamp::Stamp;
 
-/// The most browsers one person can turn them on for.
-const MOST: i64 = 20;
 /// How many of the latest the page shows.
 const SHOWN: i64 = 20;
+/// The most a phone is given at once, and how old they may be: a phone that was off for a day
+/// isn't shown the day's.
+const AT_ONCE: i64 = 10;
+const FRESH_HOURS: i64 = 6;
 
 pub fn routes() -> Router<Arc<App>> {
     Router::new()
         .route("/notify", get(mine))
-        .route("/notify/subscriptions", post(subscribe))
-        .route("/notify/subscriptions/{id}", delete(unsubscribe))
+        .route("/notify/since", get(since))
         .route("/notify/test", post(test))
         .route("/notify/send", post(send))
 }
 
 /// One notification: what it says and the page on this site it opens.
-#[derive(Deserialize, Serialize)]
+#[derive(Deserialize)]
 pub struct Note {
     pub app: String,
     pub title: String,
@@ -49,92 +47,75 @@ pub struct Note {
 }
 
 #[derive(Serialize)]
-struct Subscription {
+struct Kept {
     id: i64,
-    endpoint: String,
-    user_agent: Option<String>,
-    created_at: Stamp,
-}
-
-#[derive(Serialize)]
-struct Sent {
     app: String,
     title: String,
+    body: String,
+    url: String,
+    tag: Option<String>,
     sent_at: Stamp,
-    reached: i64,
 }
 
-/// The stack's key for the push services, made the first time it's needed.
-fn key_pair(app: &App) -> Result<ES256KeyPair> {
-    app.db.run("INSERT OR IGNORE INTO push_key (id, private) VALUES (1, ?)", [ES256KeyPair::generate().to_bytes()])?;
-    let bytes = app.db.get("SELECT private FROM push_key WHERE id = 1", [], |r| r.get::<_, Vec<u8>>(0))?.unwrap_or_default();
-    ES256KeyPair::from_bytes(&bytes).map_err(|_| refuse(500, "The push key is unreadable."))
+const KEPT: &str =
+    "SELECT id, app, title, body, url, tag, sent_at FROM sent_notifications WHERE (user_id IS NULL OR user_id = ?)";
+
+fn kept(r: &rusqlite::Row) -> rusqlite::Result<Kept> {
+    Ok(Kept {
+        id: r.get(0)?,
+        app: r.get(1)?,
+        title: r.get(2)?,
+        body: r.get(3)?,
+        url: r.get(4)?,
+        tag: r.get(5)?,
+        sent_at: r.get(6)?,
+    })
 }
 
-/// Who the push services can write to about this stack: its own address, if it has one.
-fn contact(app: &App) -> String {
-    app.config.origins.iter().find(|o| o.starts_with("https://")).cloned().unwrap_or_else(|| "mailto:dashboard@localhost".into())
-}
-
+/// What was sent lately, and when this person's phone last asked.
 async fn mine(State(app): Ctx, user: SignedIn) -> Result<impl IntoResponse> {
-    let key = BASE64URL_NOPAD.encode(&key_pair(&app)?.public_key().public_key().to_bytes_uncompressed());
-    let subscriptions = app.db.all(
-        "SELECT id, endpoint, user_agent, created_at FROM push_subscriptions WHERE user_id = ? ORDER BY created_at DESC",
-        [user.id],
-        |r| Ok(Subscription { id: r.get(0)?, endpoint: r.get(1)?, user_agent: r.get(2)?, created_at: r.get(3)? }),
-    )?;
-    let sent =
-        app.db.all("SELECT app, title, sent_at, reached FROM notifications ORDER BY sent_at DESC LIMIT ?", [SHOWN], |r| {
-            Ok(Sent { app: r.get(0)?, title: r.get(1)?, sent_at: r.get(2)?, reached: r.get(3)? })
-        })?;
-    Ok(Json(json!({"key": key, "subscriptions": subscriptions, "sent": sent})))
+    let sent = app.db.all(&format!("{KEPT} ORDER BY id DESC LIMIT ?"), params![user.id, SHOWN], kept)?;
+    let checked: Option<Stamp> = app.db.get("SELECT at FROM notify_checks WHERE user_id = ?", [user.id], |r| r.get(0))?;
+    Ok(Json(json!({"sent": sent, "checked": checked})))
 }
 
-/// What a browser's `pushManager.subscribe` gave, kept as it came.
-async fn subscribe(
-    State(app): Ctx,
-    user: SignedIn,
-    visitor: Visitor,
-    Body(raw): Body<serde_json::Value>,
-) -> Result<impl IntoResponse> {
-    let unusable = || refuse(422, "That isn't a push subscription this server can use.");
-    serde_json::from_value::<WebPushBuilder>(raw.clone()).map_err(|_| unusable())?;
-    let endpoint = raw["endpoint"].as_str().unwrap_or_default();
-    if !endpoint.starts_with("https://") {
-        return Err(unusable());
-    }
-    let count = app.db.get("SELECT count(*) FROM push_subscriptions WHERE user_id = ?", [user.id], |r| r.get::<_, i64>(0))?;
-    if count.unwrap_or(0) >= MOST {
-        return Err(refuse(409, "Turn notifications off on a browser you don't use first."));
-    }
+#[derive(Deserialize)]
+struct After {
+    after: Option<i64>,
+}
+
+/// For the phone app: what's been sent since the last it saw. Asked the first time, with
+/// nothing to go on, only where things stand.
+async fn since(State(app): Ctx, user: SignedIn, Query(After { after }): Query<After>) -> Result<impl IntoResponse> {
+    let now = Stamp::now();
     app.db.run(
-        "INSERT INTO push_subscriptions (user_id, endpoint, subscription, user_agent, created_at) VALUES (?, ?, ?, ?, ?)
-         ON CONFLICT (endpoint) DO UPDATE SET user_id = excluded.user_id, subscription = excluded.subscription,
-         user_agent = excluded.user_agent",
-        params![user.id, endpoint, raw.to_string(), visitor.agent, Stamp::now()],
+        "INSERT INTO notify_checks (user_id, at) VALUES (?, ?) ON CONFLICT (user_id) DO UPDATE SET at = excluded.at",
+        params![user.id, now],
     )?;
-    Ok(done())
-}
-
-async fn unsubscribe(State(app): Ctx, user: SignedIn, Path(id): Path<i64>) -> Result<impl IntoResponse> {
-    match app.db.run("DELETE FROM push_subscriptions WHERE id = ? AND user_id = ?", [id, user.id])? {
-        0 => Err(refuse(404, "not found")),
-        _ => Ok(done()),
-    }
+    let latest: i64 = app.db.get("SELECT coalesce(max(id), 0) FROM sent_notifications", [], |r| r.get(0))?.unwrap_or(0);
+    let notes = match after {
+        Some(after) => app.db.all(
+            &format!("{KEPT} AND id > ? AND sent_at >= ? ORDER BY id DESC LIMIT ?"),
+            params![user.id, after, now - chrono::TimeDelta::hours(FRESH_HOURS), AT_ONCE],
+            kept,
+        )?,
+        None => vec![],
+    };
+    Ok(Json(json!({"latest": latest, "notes": notes})))
 }
 
 async fn test(State(app): Ctx, user: SignedIn) -> Result<impl IntoResponse> {
     let note = Note {
         app: "dashboard".into(),
         title: "A test from the dashboard".into(),
-        body: "Notifications reach this browser.".into(),
+        body: "Notifications reach this phone.".into(),
         url: "/settings".into(),
         tag: Some("test".into()),
     };
-    deliver(&app, Some(user.id), &note).await
+    keep(&app, Some(user.id), &note)
 }
 
-/// From one of the stack's apps, to everyone who turned notifications on.
+/// From one of the stack's apps, to everyone.
 async fn send(State(app): Ctx, _: Stack, Body(note): Body<Note>) -> Result<impl IntoResponse> {
     named(&note.app, 60)?;
     named(&note.title, 120)?;
@@ -144,44 +125,14 @@ async fn send(State(app): Ctx, _: Stack, Body(note): Body<Note>) -> Result<impl 
     if !note.url.starts_with('/') || note.url.starts_with("//") {
         return Err(refuse(422, "A notification opens a page on this site: its url starts with one /."));
     }
-    deliver(&app, None, &note).await
+    keep(&app, None, &note)
 }
 
-/// Sends it to one person's browsers, or everyone's, all at once; forgets those the push service
-/// says are gone, and keeps a record. How many it reached.
-async fn deliver(app: &App, user: Option<i64>, note: &Note) -> Result<Json<serde_json::Value>> {
-    let kp = key_pair(app)?;
-    let contact = contact(app);
-    let subscriptions =
-        app.db.all("SELECT id, subscription FROM push_subscriptions WHERE ?1 IS NULL OR user_id = ?1", [user], |r| {
-            Ok((r.get::<_, i64>(0)?, r.get::<_, String>(1)?))
-        })?;
-    let body = serde_json::to_vec(note)?;
-    let push = |(id, text): (i64, String)| {
-        let built = serde_json::from_str::<WebPushBuilder>(&text)
-            .ok()
-            .and_then(|b| b.with_vapid(&kp, &contact).build(body.clone()).ok())
-            .and_then(|request| reqwest::Request::try_from(request).ok());
-        async move {
-            let Some(request) = built else { return (id, None) };
-            (id, Some(app.http.execute(request).await.map(|answer| answer.status().as_u16())))
-        }
-    };
-    let answers = futures_util::future::join_all(subscriptions.into_iter().map(push)).await;
-    let mut reached = 0;
-    for (id, answer) in answers {
-        match answer {
-            Some(Ok(200..=299)) => reached += 1,
-            None | Some(Ok(404 | 410)) => {
-                app.db.run("DELETE FROM push_subscriptions WHERE id = ?", [id])?;
-            }
-            Some(Ok(status)) => eprintln!("push: the push service answered {status}"),
-            Some(Err(e)) => eprintln!("push: {e}"),
-        }
-    }
+/// Kept for one person's phone, or everyone's, until their app next asks.
+fn keep(app: &App, user: Option<i64>, note: &Note) -> Result<Json<serde_json::Value>> {
     app.db.run(
-        "INSERT INTO notifications (app, title, body, url, sent_at, reached) VALUES (?, ?, ?, ?, ?, ?)",
-        params![note.app, note.title, note.body, note.url, Stamp::now(), reached],
+        "INSERT INTO sent_notifications (user_id, app, title, body, url, tag, sent_at) VALUES (?, ?, ?, ?, ?, ?, ?)",
+        params![user, note.app, note.title, note.body, note.url, note.tag, Stamp::now()],
     )?;
-    Ok(Json(json!({"ok": true, "reached": reached})))
+    Ok(Json(json!({"ok": true})))
 }

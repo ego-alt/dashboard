@@ -1137,54 +1137,29 @@ async fn an_app_added_before_the_rewrite_is_still_there() {
 }
 
 #[tokio::test]
-async fn notifications_reach_the_browsers_that_asked_and_forget_gone_ones() {
-    use data_encoding::BASE64URL_NOPAD;
-    use web_push_native::p256::SecretKey;
-    use web_push_native::p256::elliptic_curve::Generate;
-    use web_push_native::p256::elliptic_curve::sec1::ToSec1Point;
-
+async fn phones_collect_what_the_apps_sent_since_they_last_asked() {
     let home = Home::new().await;
     let mut root = home.admin().await;
-    let key = root.get("/notify").await.json()["key"].clone();
-    assert_eq!(BASE64URL_NOPAD.decode(key.as_str().unwrap().as_bytes()).unwrap().len(), 65);
-    assert_eq!(root.get("/notify").await.json()["key"], key);
+    let mut member = home.member().await;
+    assert_eq!(root.get("/notify/since").await.json(), json!({"latest": 0, "notes": []}));
 
-    let browser = |endpoint: String| {
-        let public = SecretKey::generate().public_key().to_sec1_point(false);
-        json!({"endpoint": endpoint, "expirationTime": null,
-               "keys": {"p256dh": BASE64URL_NOPAD.encode(public.as_bytes()), "auth": BASE64URL_NOPAD.encode(&[7; 16])}})
-    };
-    assert_eq!(root.json("/notify/subscriptions", browser("https://push.example/a".into())).await.status, 200);
-    assert_eq!(root.json("/notify/subscriptions", browser("http://push.example/a".into())).await.status, 422);
-    assert_eq!(root.json("/notify/subscriptions", json!({"endpoint": "https://push.example/b"})).await.status, 422);
-    let mine = root.get("/notify").await.json()["subscriptions"].clone();
-    assert_eq!(mine.as_array().unwrap().len(), 1);
-    assert!(home.member().await.get("/notify").await.json()["subscriptions"].as_array().unwrap().is_empty());
-    assert_eq!(root.delete(&format!("/notify/subscriptions/{}", mine[0]["id"])).await.status, 200);
-
-    // Push services are only ever https; these stand in for two, one that knows the browser and one that doesn't.
-    let push = home.app.config.github_api.clone();
-    home.github.put("/push/kept", "");
-    for (end, user) in [("kept", 1), ("gone", 1)] {
-        let sub = browser(format!("{push}/push/{end}"));
-        home.app
-            .db
-            .run(
-                "INSERT INTO push_subscriptions (user_id, endpoint, subscription, created_at) VALUES (?, ?, ?, ?)",
-                params![user, sub["endpoint"].as_str(), sub.to_string(), Stamp::now()],
-            )
-            .unwrap();
-    }
-    let note = json!({"app": "situation", "title": "US strikes Cuba", "body": "4 outlets", "url": "/situation/"});
+    let note = json!({"app": "situation", "title": "US strikes Cuba", "body": "Cuba · 4 outlets", "url": "/situation/#story-1", "tag": "s1"});
     assert_eq!(home.visitor().json("/notify/send", note.clone()).await.status, 401);
     let mut stack = home.visitor().with("x-internal-auth", "s3cret");
     let away = json!({"app": "situation", "title": "x", "body": "", "url": "https://elsewhere/"});
     assert_eq!(stack.json("/notify/send", away).await.status, 422);
-    let sent = stack.json("/notify/send", note).await;
-    assert_eq!(sent.json()["reached"], 1);
-    assert_eq!((home.github.asked("/push/kept"), home.github.asked("/push/gone")), (1, 1));
-    let after = root.get("/notify").await.json();
-    assert_eq!(after["subscriptions"].as_array().unwrap().len(), 1);
-    assert_eq!((&after["sent"][0]["title"], &after["sent"][0]["reached"]), (&json!("US strikes Cuba"), &json!(1)));
-    assert_eq!(root.post("/notify/test", &[]).await.json()["reached"], 1);
+    assert_eq!(stack.json("/notify/send", note).await.status, 200);
+    assert_eq!(root.post("/notify/test", &[]).await.status, 200);
+
+    let mine = root.get("/notify/since?after=0").await.json();
+    let titles: Vec<_> = mine["notes"].as_array().unwrap().iter().map(|n| n["title"].as_str().unwrap()).collect();
+    assert_eq!((mine["latest"].as_i64(), titles), (Some(2), vec!["A test from the dashboard", "US strikes Cuba"]));
+    assert_eq!((&mine["notes"][1]["url"], &mine["notes"][1]["tag"]), (&json!("/situation/#story-1"), &json!("s1")));
+    let theirs = member.get("/notify/since?after=0").await.json();
+    assert_eq!(theirs["notes"].as_array().unwrap().len(), 1);
+    assert!(root.get("/notify/since?after=2").await.json()["notes"].as_array().unwrap().is_empty());
+
+    let page = root.get("/notify").await.json();
+    assert_eq!((page["sent"].as_array().unwrap().len(), page["checked"].is_string()), (2, true));
+    assert!(home.visitor().get("/notify/since").await.status == 401);
 }

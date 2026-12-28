@@ -18,9 +18,7 @@ import {
   revokeOtherSessions,
   revokeSession,
   setupTotp,
-  subscribePush,
-  testPush,
-  unsubscribePush,
+  testNotification,
 } from '../api';
 
 function RecoveryCodes({ codes, onDone }) {
@@ -508,23 +506,8 @@ function SessionsSection() {
  * the calendar and checks for its own updates). The raw token is shown once at creation — only its hash is
  * stored server-side — so we surface a copy button and a "save it now" warning.
  */
-const PUSHABLE = typeof navigator !== 'undefined' && 'serviceWorker' in navigator && typeof window !== 'undefined' && 'PushManager' in window;
-
-/** This browser's push subscription, if it has one. */
-const ownPush = () => navigator.serviceWorker.getRegistration('/sw.js').then((r) => r?.pushManager.getSubscription());
-
-/** The browser's own push subscription, made with the stack's key if there isn't one. */
-async function subscribeHere(key) {
-  const registration = await navigator.serviceWorker.register('/sw.js');
-  await navigator.serviceWorker.ready;
-  const raw = Uint8Array.from(atob(key.replace(/-/g, '+').replace(/_/g, '/')), (c) => c.charCodeAt(0));
-  const existing = await registration.pushManager.getSubscription();
-  return existing || registration.pushManager.subscribe({ userVisibleOnly: true, applicationServerKey: raw });
-}
-
 function NotificationsSection() {
   const [state, setState] = useKept('settings.notifications', null);
-  const [here, setHere] = useState(null);
   const [busy, setBusy] = useState(false);
   const [error, setError] = useState('');
   const [note, setNote] = useState('');
@@ -533,100 +516,45 @@ function NotificationsSection() {
     notifications().then(setState).catch(() => setError('Couldn’t load notifications.'));
   }, [setState]);
 
-  useEffect(() => {
-    load();
-    if (PUSHABLE) {
-      ownPush()
-        .then((s) => setHere(s?.endpoint || null))
-        .catch(() => {});
-    }
-  }, [load]);
+  useEffect(load, [load]);
 
-  async function run(fn, failed) {
+  async function test() {
     setBusy(true);
     setError('');
-    setNote('');
     try {
-      await fn();
+      await testNotification();
+      setNote('Your phone shows it when the app next checks, within a quarter of an hour.');
       load();
     } catch (e) {
-      setError(e.body?.detail || failed);
+      setError(e.body?.detail || 'Couldn’t send a test.');
     } finally {
       setBusy(false);
     }
   }
 
-  const turnOn = () => run(async () => {
-    if ((await Notification.requestPermission()) !== 'granted') throw new Error('denied');
-    const s = await subscribeHere(state.key);
-    await subscribePush(s.toJSON());
-    setHere(s.endpoint);
-  }, Notification.permission === 'denied'
-    ? 'This browser blocks notifications from this site: allow them in its site settings.'
-    : 'Couldn’t turn notifications on here.');
-
-  const turnOff = (s) => run(async () => {
-    if (s.endpoint === here) {
-      await (await ownPush())?.unsubscribe();
-      setHere(null);
-    }
-    await unsubscribePush(s.id);
-  }, 'Couldn’t turn that browser off.');
-
-  const test = () => run(async () => {
-    const { reached } = await testPush();
-    setNote(reached ? `Sent to ${reached} ${reached === 1 ? 'browser' : 'browsers'}.` : 'No browser took it.');
-  }, 'Couldn’t send a test.');
-
-  const subs = state?.subscriptions || [];
-  const on = subs.some((s) => s.endpoint === here);
-
   return (
     <Panel
       title="Notifications"
-      description="The apps notify only what can't wait: Situation's gravest breaking news and Hong Kong's warnings."
-      aside={subs.length > 0 && <button onClick={test} disabled={busy} className="btn-link text-xs">Send a test</button>}
+      description="The apps notify only what can't wait: Situation's gravest breaking news and Hong Kong's warnings. The Home stack phone app collects them every quarter of an hour."
+      aside={<button onClick={test} disabled={busy} className="btn-link text-xs">Send a test</button>}
     >
       {state === null ? (
         !error && <p className="bp-loading">Loading…</p>
       ) : (
         <>
-          {subs.length > 0 && (
-            <ul className="mb-3 divide-y divide-[var(--color-border)]">
-              {subs.map((s) => (
-                <li key={s.id} className="flex items-center justify-between gap-3 py-2 text-sm">
-                  <div>
-                    <div className="font-medium text-[var(--color-text-primary)]">
-                      {device(s.user_agent)}
-                      {s.endpoint === here && <span className="ml-2 text-xs font-normal text-[var(--color-ok)]">this browser</span>}
-                    </div>
-                    <div className="text-xs text-[var(--color-text-muted)]">on since {clock(s.created_at)}</div>
-                  </div>
-                  <button onClick={() => turnOff(s)} disabled={busy} className="btn-link btn-link-danger text-xs">Turn off</button>
-                </li>
-              ))}
-            </ul>
-          )}
-          {!PUSHABLE ? (
-            <p className="mb-3 text-sm text-[var(--color-text-secondary)]">
-              This browser can’t receive notifications. On an iPhone, add this site to the Home Screen and open it from there.
-            </p>
-          ) : !on && (
-            <button onClick={turnOn} disabled={busy} className="btn btn-secondary mb-3">Turn on for this browser</button>
-          )}
+          <p className="mb-3 text-sm text-[var(--color-text-secondary)]">
+            {state.checked ? `Your phone last checked ${clock(state.checked)}.` : 'No phone has checked yet: open the Home stack app and allow its notifications.'}
+          </p>
           {note && <p className="mb-3 text-sm text-[var(--color-text-secondary)]">{note}</p>}
           {state.sent.length > 0 && (
             <details className="text-sm">
               <summary className="cursor-pointer text-[var(--color-text-secondary)]">Recently sent</summary>
               <ul className="mt-2 space-y-1 text-xs">
-                {state.sent.map((n, i) => (
-                  <li key={i} className="flex gap-3">
+                {state.sent.map((n) => (
+                  <li key={n.id} className="flex gap-3">
                     <span className="w-24 shrink-0 text-[var(--color-text-muted)]">{clock(n.sent_at)}</span>
                     <span className="w-16 shrink-0 font-mono text-[var(--color-text-muted)]">{n.app}</span>
-                    <span className="min-w-0 text-[var(--color-text-secondary)]">
-                      {n.title}
-                      {n.reached === 0 && <span className="text-[var(--color-text-muted)]"> · reached nobody</span>}
-                    </span>
+                    <span className="min-w-0 text-[var(--color-text-secondary)]">{n.title}</span>
                   </li>
                 ))}
               </ul>

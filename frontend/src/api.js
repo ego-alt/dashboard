@@ -89,24 +89,12 @@ export async function deleteApiToken(id) {
 
 // ---------- Notifications ----------
 
-/** `{ key, subscriptions, sent }`: the push key, this person's browsers, and the latest sent. */
+/** `{ sent, checked }`: the latest sent, and when this person's phone last collected them. */
 export async function notifications() {
   return apiJson('/notify');
 }
 
-export async function subscribePush(subscription) {
-  return apiJson('/notify/subscriptions', {
-    method: 'POST',
-    headers: { 'Content-Type': 'application/json' },
-    body: JSON.stringify(subscription),
-  });
-}
-
-export async function unsubscribePush(id) {
-  return apiJson(`/notify/subscriptions/${id}`, { method: 'DELETE' });
-}
-
-export async function testPush() {
+export async function testNotification() {
   return apiJson('/notify/test', { method: 'POST' });
 }
 
