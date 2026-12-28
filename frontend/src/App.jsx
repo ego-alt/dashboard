@@ -26,7 +26,7 @@ const PAGES = {
 // Closed-door "sign out" glyph — matches the door icon the calendar/library apps use.
 function DoorIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" aria-hidden>
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden>
       <path
         d="M6 21V5a2 2 0 0 1 2-2h8a2 2 0 0 1 2 2v16M4 21h16"
         stroke="currentColor"
@@ -42,7 +42,7 @@ function DoorIcon() {
 // Power glyph, drawn like the door: shuts the Pi down (admins only).
 function PowerIcon() {
   return (
-    <svg viewBox="0 0 24 24" fill="none" className="h-4 w-4" aria-hidden>
+    <svg viewBox="0 0 24 24" fill="none" className="h-5 w-5" aria-hidden>
       <path
         d="M12 3v8M6.6 6.6a8 8 0 1 0 10.8 0"
         stroke="currentColor"
