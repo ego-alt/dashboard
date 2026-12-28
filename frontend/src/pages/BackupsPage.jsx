@@ -82,16 +82,16 @@ export default function BackupsPage() {
         {!s ? (
           !error && <p className="bp-loading">Loading…</p>
         ) : !s.available ? (
-          <Panel>
+          <Panel title="Last backup">
             <p className="text-sm text-[var(--color-text-muted)]">No backup has run yet.</p>
           </Panel>
         ) : (
           <>
             {problem && <p className="text-sm text-[var(--color-danger)]">{problem(s)}</p>}
-            <section className="bp-card overflow-hidden">
+            <Panel flush title="Last backup">
               <Readings items={readings(s)} />
               <Table columns={COLUMNS} rows={appRows(s)} />
-            </section>
+            </Panel>
           </>
         )}
       </div>

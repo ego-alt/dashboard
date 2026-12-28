@@ -98,7 +98,7 @@ function Usage({ days, apps, metric }) {
     ...METRICS.map((m) => ({ key: m.key, label: m.label, right: true, wide: m.key !== metric.key, className: 'w-24 max-sm:pr-4 sm:w-auto' })),
   ];
   return (
-    <section className="bp-card overflow-hidden">
+    <Panel flush title="Apps">
       <Readings items={METRICS.map((m) => [m.label, m.show(sums[m.key])])} />
       <StackedBars
         days={days}
@@ -113,7 +113,7 @@ function Usage({ days, apps, metric }) {
           rows={[...shown.map((a) => row(a, <><Swatch colour={a.colour} />{a.app}</>)), ...(shown.length > 1 ? [row({ ...sums, app: 'total' }, 'total')] : [])]}
         />
       </div>
-    </section>
+    </Panel>
   );
 }
 
@@ -148,9 +148,9 @@ function Tools({ tools }) {
     ...Object.fromEntries(counts.map((k) => [k, number(t[k])])),
   }));
   return rows.length > 0 && (
-    <section className="bp-card overflow-hidden">
+    <Panel flush title="Tools">
       <Table columns={TOOL_COLUMNS} rows={rows} sort={sort} onSort={setSort} />
-    </section>
+    </Panel>
   );
 }
 
@@ -165,9 +165,9 @@ function ModelServers({ devices }) {
     })),
   );
   return rows.length > 0 && (
-    <section className="bp-card overflow-hidden">
+    <Panel flush title="Servers">
       <Table columns={SERVER_COLUMNS} rows={rows} />
-    </section>
+    </Panel>
   );
 }
 
@@ -218,7 +218,7 @@ export default function ModelsPage() {
             {apps.length ? (
               <Usage days={usage.days.map((d) => day(`${d.date}T12:00:00`))} apps={only.length ? only : apps} metric={METRICS.find((m) => m.key === metric)} />
             ) : (
-              <Panel>
+              <Panel title="Apps">
                 <p className="text-sm text-[var(--color-text-muted)]">No model calls in this period.</p>
               </Panel>
             )}

@@ -55,7 +55,7 @@ function Metrics({ m }) {
 export default function DeviceCard({ name, state, note, metrics, message, stale = false, startOpen = true, children }) {
   const head = ({ open, toggle }) => (
     <div className="@container">
-      <div className="relative flex flex-col gap-3 @2xl:mt-0.5 @2xl:flex-row @2xl:items-center @2xl:gap-6 @2xl:pr-6">
+      <div className="relative flex flex-col gap-3 @2xl:flex-row @2xl:items-center @2xl:gap-6 @2xl:pr-6">
         <button
           onClick={toggle}
           aria-expanded={open}
