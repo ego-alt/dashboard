@@ -2,11 +2,9 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { containerLogs } from '../api';
 import { time } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
+import SidePane from './SidePane.jsx';
 
 const TAIL = 200;
-// Wide screens get a side pane that pushes the page over (see .logs-pane in
-// index.css); narrower ones a full-screen overlay.
-const PANE_QUERY = '(min-width: 1024px)';
 const FOLLOW_MS = 3000;
 
 // Docker prefixes each line with an RFC 3339 timestamp (timestamps=True).
@@ -32,9 +30,7 @@ function parse(text) {
     });
 }
 
-/** The last lines of a log, optionally following new lines: a side pane on
- * desktop (the page moves over; you can keep using it), a full-screen overlay
- * on phones. Escape or × closes it, and on phones a tap outside too.
+/** The last lines of a log in the side pane, optionally following new lines.
  * A container's log by default; pass `title` and `fetchText` for another one
  * (the Deploy tab's deploy logs). */
 export default function LogsDrawer({ container, title, fetchText, onClose }) {
@@ -43,7 +39,6 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
   const [error, setError] = useState('');
   const [follow, setFollow] = useState(false);
   const bodyRef = useRef(null);
-  const panelRef = useRef(null);
   const stick = useRef(true);
 
   const load = useCallback(async () => {
@@ -71,38 +66,14 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
     if (el && stick.current) el.scrollTop = el.scrollHeight;
   }, [lines]);
 
-  // Make room for the pane while it's open.
-  useEffect(() => {
-    document.body.classList.add('logs-pane-open');
-    return () => document.body.classList.remove('logs-pane-open');
-  }, []);
-
-  useEffect(() => {
-    const onKey = (e) => e.key === 'Escape' && onClose();
-    const onDown = (e) => {
-      if (window.matchMedia(PANE_QUERY).matches) return; // a pane, not a modal
-      if (panelRef.current && !panelRef.current.contains(e.target)) onClose();
-    };
-    document.addEventListener('keydown', onKey);
-    document.addEventListener('pointerdown', onDown);
-    return () => {
-      document.removeEventListener('keydown', onKey);
-      document.removeEventListener('pointerdown', onDown);
-    };
-  }, [onClose]);
-
   return (
-    <aside
-      ref={panelRef}
-      aria-label={`Logs for ${name}`}
-      className="logs-pane fixed inset-y-0 right-0 z-40 flex w-full flex-col border-l border-[var(--color-border)] bg-[var(--color-bg-elevated)]"
-    >
-      {/* Same height and rule as the top bar, so the two line up; lighter
-          than the log body below it. */}
-      <header className="flex h-[var(--bar-h)] shrink-0 items-center gap-3 border-b border-[var(--color-border)] px-4">
-        <h3 className="font-mono text-sm lowercase text-[var(--color-text-primary)]">{name}</h3>
-        <span className="hidden text-xs text-[var(--color-text-muted)] sm:inline">last {TAIL} lines</span>
-        <div className="ml-auto flex items-center gap-2">
+    <SidePane
+      label={`Logs for ${name}`}
+      title={<h3 className="font-mono text-sm lowercase text-[var(--color-text-primary)]">{name}</h3>}
+      note={`last ${TAIL} lines`}
+      onClose={onClose}
+      actions={(
+        <>
           <button
             onClick={() => setFollow((f) => !f)}
             className={`btn ${follow ? 'border-[var(--color-ok)] text-[var(--color-ok)]' : 'btn-secondary'}`}
@@ -110,14 +81,10 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
           >
             {follow ? 'Following' : 'Follow'}
           </button>
-          <button onClick={load} className="btn btn-secondary">
-            Refresh
-          </button>
-          <button onClick={onClose} className="btn btn-ghost" aria-label="Close logs" title="Close (Esc)">
-            ×
-          </button>
-        </div>
-      </header>
+          <button onClick={load} className="btn btn-secondary">Refresh</button>
+        </>
+      )}
+    >
       {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
       <div
         ref={bodyRef}
@@ -140,6 +107,6 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
           ))
         )}
       </div>
-    </aside>
+    </SidePane>
   );
 }
