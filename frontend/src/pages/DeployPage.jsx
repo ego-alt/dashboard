@@ -103,12 +103,13 @@ function Name({ a }) {
     : <span className="font-mono text-sm lowercase text-[var(--color-text-primary)]">{a.title}</span>;
 }
 
-/** A device's apps: a row each, or a card each where it's narrow, then a row to add one. */
-function AppTable({ rows, onAdd }) {
+/** A device's apps: a row each, or a card each where it's narrow. */
+function AppTable({ rows }) {
+  if (rows.length === 0) return null;
   return (
     <div className="@container">
       <table className="hidden w-full table-fixed text-sm @4xl:table">
-        {rows.length > 0 && <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
+        <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
           <tr>
             <th className="w-[22%] px-4 py-2 font-medium">App</th>
             <th className="w-[17%] px-3 py-2 font-medium">Running</th>
@@ -116,7 +117,7 @@ function AppTable({ rows, onAdd }) {
             <th className="w-[18%] px-3 py-2 font-medium">Status</th>
             <th className="px-4 py-2"></th>
           </tr>
-        </thead>}
+        </thead>
         <tbody className="divide-y divide-[var(--color-border)]">
           {rows.map(({ a, s, props }) => (
             <tr key={a.name} className="hover:bg-[var(--color-highlight-soft)]">
@@ -132,7 +133,6 @@ function AppTable({ rows, onAdd }) {
               <td className="whitespace-nowrap px-4 py-2 text-right"><Actions {...props} /></td>
             </tr>
           ))}
-          <tr><td colSpan={5} className="p-0"><AddTile row label="Add an app" onClick={onAdd} /></td></tr>
         </tbody>
       </table>
       <ul className="divide-y divide-[var(--color-border)] @4xl:hidden">
@@ -149,7 +149,6 @@ function AppTable({ rows, onAdd }) {
             </div>
           </li>
         ))}
-        <li><AddTile row label="Add an app" onClick={onAdd} /></li>
       </ul>
     </div>
   );
@@ -436,6 +435,7 @@ export default function DeployPage() {
       <Panel
         flush
         collapsible
+        footer={<AddTile row label="Add an app" onClick={() => open('pi')} />}
         title="Raspberry Pi"
         description="Commits that pass CI deploy on their own within 5 minutes; a deploy that doesn't come up healthy is rolled back."
         aside={notice && <span className="text-xs text-[var(--color-text-secondary)]">{notice}</span>}
@@ -445,13 +445,13 @@ export default function DeployPage() {
         {apps === null ? (
           !error && <p className="bp-loading bp-loading-inset">Loading…</p>
         ) : (
-          <AppTable rows={apps.filter((a) => !a.device).map(row)} onAdd={() => open('pi')} />
+          <AppTable rows={apps.filter((a) => !a.device).map(row)} />
         )}
       </Panel>
 
       {devices.map((d) => (
-        <Panel key={d.id} flush collapsible title={d.name} description={`${d.online ? '' : 'Offline. '}Deploys only when you ask: it pulls the latest commit and restarts the app.`}>
-          <AppTable rows={(apps || []).filter((a) => a.device?.id === d.id).map(row)} onAdd={() => open(d.name)} />
+        <Panel key={d.id} flush collapsible footer={<AddTile row label="Add an app" onClick={() => open(d.name)} />} title={d.name} description={`${d.online ? '' : 'Offline. '}Deploys only when you ask: it pulls the latest commit and restarts the app.`}>
+          <AppTable rows={(apps || []).filter((a) => a.device?.id === d.id).map(row)} />
         </Panel>
       ))}
       </div>

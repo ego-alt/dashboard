@@ -6,7 +6,8 @@ import Chevron from './Chevron.jsx';
  * trimmed to its letters (so the space above it matches the space below the
  * content), an optional description and right-hand aside, then the content.
  * `flush` puts the header in a ruled bar and lets the body run edge to edge,
- * for tables. `collapsible` makes the whole header open and close it. Services tiles have their own design and don't use this.
+ * for tables. `collapsible` makes the whole header open and close it; `footer`
+ * stays under the header when it's closed. Services tiles have their own design and don't use this.
  */
 export default function Panel({
   title,
@@ -14,6 +15,7 @@ export default function Panel({
   aside,
   flush = false,
   collapsible = false,
+  footer = null,
   as = 'section',
   className = '',
   children,
@@ -48,6 +50,7 @@ export default function Panel({
         </div>
       )}
       {!shut && children}
+      {footer && <div className="bp-panel-foot">{footer}</div>}
     </Tag>
   );
 }

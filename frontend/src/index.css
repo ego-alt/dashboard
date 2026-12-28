@@ -155,7 +155,10 @@ body {
   padding: var(--space-4);
   border-bottom: 1px solid var(--color-border);
 }
-.bp-panel-shut > .bp-panel-head { margin-bottom: 0; border-bottom: none; }
+.bp-panel-shut > .bp-panel-head { margin-bottom: 0; }
+.bp-panel-shut > .bp-panel-head:last-child { border-bottom: none; }
+.bp-panel-foot { border-top: 1px solid var(--color-border); }
+.bp-panel-head + .bp-panel-foot { border-top: none; }
 
 /* Side pane (container logs). Below 1024px it's a full-screen overlay; from
  * 1024px it runs the window's full height on the right, and the top bar and
