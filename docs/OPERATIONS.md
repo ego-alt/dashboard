@@ -93,7 +93,7 @@ Data is found by convention, so a new app is covered without editing anything: e
 | Each app's private settings | `<repo>/.env` |
 | Apps on other devices | `data/devices/<device>/<app>.tar`, which the device sends every 6 hours ([APPS.md](APPS.md#apps-on-a-device)) |
 | The phone apps' signing keys | `~/keys/`: without them, phones refuse every update |
-| Books and music | `/mnt/backup/books`, `/mnt/backup/tapes` |
+| Books and music | wherever the dashboard's `.env` points: `FOLDER_BOOKS`, `FOLDER_MUSIC` ([APPS.md](APPS.md#homestacktoml)) |
 
 **Left out:** comics, by choice; folders named `cache`, `thumbs` or `covers`, and the phone apps' APKs, which can all be made or fetched again.
 
@@ -179,7 +179,7 @@ Two things aren't in the bucket and must come from your own offline copy: the **
    sudo mv gcs-sa.json /etc/restic/
    openssl rand -base64 32 | sudo tee /etc/restic/password >/dev/null
    sudo cp scripts/restic-backup.env.example /etc/restic/home-stack.env
-   sudo nano /etc/restic/home-stack.env                # the bucket, the project, the folders
+   sudo nano /etc/restic/home-stack.env                # the bucket, the project, the retention
    sudo chmod 600 /etc/restic/*
    ```
 
