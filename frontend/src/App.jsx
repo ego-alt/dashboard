@@ -71,7 +71,7 @@ function PowerButton() {
   return (
     <>
       {(state === 'sent' || state === 'failed') && (
-        <span className="text-sm text-[var(--color-text-muted)]">{state === 'sent' ? 'Shutting down…' : "Couldn't shut down"}</span>
+        <span className="bp-bar-text text-sm text-[var(--color-text-muted)]">{state === 'sent' ? 'Shutting down…' : "Couldn't shut down"}</span>
       )}
       <button
         onClick={shutDown}
@@ -114,7 +114,7 @@ function TopBar() {
         </nav>
         <Freshness />
         <div className="ml-auto flex items-center gap-3">
-          <span className="text-sm text-[var(--color-text-muted)]">
+          <span className="bp-bar-text text-sm text-[var(--color-text-muted)]">
             {user?.display_name || user?.username}
           </span>
           {user?.is_admin && <PowerButton />}

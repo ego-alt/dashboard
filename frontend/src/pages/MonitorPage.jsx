@@ -13,7 +13,7 @@ import { PROBLEM_RANK } from '../lib/state';
 import { age, cpuText, fmtMem, secondsSince, sentence } from '../lib/format';
 import { useKept } from '../lib/useKept';
 import { useNow, usePoll } from '../lib/usePoll';
-import { useLive } from '../lib/live.jsx';
+import { useStale } from '../lib/live.jsx';
 
 const POLL_MS = 5000;
 // On first load, take a second sample this soon after the first so CPU%
@@ -57,7 +57,7 @@ export default function MonitorPage() {
   const { pathname, searchParams } = useAddress();
   const [containers, setContainers] = useKept('monitor.containers', null);
   const [error, setError] = useState('');
-  const { stale } = useLive();
+  const stale = useStale();
   const [pending, setPending] = useState({}); // id → verb in flight
   const [notice, setNotice] = useState('');
   const [uptime24, setUptime24] = useKept('monitor.uptime24', null);

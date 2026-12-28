@@ -51,7 +51,6 @@
   --radius-pill: 9999px;
   --text-xs: 0.75rem;
   --text-sm: 0.875rem;
-  --text-mono-sm: 0.8125rem;
   --text-base: 1rem;
   --text-lg: 1.25rem;
   --font-sans: 'Inter', Arial, Helvetica, sans-serif;
@@ -193,7 +192,7 @@ body {
   background: var(--color-bg-chrome);
 }
 /* Its words, and a page's tabs, placed by their letters, not by each font's spacing, which differs by device. */
-.bp-topbar :is(.bp-brand, .bp-nav-link, .bp-fresh, .text-sm), .bp-tab { text-box: trim-both cap alphabetic; }
+.bp-topbar :is(.bp-brand, .bp-nav-link, .bp-fresh, .bp-bar-text), .bp-tab { text-box: trim-both cap alphabetic; }
 /* Phones: the page nav along the bottom, parted from the page by the same hairline. */
 .bp-bottombar {
   border-top: 1px solid var(--color-border);
@@ -266,7 +265,7 @@ body {
 .bp-mark { display: inline-block; width: 0.5rem; height: 0.5rem; flex-shrink: 0; }
 /* When the dashboard last answered, in the top bar after the pages: mono figures, quiet until it's offline. */
 .bp-fresh { display: inline-flex; align-items: center; gap: var(--space-2);
-  font-family: var(--font-mono); font-size: var(--text-mono-sm); line-height: 1.25rem; color: var(--color-text-muted); white-space: nowrap; }
+  font-family: var(--font-mono); font-size: 0.8125rem; line-height: 1.25rem; color: var(--color-text-muted); white-space: nowrap; }
 /* Bare text actions for table rows and inline lists (Monitor, Users, Settings). */
 .btn-link { background: none; border: none; padding: 0; font: inherit; white-space: nowrap; cursor: pointer; color: var(--color-text-secondary); transition: color 0.2s ease; }
 .btn-link:hover:not(:disabled) { color: var(--color-text-primary); text-decoration: underline; }

@@ -1,10 +1,11 @@
-import { useLive } from '../lib/live.jsx';
+import { useLastAnswer, useStale } from '../lib/live.jsx';
 import { time } from '../lib/format';
 import { StateDot } from './Status.jsx';
 
 /** In the top bar on every page: a square mark and when the dashboard last answered. */
 export default function Freshness() {
-  const { stale, at } = useLive();
+  const { at } = useLastAnswer();
+  const stale = useStale();
   return (
     <span className="bp-fresh" aria-live="polite" title={stale ? 'The dashboard isn’t answering.' : 'When the dashboard last answered.'}>
       <StateDot state={stale ? 'down' : 'up'} />

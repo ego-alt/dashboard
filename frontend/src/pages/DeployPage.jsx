@@ -447,8 +447,7 @@ export default function DeployPage() {
   };
 
   return (
-    <div>
-
+    <>
       <div className="space-y-6">
       <Panel
         flush
@@ -494,6 +493,6 @@ export default function DeployPage() {
           footer={logFor.kind === 'app' && <RemoveApp a={logFor} onRemove={() => { setLogFor(null); run(logFor, removeApp, `Removing ${logFor.name}.`); }} />}
         />
       )}
-    </div>
+    </>
   );
 }
