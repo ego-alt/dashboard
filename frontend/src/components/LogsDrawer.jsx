@@ -128,7 +128,7 @@ export default function LogsDrawer({ container, title, fetchText, onClose }) {
         className="flex-1 overflow-auto bg-[var(--color-bg-inset)] px-4 py-3 font-mono text-xs leading-5"
       >
         {lines === null ? (
-          <p className="text-[var(--color-text-muted)]">Loading…</p>
+          <p className="bp-loading">Loading…</p>
         ) : lines.length === 0 ? (
           <p className="text-[var(--color-text-muted)]">No log lines.</p>
         ) : (

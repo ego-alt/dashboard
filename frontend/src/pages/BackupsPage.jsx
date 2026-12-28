@@ -85,7 +85,7 @@ export default function BackupsPage() {
       <div className="space-y-6">
         {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
         {!s ? (
-          !error && <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+          !error && <p className="bp-loading">Loading…</p>
         ) : !s.available ? (
           <Panel>
             <p className="text-sm text-[var(--color-text-muted)]">No backup has run yet.</p>

@@ -296,7 +296,7 @@ export default function HomePage() {
   }
 
   if (services === null)
-    return <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>;
+    return <p className="bp-loading">Loading…</p>;
 
   return (
     <div>

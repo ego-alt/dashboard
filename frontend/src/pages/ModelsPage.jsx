@@ -210,7 +210,7 @@ export default function ModelsPage() {
       <div className="space-y-6">
         {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
         {!usage ? (
-          !error && <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+          !error && <p className="bp-loading">Loading…</p>
         ) : (
           <>
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">

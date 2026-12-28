@@ -238,6 +238,9 @@ body {
 .btn-ghost     { background: transparent; border-color: transparent; color: var(--color-text-muted); padding: var(--control-py); font-size: var(--text-base); }
 .btn-ghost:hover:not(:disabled) { color: var(--color-text-primary); }
 /* Bare text actions for table rows and inline lists (Monitor, Users, Settings). */
+/* What a page or a card says until its data is in: one size and colour everywhere. */
+.bp-loading { font-size: var(--text-sm); color: var(--color-text-muted); }
+.bp-loading-inset { padding: var(--space-6) var(--space-4); }
 /* The square mark a state or a reading is shown with. */
 .bp-mark { display: inline-block; width: 0.5rem; height: 0.5rem; flex-shrink: 0; }
 /* A page's freshness, at the right of its bar: mono figures, quiet until it's stale. */

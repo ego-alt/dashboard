@@ -366,7 +366,7 @@ export default function DeployPage() {
         {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
         {githubProblem && <p className="px-4 pt-3 text-sm text-[var(--color-warn)]">{githubProblem}</p>}
         {apps === null ? (
-          <p className="px-4 py-6 text-[var(--color-text-muted)]">{error ? '' : 'Loading…'}</p>
+          !error && <p className="bp-loading bp-loading-inset">Loading…</p>
         ) : (
           <AppTable rows={apps.filter((a) => !a.device).map(row)} />
         )}

@@ -229,7 +229,7 @@ export default function MonitorPage() {
         {notice && <p className="px-4 pt-3 text-sm text-[var(--color-text-secondary)]" aria-live="polite">{notice}</p>}
         {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
         {containers === null ? (
-          <p className="px-4 py-6 text-[var(--color-text-muted)]">{error ? '' : 'Loading containers…'}</p>
+          !error && <p className="bp-loading bp-loading-inset">Loading…</p>
         ) : sorted.length === 0 ? (
           <p className="px-4 py-6 text-center text-[var(--color-text-muted)]">No containers</p>
         ) : (

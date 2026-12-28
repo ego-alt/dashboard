@@ -437,7 +437,7 @@ function SessionsSection() {
       }
     >
       {sessions === null ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+        <p className="bp-loading">Loading…</p>
       ) : (
         <ul className="mb-3 divide-y divide-[var(--color-border)]">
           {(showAll ? sessions : sessions.slice(0, SESSIONS_SHOWN)).map((s) => (
@@ -588,7 +588,7 @@ function ApiTokensSection() {
       )}
 
       {tokens === null ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Loading…</p>
+        <p className="bp-loading">Loading…</p>
       ) : tokens.length === 0 ? (
         <p className="mb-3 text-sm text-[var(--color-text-muted)]">No tokens yet.</p>
       ) : (
