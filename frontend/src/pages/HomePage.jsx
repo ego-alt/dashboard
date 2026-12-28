@@ -192,7 +192,7 @@ function PhoneSheet({ a, onClose, onRemoved }) {
         <div className="flex items-start gap-4">
           <ServiceIcon iconUrl={a.icon_url} accent={a.accent} name={a.title} slug={a.name} large />
           <div className="min-w-0 flex-1">
-            <h2 id="app-sheet-title" className="text-base font-medium text-[var(--color-text-primary)]">{a.title}</h2>
+            <h2 id="app-sheet-title" className="bp-panel-title">{a.title}</h2>
             {a.description && <p className="mt-1 text-sm text-[var(--color-text-secondary)]">{a.description}</p>}
           </div>
           <button type="button" className="btn btn-ghost -mr-2 -mt-2" onClick={onClose} aria-label="Close">×</button>

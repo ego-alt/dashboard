@@ -49,6 +49,7 @@
   --radius-md: 8px;
   --radius-lg: 16px;
   --radius-pill: 9999px;
+  --text-xs: 0.75rem;
   --text-sm: 0.875rem;
   --text-base: 1rem;
   --text-lg: 1.25rem;
@@ -147,7 +148,7 @@ body {
   gap: var(--space-3);
   height: 0.75rem;
   overflow: visible;
-  font-size: 0.75rem; /* .btn-link sets font: inherit, so links here inherit this */
+  font-size: var(--text-xs); /* .btn-link sets font: inherit, so links here inherit this */
 }
 .bp-panel-flush { padding: 0; overflow: hidden; }
 .bp-panel-flush > .bp-panel-head {
@@ -256,7 +257,7 @@ body {
 .bp-add-row:focus-visible { outline-offset: -2px; }
 /* A command to copy and run elsewhere. */
 .bp-cmd { display: block; margin-top: var(--space-1); padding: var(--space-3); border-radius: var(--radius-sm); word-break: break-all;
-  background: var(--color-bg-inset); font-family: var(--font-mono); font-size: 0.75rem; color: var(--color-text-primary); user-select: all; }
+  background: var(--color-bg-inset); font-family: var(--font-mono); font-size: var(--text-xs); color: var(--color-text-primary); user-select: all; }
 /* What a page or a card says until its data is in: one size and colour everywhere. */
 .bp-loading { font-size: var(--text-sm); color: var(--color-text-muted); }
 .bp-loading-inset { padding: var(--space-6) var(--space-4); }
@@ -264,7 +265,7 @@ body {
 .bp-mark { display: inline-block; width: 0.5rem; height: 0.5rem; flex-shrink: 0; }
 /* When the dashboard last answered, in the top bar after the pages: mono figures, quiet until it's offline. */
 .bp-fresh { display: inline-flex; align-items: center; gap: var(--space-2);
-  font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.25rem; color: var(--color-text-muted); white-space: nowrap; }
+  font-family: var(--font-mono); font-size: var(--text-xs); line-height: 1.25rem; color: var(--color-text-muted); white-space: nowrap; }
 /* Bare text actions for table rows and inline lists (Monitor, Users, Settings). */
 .btn-link { background: none; border: none; padding: 0; font: inherit; white-space: nowrap; cursor: pointer; color: var(--color-text-secondary); transition: color 0.2s ease; }
 .btn-link:hover:not(:disabled) { color: var(--color-text-primary); text-decoration: underline; }

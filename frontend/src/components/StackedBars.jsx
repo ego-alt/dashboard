@@ -29,7 +29,7 @@ export default function StackedBars({ days, series, unit, show, least }) {
     : { right: `calc(${100 - (100 * at) / days.length}% + 4px)` };
 
   return (
-    <div className="px-4 pt-3 pb-4 font-mono text-[11px] text-[var(--color-text-muted)]">
+    <div className="px-4 pt-3 pb-4 font-mono text-xs text-[var(--color-text-muted)]">
       <div>{unit}</div>
       <div className="mt-3 flex gap-3">
         <div className="relative h-60 w-9 shrink-0 text-right" aria-hidden>
