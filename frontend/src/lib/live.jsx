@@ -1,64 +1,39 @@
 import { createContext } from 'preact';
-import { useCallback, useContext, useEffect, useMemo, useRef, useState } from 'preact/hooks';
-import { usePoll } from './usePoll';
+import { useContext, useEffect, useMemo, useState } from 'preact/hooks';
+import { apiJson } from '../api';
+import { lastAnswer, onAnswer } from './answered';
 
+const QUIET_MS = 15000;
 const Live = createContext(null);
 
-/** The page on screen's live data, held once for the app: whether it updates by itself (the top
- * bar pauses it), when it last came in, and whether that's stale: the last try failed, or three
- * polls went by without one. */
+/** Whether the dashboard is answering, held once for the app. Every API call counts, so it asks
+ * on its own only after 15 s with none, and only while the tab is visible. It's `stale` when the
+ * last request didn't reach it, or nothing has come back for three of those spells. */
 export function LiveProvider({ children }) {
-  const [live, setLive] = useState(true);
-  const [page, setPage] = useState(null);   // { at, failed, ms } while a page polls
+  const [heard, setHeard] = useState(lastAnswer);
   const [old, setOld] = useState(false);
-  const at = page?.at ?? null;
-  const ms = page?.ms;
+  useEffect(() => onAnswer(setHeard), []);
   useEffect(() => {
     setOld(false);
-    if (!live || at == null) return undefined;
-    const id = setTimeout(() => setOld(true), at + 3 * ms - Date.now());
-    return () => clearTimeout(id);
-  }, [live, at, ms]);
-  const toggle = useCallback(() => setLive((v) => !v), []);
-  const value = useMemo(
-    () => ({ live, toggle, setLive, setPage, polling: page !== null, at, stale: !!page && (page.failed || old) }),
-    [live, toggle, page, at, old],
-  );
+    const since = heard.at ?? Date.now();
+    const ask = () => { if (!document.hidden) apiJson('/me').catch(() => {}); };
+    const onShow = () => { if (!document.hidden && Date.now() - since >= QUIET_MS) ask(); };
+    const asking = setTimeout(ask, since + QUIET_MS - Date.now());
+    const ageing = setTimeout(() => setOld(true), since + 3 * QUIET_MS - Date.now());
+    document.addEventListener('visibilitychange', onShow);
+    return () => {
+      clearTimeout(asking);
+      clearTimeout(ageing);
+      document.removeEventListener('visibilitychange', onShow);
+    };
+  }, [heard]);
+  const value = useMemo(() => ({ at: heard.at, stale: heard.failed || old }), [heard, old]);
   return <Live.Provider value={value}>{children}</Live.Provider>;
 }
 
-/** The page's live state: `live`, `toggle`, `at`, `stale` and whether a page is `polling`. */
+/** When the dashboard last answered (`at`), and whether that's `stale`. */
 export function useLive() {
   const value = useContext(Live);
   if (!value) throw new Error('useLive must be used inside LiveProvider');
   return value;
-}
-
-/** Call `load` every `ms` while the page is live, and keep the top bar's freshness by whether it
- * resolves or throws. Returns it tracked the same way, to call at other times too; that never
- * throws. With `track: false`, a page's other polls only follow the pause. */
-export function useLivePoll(load, ms, { track = true } = {}) {
-  const { live, setLive, setPage } = useLive();
-  const loadRef = useRef(load);
-  const msRef = useRef(ms);
-  useEffect(() => {
-    loadRef.current = load;
-    msRef.current = ms;
-  });
-  useEffect(() => {
-    if (!track) return undefined;
-    setLive(true);
-    setPage({ at: null, failed: false, ms: msRef.current });
-    return () => setPage(null);
-  }, [track, setLive, setPage]);
-  const run = useCallback(async (...args) => {
-    try {
-      await loadRef.current(...args);
-      if (track) setPage({ at: Date.now(), failed: false, ms: msRef.current });
-    } catch {
-      if (track) setPage((p) => ({ at: p?.at ?? null, failed: true, ms: msRef.current }));
-    }
-  }, [track, setPage]);
-  usePoll(run, ms, live);
-  return run;
 }

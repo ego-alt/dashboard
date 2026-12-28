@@ -1,12 +1,27 @@
 /** Same-origin API helpers (session cookie auth). */
+import { answered } from './lib/answered';
 
 // Fired when a request comes back 401: the session ended (expired, revoked
 // from another device, or the password changed). AuthProvider listens and
 // sends the user to sign in, so no page sits there showing stale data.
 export const AUTH_EXPIRED = 'auth:expired';
 
+/** Fetch with the session cookie, and note whether the dashboard answered: any reply but a
+ * proxy's 5xx, which comes without the dashboard's JSON. */
+async function call(path, options = {}) {
+  let res;
+  try {
+    res = await fetch(path, { credentials: 'include', ...options });
+  } catch (e) {
+    answered(false);
+    throw e;
+  }
+  answered(res.status < 500 || (res.headers.get('content-type') || '').includes('json'));
+  return res;
+}
+
 export async function apiJson(path, options = {}) {
-  const res = await fetch(path, { credentials: 'include', ...options });
+  const res = await call(path, options);
   if (res.status === 401) window.dispatchEvent(new Event(AUTH_EXPIRED));
   if (!res.ok) {
     const err = new Error(res.statusText || `HTTP ${res.status}`);
@@ -24,9 +39,8 @@ export async function apiJson(path, options = {}) {
 
 async function postForm(path, fields) {
   const body = new URLSearchParams(fields);
-  const res = await fetch(path, {
+  const res = await call(path, {
     method: 'POST',
-    credentials: 'include',
     headers: { 'Content-Type': 'application/x-www-form-urlencoded' },
     body,
   });

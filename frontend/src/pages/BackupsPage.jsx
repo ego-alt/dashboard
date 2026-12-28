@@ -6,7 +6,7 @@ import Readings from '../components/Readings.jsx';
 import { StateLabel } from '../components/Status.jsx';
 import Table from '../components/Table.jsx';
 import { ago, sentence } from '../lib/format';
-import { useLivePoll } from '../lib/live.jsx';
+import { usePoll } from '../lib/usePoll';
 import { useKept } from '../lib/useKept';
 
 const POLL_MS = 60_000;
@@ -60,7 +60,7 @@ function appRows(s) {
 export default function BackupsPage() {
   const [s, setStatus] = useKept('backups', null);
   const [error, setError] = useState('');
-  useLivePoll(
+  usePoll(
     () =>
       backupStatus()
         .then((status) => {
@@ -69,7 +69,6 @@ export default function BackupsPage() {
         })
         .catch((e) => {
           setError(sentence(e.body?.detail, 'Couldn’t load the backup status.'));
-          throw e;
         }),
     POLL_MS,
   );

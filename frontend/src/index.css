@@ -262,11 +262,9 @@ body {
 .bp-loading-inset { padding: var(--space-6) var(--space-4); }
 /* The square mark a state or a reading is shown with. */
 .bp-mark { display: inline-block; width: 0.5rem; height: 0.5rem; flex-shrink: 0; }
-/* A page's freshness, in the top bar after the pages: mono figures, quiet until it's stale. */
-.bp-fresh { display: inline-flex; align-items: center; gap: var(--space-2); background: none; border: none; padding: 0;
-  cursor: pointer; font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.25rem; color: var(--color-text-muted); white-space: nowrap; }
-.bp-fresh:hover { color: var(--color-text-primary); }
-.bp-fresh:focus-visible { outline: 2px solid var(--color-accent-hover); outline-offset: 2px; }
+/* When the dashboard last answered, in the top bar after the pages: mono figures, quiet until it's offline. */
+.bp-fresh { display: inline-flex; align-items: center; gap: var(--space-2);
+  font-family: var(--font-mono); font-size: 0.75rem; line-height: 1.25rem; color: var(--color-text-muted); white-space: nowrap; }
 /* Bare text actions for table rows and inline lists (Monitor, Users, Settings). */
 .btn-link { background: none; border: none; padding: 0; font: inherit; white-space: nowrap; cursor: pointer; color: var(--color-text-secondary); transition: color 0.2s ease; }
 .btn-link:hover:not(:disabled) { color: var(--color-text-primary); text-decoration: underline; }

@@ -3,7 +3,7 @@ import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, depl
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import Panel from '../components/Panel.jsx';
 import { ago } from '../lib/format';
-import { useLivePoll } from '../lib/live.jsx';
+import { usePoll } from '../lib/usePoll';
 import AddTile from '../components/AddTile.jsx';
 import SidePane, { PANE_QUERY } from '../components/SidePane.jsx';
 import { StateDot } from '../components/Status.jsx';
@@ -396,7 +396,7 @@ export default function DeployPage() {
       setError('');
     } catch (e) {
       setError(e.body?.detail || 'Couldn’t load the deploy status.');
-      throw e;
+      return;
     }
     if (r.apps.every((a) => a.latest) || asking.current) return;
     asking.current = true;
@@ -415,14 +415,14 @@ export default function DeployPage() {
 
   // Faster while something is on its way out.
   const active = (apps || []).some((a) => a.queued || a.pi?.state === 'deploying' || (a.kind === 'app' && !a.container));
-  const reload = useLivePoll(load, active ? 5000 : 30000);
+  usePoll(load, active ? 5000 : 30000);
 
   async function run(a, fn, message) {
     setBusy((b) => ({ ...b, [a.name]: true }));
     try {
       await fn(a.name);
       setNotice(message);
-      await reload();
+      await load();
     } catch (e) {
       setNotice(e.body?.detail || 'That didn’t work.');
     } finally {
@@ -481,7 +481,7 @@ export default function DeployPage() {
           onAdded={(name, phone) => {
             setAdding(null);
             setNotice(phone ? `Added ${name} to Phone apps on Services.` : `Added ${name}. The Pi is cloning and building it.`);
-            reload();
+            load();
           }}
         />
       )}

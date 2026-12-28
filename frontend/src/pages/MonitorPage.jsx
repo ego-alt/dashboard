@@ -13,7 +13,7 @@ import { PROBLEM_RANK } from '../lib/state';
 import { age, cpuText, fmtMem, secondsSince, sentence } from '../lib/format';
 import { useKept } from '../lib/useKept';
 import { useNow, usePoll } from '../lib/usePoll';
-import { useLive, useLivePoll } from '../lib/live.jsx';
+import { useLive } from '../lib/live.jsx';
 
 const POLL_MS = 5000;
 // On first load, take a second sample this soon after the first so CPU%
@@ -105,10 +105,9 @@ export default function MonitorPage() {
       setError('');
     } catch (err) {
       setError(sentence(err.body?.detail, 'Couldn’t reach the dashboard.'));
-      throw err;
     }
   }, [prevRef, setContainers]);
-  const sample = useLivePoll(sampleStats, POLL_MS);
+  usePoll(sampleStats, POLL_MS);
 
   // Fast first paint: metadata before the per-container stats, then a warm
   // second read so CPU% shows within a second, not after 5 s.
@@ -116,11 +115,11 @@ export default function MonitorPage() {
     apiJson('/containers')
       .then((rows) => setContainers((cur) => cur ?? rows))
       .catch(() => {});
-    const id = setTimeout(sample, WARM_MS);
+    const id = setTimeout(sampleStats, WARM_MS);
     return () => clearTimeout(id);
-  }, [sample, setContainers]);
+  }, [sampleStats, setContainers]);
 
-  useLivePoll(
+  usePoll(
     () =>
       apiJson('/stats/system')
         .then((h) => {
@@ -129,7 +128,6 @@ export default function MonitorPage() {
         })
         .catch(() => setHostError('Couldn’t load the Pi’s readings.')),
     POLL_MS,
-    { track: false },
   );
   const loadDevices = useCallback(
     () =>
@@ -141,7 +139,7 @@ export default function MonitorPage() {
         .catch(() => setDevicesError('Couldn’t load the other devices.')),
     [setDevices],
   );
-  useLivePoll(loadDevices, DEVICES_POLL_MS, { track: false });
+  usePoll(loadDevices, DEVICES_POLL_MS);
   usePoll(
     () => uptime(1).then(setUptime24).catch(() => {}),
     UPTIME_POLL_MS,

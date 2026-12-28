@@ -2,23 +2,14 @@ import { useLive } from '../lib/live.jsx';
 import { time } from '../lib/format';
 import { StateDot } from './Status.jsx';
 
-/** In the top bar, while the page updates by itself: a square mark and when its data last came
- * in. A click pauses or resumes the page. */
+/** In the top bar on every page: a square mark and when the dashboard last answered. */
 export default function Freshness() {
-  const { polling, live, stale, at, toggle } = useLive();
-  if (!polling) return null;
-  const [state, word] = stale ? ['down', 'stale'] : live ? ['up', ''] : ['idle', 'paused'];
+  const { stale, at } = useLive();
   return (
-    <button
-      type="button"
-      onClick={toggle}
-      className="bp-fresh"
-      aria-live="polite"
-      title={live ? 'Updating by itself. Click to pause.' : 'Paused. Click to resume.'}
-    >
-      <StateDot state={state} />
-      {word && <span className={stale ? 'text-[var(--color-danger)]' : ''}>{word}</span>}
+    <span className="bp-fresh" aria-live="polite" title={stale ? 'The dashboard isn’t answering.' : 'When the dashboard last answered.'}>
+      <StateDot state={stale ? 'down' : 'up'} />
+      {stale && <span className="text-[var(--color-danger)]">offline</span>}
       <span>{time(at, { seconds: true }) || '--:--:--'}</span>
-    </button>
+    </span>
   );
 }

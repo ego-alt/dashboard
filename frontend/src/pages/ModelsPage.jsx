@@ -8,7 +8,7 @@ import StackedBars, { Swatch } from '../components/StackedBars.jsx';
 import { StateLabel } from '../components/Status.jsx';
 import Table from '../components/Table.jsx';
 import { day } from '../lib/format';
-import { useLivePoll } from '../lib/live.jsx';
+import { usePoll } from '../lib/usePoll';
 import { useKept } from '../lib/useKept';
 
 const POLL_MS = 60_000;
@@ -186,16 +186,15 @@ export default function ModelsPage() {
       setUsage(u);
       setDevices(d);
       setError('');
-    } catch (e) {
+    } catch {
       setError('Couldn’t load the models’ numbers.');
-      throw e;
     }
   }
-  const reload = useLivePoll(load, POLL_MS);
+  usePoll(load, POLL_MS);
 
   function choose(days) {
     setPeriod(Number(days));
-    reload(Number(days));
+    load(Number(days));
   }
 
   const apps = usage ? byApp(usage, usage.prices.find((p) => p.id === against)) : [];
