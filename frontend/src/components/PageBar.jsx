@@ -49,7 +49,7 @@ export default function PageBar({ tabs, label, fresh }) {
           </NavLink>
         ))}
       </nav>
-      {fresh && <div className="pb-2.5"><Freshness fresh={fresh} /></div>}
+      {fresh && <div className="py-2"><Freshness fresh={fresh} /></div>}
     </div>
   );
 }
