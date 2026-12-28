@@ -7,7 +7,8 @@ import Chevron from './Chevron.jsx';
  * content), an optional description and right-hand aside, then the content.
  * `flush` puts the header in a ruled bar and lets the body run edge to edge,
  * for tables. `collapsible` makes the whole header open and close it; `footer`
- * stays under the header when it's closed. Services tiles have their own design and don't use this.
+ * stays under the header when it's closed, and `head({ open, toggle })` draws a header of
+ * its own in place of the title row (Monitor's device cards). Services tiles have their own design and don't use this.
  */
 export default function Panel({
   title,
@@ -16,6 +17,7 @@ export default function Panel({
   flush = false,
   collapsible = false,
   startOpen = true,
+  head = null,
   footer = null,
   as = 'section',
   className = '',
@@ -28,7 +30,7 @@ export default function Panel({
   const shut = collapsible && !open;
   return (
     <Tag className={`bp-card bp-panel ${flush ? 'bp-panel-flush' : ''} ${shut ? 'bp-panel-shut' : ''} ${className}`} {...rest}>
-      {(title || aside) && (
+      {head ? <div className="bp-panel-head relative">{head({ open, toggle })}</div> : (title || aside) && (
         <div className={`bp-panel-head ${collapsible ? 'relative' : ''}`}>
           <div className="bp-panel-row">
             {title && (

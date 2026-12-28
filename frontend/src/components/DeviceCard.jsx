@@ -1,5 +1,5 @@
-import { useState } from 'preact/hooks';
 import Chevron from './Chevron.jsx';
+import Panel from './Panel.jsx';
 import { StateDot } from './Status.jsx';
 
 // Bars go amber, then red, so a filling disk reads at a glance.
@@ -53,29 +53,26 @@ function Metrics({ m }) {
  * show its services. Every device uses it, however it's read.
  */
 export default function DeviceCard({ name, state, note, metrics, message, stale = false, startOpen = true, children }) {
-  const [open, setOpen] = useState(startOpen);
-  return (
-    <section className="bp-card overflow-hidden">
-      <div className="@container px-4 py-3">
-        <div className="relative flex flex-col gap-3 @2xl:mt-0.5 @2xl:flex-row @2xl:items-center @2xl:gap-6 @2xl:pr-6">
-          <button
-            onClick={() => setOpen((o) => !o)}
-            aria-expanded={open}
-            className="flex shrink-0 cursor-pointer items-start gap-3 text-left after:absolute after:inset-0 @2xl:w-48"
-          >
-            <span className="flex h-5 items-center"><StateDot state={state} /></span>
-            <span className="min-w-0 flex-1">
-              <span className="block truncate font-semibold leading-5 text-[var(--color-text-primary)]">{name}</span>
-              <span className="block text-xs text-[var(--color-text-secondary)]">{note}</span>
-            </span>
-            <Chevron open={open} className="@2xl:absolute @2xl:right-0 @2xl:top-1/2 @2xl:-translate-y-1/2" />
-          </button>
-          <div className={`min-w-0 flex-1 transition-opacity ${stale ? 'opacity-50' : ''}`}>
-            {metrics ? <Metrics m={metrics} /> : <p className="text-sm text-[var(--color-text-secondary)]">{message}</p>}
-          </div>
+  const head = ({ open, toggle }) => (
+    <div className="@container">
+      <div className="relative flex flex-col gap-3 @2xl:mt-0.5 @2xl:flex-row @2xl:items-center @2xl:gap-6 @2xl:pr-6">
+        <button
+          onClick={toggle}
+          aria-expanded={open}
+          className="flex shrink-0 cursor-pointer items-start gap-3 text-left after:absolute after:inset-0 @2xl:w-48"
+        >
+          <span className="flex h-5 items-center"><StateDot state={state} /></span>
+          <span className="min-w-0 flex-1">
+            <span className="block truncate font-semibold leading-5 text-[var(--color-text-primary)]">{name}</span>
+            <span className="block text-xs text-[var(--color-text-secondary)]">{note}</span>
+          </span>
+          <Chevron open={open} className="@2xl:absolute @2xl:right-0 @2xl:top-1/2 @2xl:-translate-y-1/2" />
+        </button>
+        <div className={`min-w-0 flex-1 transition-opacity ${stale ? 'opacity-50' : ''}`}>
+          {metrics ? <Metrics m={metrics} /> : <p className="text-sm text-[var(--color-text-secondary)]">{message}</p>}
         </div>
       </div>
-      {open && <div className="border-t border-[var(--color-border)]">{children}</div>}
-    </section>
+    </div>
   );
+  return <Panel flush collapsible startOpen={startOpen} head={head}>{children}</Panel>;
 }
