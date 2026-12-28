@@ -5,6 +5,7 @@ import Panel from '../components/Panel.jsx';
 import { ago } from '../lib/format';
 import { useFreshness, usePoll } from '../lib/usePoll';
 import PageBar from '../components/PageBar.jsx';
+import AddTile from '../components/AddTile.jsx';
 import { useKept } from '../lib/useKept';
 
 const short = (sha) => (sha ? sha.slice(0, 7) : '');
@@ -340,22 +341,9 @@ export default function DeployPage() {
 
   return (
     <div>
-      <PageBar
-        fresh={fresh}
-        aside={!adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add an app</button>}
-      />
+      <PageBar fresh={fresh} />
 
       <div className="space-y-6">
-      {adding && (
-        <AddApp
-          onClose={() => setAdding(false)}
-          onAdded={(name, phone) => {
-            setAdding(false);
-            setNotice(phone ? `Added ${name} to Phone apps on Services.` : `Added ${name}. The Pi is cloning and building it.`);
-            load();
-          }}
-        />
-      )}
 
       <Panel
         flush
@@ -377,6 +365,18 @@ export default function DeployPage() {
           <AppTable rows={apps.filter((a) => a.device?.name === name).map(row)} />
         </Panel>
       ))}
+      {adding ? (
+        <AddApp
+          onClose={() => setAdding(false)}
+          onAdded={(name, phone) => {
+            setAdding(false);
+            setNotice(phone ? `Added ${name} to Phone apps on Services.` : `Added ${name}. The Pi is cloning and building it.`);
+            load();
+          }}
+        />
+      ) : (
+        <AddTile label="Add an app" onClick={() => setAdding(true)} />
+      )}
       </div>
 
       {logFor && (

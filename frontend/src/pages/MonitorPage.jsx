@@ -4,6 +4,7 @@ import { apiJson, containerAction, deviceLogs, listDevices, uptime } from '../ap
 import { useAuth } from '../auth.jsx';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import AddDevice from '../components/AddDevice.jsx';
+import AddTile from '../components/AddTile.jsx';
 import DeviceCard from '../components/DeviceCard.jsx';
 import PageBar, { MONITOR } from '../components/PageBar.jsx';
 import ReportedDevice from '../components/ReportedDevice.jsx';
@@ -213,11 +214,9 @@ export default function MonitorPage() {
         tabs={MONITOR}
         label="Monitor"
         fresh={fresh}
-        aside={isAdmin && !adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add a device</button>}
       />
 
       <div className="space-y-6">
-      {adding && <AddDevice onAdded={loadDevices} onClose={() => setAdding(false)} />}
       <DeviceCard
         name="Raspberry Pi"
         state={piState}
@@ -243,6 +242,9 @@ export default function MonitorPage() {
       {devices.map((d) => (
         <ReportedDevice key={d.id} device={d} uptime={uptime24} now={now} startOpen={devices.length < 4} onChange={loadDevices} onLogs={openDeviceLogs} />
       ))}
+      {isAdmin && (adding
+        ? <AddDevice onAdded={loadDevices} onClose={() => setAdding(false)} />
+        : <AddTile label="Add a device" onClick={() => setAdding(true)} />)}
       </div>
 
       {logsFor && <LogsDrawer container={logsFor} onClose={closeLogs} />}

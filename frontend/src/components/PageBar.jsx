@@ -28,16 +28,12 @@ function Freshness({ fresh }) {
   );
 }
 
-/**
- * The bar at the top of every admin page: its tabs, if it has any, then how fresh its data is
- * and the page's own action (beside the tabs, under them on phones).
- */
-export default function PageBar({ tabs, label, fresh, aside }) {
+/** The bar at the top of every admin page: its tabs, if it has any, and how fresh its data is. */
+export default function PageBar({ tabs, label, fresh }) {
   return (
-    <div className="mb-4 border-[var(--color-border)] sm:flex sm:h-11 sm:items-end sm:border-b">
-      {!tabs ? <div className="hidden flex-1 sm:block" /> : (
-      <nav aria-label={label} className="flex flex-1 gap-6 border-b border-[var(--color-border)] sm:border-b-0">
-        {tabs.map((t) => (
+    <div className="mb-4 flex h-11 items-end gap-3 border-b border-[var(--color-border)]">
+      <nav aria-label={label} className="flex flex-1 gap-6">
+        {(tabs || []).map((t) => (
           <NavLink
             key={t.to}
             to={t.to}
@@ -53,13 +49,7 @@ export default function PageBar({ tabs, label, fresh, aside }) {
           </NavLink>
         ))}
       </nav>
-      )}
-      {(fresh || aside) && (
-        <div className={`flex items-center justify-between gap-3 sm:pt-0 sm:pb-2 ${tabs ? 'pt-3' : ''}`}>
-          {fresh && <Freshness fresh={fresh} />}
-          {aside}
-        </div>
-      )}
+      {fresh && <div className="pb-2.5"><Freshness fresh={fresh} /></div>}
     </div>
   );
 }
