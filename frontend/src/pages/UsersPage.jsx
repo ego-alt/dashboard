@@ -215,57 +215,55 @@ export default function UsersPage() {
     <div>
       {error && <p className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
 
-      <Panel
-        as="form"
-        onSubmit={onCreate}
-        className="mb-6 flex flex-col gap-3 sm:flex-row sm:items-end"
-      >
-        <label className={fieldCls}>
-          Username
-          <input
-            required
-            value={form.username}
-            onInput={(e) => setForm({ ...form, username: e.target.value })}
-            className={inputCls}
-          />
-        </label>
-        <label className={fieldCls}>
-          Display name
-          <input
-            value={form.display_name}
-            onInput={(e) => setForm({ ...form, display_name: e.target.value })}
-            className={inputCls}
-          />
-        </label>
-        <label className={fieldCls}>
-          Password
-          <input
-            required
-            type="password"
-            value={form.password}
-            onInput={(e) => setForm({ ...form, password: e.target.value })}
-            className={inputCls}
-          />
-        </label>
-        <div className="flex items-center justify-between sm:contents">
-          <label className="flex flex-col text-xs text-[var(--color-text-muted)]">
-            <span aria-hidden="true" className="hidden sm:block">&nbsp;</span>
-            <span className="flex h-[30px] items-center gap-2 text-sm text-[var(--color-text-secondary)] sm:mt-1">
-              <input
-                type="checkbox"
-                checked={form.is_admin}
-                onChange={(e) => setForm({ ...form, is_admin: e.target.checked })}
-              />
-              Admin
-            </span>
+      <Panel as="form" onSubmit={onCreate} title="Add a user" className="mb-6">
+        <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
+          <label className={fieldCls}>
+            Username
+            <input
+              required
+              value={form.username}
+              onInput={(e) => setForm({ ...form, username: e.target.value })}
+              className={inputCls}
+            />
           </label>
-          <button
-            type="submit"
-            disabled={creating}
-            className="btn btn-primary"
-          >
-            {creating ? 'Adding…' : 'Add user'}
-          </button>
+          <label className={fieldCls}>
+            Display name
+            <input
+              value={form.display_name}
+              onInput={(e) => setForm({ ...form, display_name: e.target.value })}
+              className={inputCls}
+            />
+          </label>
+          <label className={fieldCls}>
+            Password
+            <input
+              required
+              type="password"
+              value={form.password}
+              onInput={(e) => setForm({ ...form, password: e.target.value })}
+              className={inputCls}
+            />
+          </label>
+          <div className="flex items-center justify-between sm:contents">
+            <label className="flex flex-col text-xs text-[var(--color-text-muted)]">
+              <span aria-hidden="true" className="hidden sm:block">&nbsp;</span>
+              <span className="flex h-[30px] items-center gap-2 text-sm text-[var(--color-text-secondary)] sm:mt-1">
+                <input
+                  type="checkbox"
+                  checked={form.is_admin}
+                  onChange={(e) => setForm({ ...form, is_admin: e.target.checked })}
+                />
+                Admin
+              </span>
+            </label>
+            <button
+              type="submit"
+              disabled={creating}
+              className="btn btn-primary"
+            >
+              {creating ? 'Adding…' : 'Add user'}
+            </button>
+          </div>
         </div>
       </Panel>
 
@@ -290,7 +288,7 @@ export default function UsersPage() {
         </p>
       )}
 
-      <Panel flush>
+      <Panel flush title="Accounts">
         {/* Desktop table. */}
         <table className="hidden min-w-full text-sm sm:table">
           <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
