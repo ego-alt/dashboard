@@ -12,7 +12,8 @@ import ServiceTable from '../components/ServiceTable.jsx';
 import { PROBLEM_RANK } from '../lib/state';
 import { age, cpuText, fmtMem, secondsSince, sentence } from '../lib/format';
 import { useKept } from '../lib/useKept';
-import { useFreshness, useNow, usePoll } from '../lib/usePoll';
+import { useNow, usePoll } from '../lib/usePoll';
+import { useLive, useLivePoll } from '../lib/live.jsx';
 
 const POLL_MS = 5000;
 // On first load, take a second sample this soon after the first so CPU%
@@ -56,8 +57,7 @@ export default function MonitorPage() {
   const { pathname, searchParams } = useAddress();
   const [containers, setContainers] = useKept('monitor.containers', null);
   const [error, setError] = useState('');
-  const fresh = useFreshness(POLL_MS);
-  const { live, done, fail } = fresh;
+  const { stale } = useLive();
   const [pending, setPending] = useState({}); // id → verb in flight
   const [notice, setNotice] = useState('');
   const [uptime24, setUptime24] = useKept('monitor.uptime24', null);
@@ -102,13 +102,13 @@ export default function MonitorPage() {
         ),
       };
       setContainers(rows);
-      done();
       setError('');
     } catch (err) {
-      fail();
       setError(sentence(err.body?.detail, 'Couldn’t reach the dashboard.'));
+      throw err;
     }
-  }, [prevRef, setContainers, done, fail]);
+  }, [prevRef, setContainers]);
+  const sample = useLivePoll(sampleStats, POLL_MS);
 
   // Fast first paint: metadata before the per-container stats, then a warm
   // second read so CPU% shows within a second, not after 5 s.
@@ -116,12 +116,11 @@ export default function MonitorPage() {
     apiJson('/containers')
       .then((rows) => setContainers((cur) => cur ?? rows))
       .catch(() => {});
-    const id = setTimeout(sampleStats, WARM_MS);
+    const id = setTimeout(sample, WARM_MS);
     return () => clearTimeout(id);
-  }, [sampleStats, setContainers]);
+  }, [sample, setContainers]);
 
-  usePoll(sampleStats, POLL_MS, live);
-  usePoll(
+  useLivePoll(
     () =>
       apiJson('/stats/system')
         .then((h) => {
@@ -130,7 +129,7 @@ export default function MonitorPage() {
         })
         .catch(() => setHostError('Couldn’t load the Pi’s readings.')),
     POLL_MS,
-    live,
+    { track: false },
   );
   const loadDevices = useCallback(
     () =>
@@ -142,7 +141,7 @@ export default function MonitorPage() {
         .catch(() => setDevicesError('Couldn’t load the other devices.')),
     [setDevices],
   );
-  usePoll(loadDevices, DEVICES_POLL_MS, live);
+  useLivePoll(loadDevices, DEVICES_POLL_MS, { track: false });
   usePoll(
     () => uptime(1).then(setUptime24).catch(() => {}),
     UPTIME_POLL_MS,
@@ -210,7 +209,7 @@ export default function MonitorPage() {
 
   return (
     <div>
-      <PageBar tabs={MONITOR} fresh={fresh} />
+      <PageBar tabs={MONITOR} />
 
       <div className="space-y-6">
       <DeviceCard
@@ -219,7 +218,7 @@ export default function MonitorPage() {
         note={containers ? `${upCount} of ${sorted.length} up` : 'Loading…'}
         metrics={host}
         message={hostError || 'Loading…'}
-        stale={fresh.stale || !!hostError}
+        stale={stale || !!hostError}
       >
         {notice && <p className="px-4 pt-3 text-sm text-[var(--color-text-secondary)]" aria-live="polite">{notice}</p>}
         {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
@@ -228,7 +227,7 @@ export default function MonitorPage() {
         ) : sorted.length === 0 ? (
           <p className="px-4 py-6 text-center text-[var(--color-text-muted)]">No containers</p>
         ) : (
-          <div className={`transition-opacity ${fresh.stale ? 'opacity-50' : ''}`}>
+          <div className={`transition-opacity ${stale ? 'opacity-50' : ''}`}>
             <ServiceTable rows={sorted.map(row)} uptime={uptime24} />
           </div>
         )}

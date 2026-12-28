@@ -3,9 +3,8 @@ import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, depl
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import Panel from '../components/Panel.jsx';
 import { ago } from '../lib/format';
-import { useFreshness, usePoll } from '../lib/usePoll';
+import { useLivePoll } from '../lib/live.jsx';
 import AddTile from '../components/AddTile.jsx';
-import PageBar from '../components/PageBar.jsx';
 import SidePane, { PANE_QUERY } from '../components/SidePane.jsx';
 import { StateDot } from '../components/Status.jsx';
 import { useKept } from '../lib/useKept';
@@ -385,8 +384,6 @@ export default function DeployPage() {
   const [checking, setChecking] = useState(false);
   const [devices, setDevices] = useKept('deploy.devices', []);
   const asking = useRef(false);
-  const fresh = useFreshness(30000);
-  const { done, fail } = fresh;
 
   // The Pi's side first (instant), then GitHub's (seconds when not cached).
   const load = useCallback(async () => {
@@ -397,11 +394,9 @@ export default function DeployPage() {
       setDevices(r.devices || []);
       setGithubProblem(r.github_problem || '');
       setError('');
-      done();
     } catch (e) {
       setError(e.body?.detail || 'Couldn’t load the deploy status.');
-      fail();
-      return;
+      throw e;
     }
     if (r.apps.every((a) => a.latest) || asking.current) return;
     asking.current = true;
@@ -416,18 +411,18 @@ export default function DeployPage() {
       asking.current = false;
       setChecking(false);
     }
-  }, [setApps, setDevices, setGithubProblem, setLatest, done, fail]);
+  }, [setApps, setDevices, setGithubProblem, setLatest]);
 
   // Faster while something is on its way out.
   const active = (apps || []).some((a) => a.queued || a.pi?.state === 'deploying' || (a.kind === 'app' && !a.container));
-  usePoll(load, active ? 5000 : 30000, fresh.live);
+  const reload = useLivePoll(load, active ? 5000 : 30000);
 
   async function run(a, fn, message) {
     setBusy((b) => ({ ...b, [a.name]: true }));
     try {
       await fn(a.name);
       setNotice(message);
-      await load();
+      await reload();
     } catch (e) {
       setNotice(e.body?.detail || 'That didn’t work.');
     } finally {
@@ -453,7 +448,6 @@ export default function DeployPage() {
 
   return (
     <div>
-      <PageBar fresh={fresh} />
 
       <div className="space-y-6">
       <Panel
@@ -487,7 +481,7 @@ export default function DeployPage() {
           onAdded={(name, phone) => {
             setAdding(null);
             setNotice(phone ? `Added ${name} to Phone apps on Services.` : `Added ${name}. The Pi is cloning and building it.`);
-            load();
+            reload();
           }}
         />
       )}

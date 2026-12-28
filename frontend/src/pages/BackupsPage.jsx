@@ -6,7 +6,7 @@ import Readings from '../components/Readings.jsx';
 import { StateLabel } from '../components/Status.jsx';
 import Table from '../components/Table.jsx';
 import { ago, sentence } from '../lib/format';
-import { useFreshness, usePoll } from '../lib/usePoll';
+import { useLivePoll } from '../lib/live.jsx';
 import { useKept } from '../lib/useKept';
 
 const POLL_MS = 60_000;
@@ -60,28 +60,24 @@ function appRows(s) {
 export default function BackupsPage() {
   const [s, setStatus] = useKept('backups', null);
   const [error, setError] = useState('');
-  const fresh = useFreshness(POLL_MS);
-
-  usePoll(
+  useLivePoll(
     () =>
       backupStatus()
         .then((status) => {
           setStatus(status);
           setError('');
-          fresh.done();
         })
         .catch((e) => {
           setError(sentence(e.body?.detail, 'Couldn’t load the backup status.'));
-          fresh.fail();
+          throw e;
         }),
     POLL_MS,
-    fresh.live,
   );
 
   const { problem } = STATES[s?.state] ?? {};
   return (
     <div>
-      <PageBar tabs={MONITOR} fresh={fresh} />
+      <PageBar tabs={MONITOR} />
       <div className="space-y-6">
         {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
         {!s ? (

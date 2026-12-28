@@ -8,7 +8,7 @@ import StackedBars, { Swatch } from '../components/StackedBars.jsx';
 import { StateLabel } from '../components/Status.jsx';
 import Table from '../components/Table.jsx';
 import { day } from '../lib/format';
-import { useFreshness, usePoll } from '../lib/usePoll';
+import { useLivePoll } from '../lib/live.jsx';
 import { useKept } from '../lib/useKept';
 
 const POLL_MS = 60_000;
@@ -180,25 +180,22 @@ export default function ModelsPage() {
   const [usage, setUsage] = useKept('models.usage', null);
   const [devices, setDevices] = useKept('devices', []);
   const [error, setError] = useState('');
-  const fresh = useFreshness(POLL_MS);
-
   async function load(days = period) {
     try {
       const [u, d] = await Promise.all([modelUsage(days), listDevices()]);
       setUsage(u);
       setDevices(d);
       setError('');
-      fresh.done();
-    } catch {
+    } catch (e) {
       setError('Couldn’t load the models’ numbers.');
-      fresh.fail();
+      throw e;
     }
   }
-  usePoll(load, POLL_MS, fresh.live);
+  const reload = useLivePoll(load, POLL_MS);
 
   function choose(days) {
     setPeriod(Number(days));
-    load(Number(days));
+    reload(Number(days));
   }
 
   const apps = usage ? byApp(usage, usage.prices.find((p) => p.id === against)) : [];
@@ -206,7 +203,7 @@ export default function ModelsPage() {
 
   return (
     <div>
-      <PageBar tabs={MONITOR} fresh={fresh} />
+      <PageBar tabs={MONITOR} />
       <div className="space-y-6">
         {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
         {!usage ? (

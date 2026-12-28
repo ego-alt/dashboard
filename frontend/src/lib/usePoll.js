@@ -1,4 +1,4 @@
-import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
+import { useEffect, useRef, useState } from 'preact/hooks';
 
 /** True while the tab is visible — polling pauses for a backgrounded tab. */
 export function usePageVisible() {
@@ -47,28 +47,4 @@ export function useNow(ms = 1000) {
     return () => clearInterval(id);
   }, [ms]);
   return now;
-}
-
-/**
- * How fresh a page's data is, for its bar: when it last came in (`done`), whether the last try
- * failed (`fail`) or it's older than three polls of `ms`, and whether it's paused.
- */
-export function useFreshness(ms) {
-  const [live, setLive] = useState(true);
-  const [at, setAt] = useState(null);
-  const [failed, setFailed] = useState(false);
-  const [old, setOld] = useState(false);
-  useEffect(() => {
-    setOld(false);
-    if (!live || at == null) return undefined;
-    const id = setTimeout(() => setOld(true), at + 3 * ms - Date.now());
-    return () => clearTimeout(id);
-  }, [at, live, ms]);
-  const done = useCallback(() => {
-    setAt(Date.now());
-    setFailed(false);
-  }, []);
-  const fail = useCallback(() => setFailed(true), []);
-  const toggle = useCallback(() => setLive((v) => !v), []);
-  return { live, toggle, at, done, fail, stale: failed || old };
 }
