@@ -6,6 +6,7 @@ mod containers;
 mod deploy;
 mod devices;
 mod models;
+mod notify;
 mod phone_apps;
 mod power;
 mod services;
@@ -65,6 +66,7 @@ pub fn all() -> Router<Arc<App>> {
         .merge(deploy::routes())
         .merge(devices::routes())
         .merge(models::routes())
+        .merge(notify::routes())
         .merge(phone_apps::routes())
         .merge(power::routes())
         .merge(services::routes())

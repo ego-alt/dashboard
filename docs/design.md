@@ -95,7 +95,7 @@ Pick one existing version as the model and match it; never build a second.
 - Motion is consistent and physical: parts move as if connected, nothing appears or vanishes without a cause, and longer moves take a little longer.
 - Only real failures are reported: a slow job isn't announced as "stalled".
 - Return people to where they were, like the last tab, and mark stale data with a quiet notice, not an alarm.
-- Avoid demanding attention. Situation exists because notifications get swiped away.
+- Avoid demanding attention. Situation exists because notifications get swiped away, so the stack notifies only what can't wait (see APPS.md).
 
 ### 10. Wording
 

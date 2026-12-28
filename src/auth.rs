@@ -204,6 +204,8 @@ pub struct Device {
 }
 /// Something that calls models: one of the stack's apps, or an app on a device.
 pub struct Caller;
+/// One of the stack's own containers, by the shared secret.
+pub struct Stack;
 
 impl Deref for SignedIn {
     type Target = User;
@@ -289,6 +291,13 @@ impl FromRequestParts<Asked> for Device {
         let read = |r: &Row| Ok(Self { id: r.get(0)?, name: r.get(1)? });
         let device = app.db.get("SELECT id, name FROM devices WHERE key_hash = ?", [key], read)?;
         device.ok_or_else(|| refuse(401, "unknown device key"))
+    }
+}
+
+impl FromRequestParts<Asked> for Stack {
+    type Rejection = Error;
+    async fn from_request_parts(parts: &mut Parts, app: &Asked) -> Result<Self> {
+        if internal(app, &parts.headers) { Ok(Self) } else { Err(signed_out()) }
     }
 }
 

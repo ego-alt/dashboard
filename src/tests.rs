@@ -1135,3 +1135,56 @@ async fn an_app_added_before_the_rewrite_is_still_there() {
     assert_eq!(apps.as_array().unwrap().len(), 1);
     assert_eq!((&apps[0]["description"], &apps[0]["accent"]), (&json!("Scan documents"), &json!("#2ba88c")));
 }
+
+#[tokio::test]
+async fn notifications_reach_the_browsers_that_asked_and_forget_gone_ones() {
+    use data_encoding::BASE64URL_NOPAD;
+    use web_push_native::p256::SecretKey;
+    use web_push_native::p256::elliptic_curve::Generate;
+    use web_push_native::p256::elliptic_curve::sec1::ToSec1Point;
+
+    let home = Home::new().await;
+    let mut root = home.admin().await;
+    let key = root.get("/notify").await.json()["key"].clone();
+    assert_eq!(BASE64URL_NOPAD.decode(key.as_str().unwrap().as_bytes()).unwrap().len(), 65);
+    assert_eq!(root.get("/notify").await.json()["key"], key);
+
+    let browser = |endpoint: String| {
+        let public = SecretKey::generate().public_key().to_sec1_point(false);
+        json!({"endpoint": endpoint, "expirationTime": null,
+               "keys": {"p256dh": BASE64URL_NOPAD.encode(public.as_bytes()), "auth": BASE64URL_NOPAD.encode(&[7; 16])}})
+    };
+    assert_eq!(root.json("/notify/subscriptions", browser("https://push.example/a".into())).await.status, 200);
+    assert_eq!(root.json("/notify/subscriptions", browser("http://push.example/a".into())).await.status, 422);
+    assert_eq!(root.json("/notify/subscriptions", json!({"endpoint": "https://push.example/b"})).await.status, 422);
+    let mine = root.get("/notify").await.json()["subscriptions"].clone();
+    assert_eq!(mine.as_array().unwrap().len(), 1);
+    assert!(home.member().await.get("/notify").await.json()["subscriptions"].as_array().unwrap().is_empty());
+    assert_eq!(root.delete(&format!("/notify/subscriptions/{}", mine[0]["id"])).await.status, 200);
+
+    // Push services are only ever https; these stand in for two, one that knows the browser and one that doesn't.
+    let push = home.app.config.github_api.clone();
+    home.github.put("/push/kept", "");
+    for (end, user) in [("kept", 1), ("gone", 1)] {
+        let sub = browser(format!("{push}/push/{end}"));
+        home.app
+            .db
+            .run(
+                "INSERT INTO push_subscriptions (user_id, endpoint, subscription, created_at) VALUES (?, ?, ?, ?)",
+                params![user, sub["endpoint"].as_str(), sub.to_string(), Stamp::now()],
+            )
+            .unwrap();
+    }
+    let note = json!({"app": "situation", "title": "US strikes Cuba", "body": "4 outlets", "url": "/situation/"});
+    assert_eq!(home.visitor().json("/notify/send", note.clone()).await.status, 401);
+    let mut stack = home.visitor().with("x-internal-auth", "s3cret");
+    let away = json!({"app": "situation", "title": "x", "body": "", "url": "https://elsewhere/"});
+    assert_eq!(stack.json("/notify/send", away).await.status, 422);
+    let sent = stack.json("/notify/send", note).await;
+    assert_eq!(sent.json()["reached"], 1);
+    assert_eq!((home.github.asked("/push/kept"), home.github.asked("/push/gone")), (1, 1));
+    let after = root.get("/notify").await.json();
+    assert_eq!(after["subscriptions"].as_array().unwrap().len(), 1);
+    assert_eq!((&after["sent"][0]["title"], &after["sent"][0]["reached"]), (&json!("US strikes Cuba"), &json!(1)));
+    assert_eq!(root.post("/notify/test", &[]).await.json()["reached"], 1);
+}

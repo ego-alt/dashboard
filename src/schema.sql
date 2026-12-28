@@ -124,3 +124,28 @@ CREATE TABLE IF NOT EXISTS installed_apps (
     seen_at DATETIME NOT NULL,
     UNIQUE (user_id, app)
 );
+
+-- Notifications: the stack's one key for the push services, the browsers that asked for them,
+-- and what was sent.
+CREATE TABLE IF NOT EXISTS push_key (
+    id INTEGER PRIMARY KEY CHECK (id = 1),
+    private BLOB NOT NULL
+);
+CREATE TABLE IF NOT EXISTS push_subscriptions (
+    id INTEGER PRIMARY KEY,
+    user_id INTEGER NOT NULL REFERENCES users (id) ON DELETE CASCADE,
+    endpoint TEXT NOT NULL UNIQUE,
+    subscription TEXT NOT NULL,
+    user_agent VARCHAR(255),
+    created_at DATETIME NOT NULL
+);
+CREATE TABLE IF NOT EXISTS notifications (
+    id INTEGER PRIMARY KEY,
+    app VARCHAR(60) NOT NULL,
+    title VARCHAR(120) NOT NULL,
+    body TEXT NOT NULL,
+    url TEXT NOT NULL,
+    sent_at DATETIME NOT NULL,
+    reached INTEGER NOT NULL
+);
+CREATE INDEX IF NOT EXISTS ix_notifications_sent_at ON notifications (sent_at);
