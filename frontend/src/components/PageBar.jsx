@@ -6,10 +6,10 @@ export const MONITOR = [
   { to: '/admin/monitor/backups', label: 'Backups' },
 ];
 
-/** A page's tabs, on a line. They start where a page's first card would, under the top bar. */
+/** A page's tabs, on a line. They sit as far under the top bar, and the page as far under them, as a page's first card sits under the top bar. */
 export default function PageBar({ tabs }) {
   return (
-    <div className="mb-4 flex gap-3 border-b border-[var(--color-border)]">
+    <div className="mb-4 flex gap-3 border-b border-[var(--color-border)] sm:mb-6">
       <nav aria-label="Monitor" className="flex gap-6">
         {tabs.map((t) => (
           <NavLink
