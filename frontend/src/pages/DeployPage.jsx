@@ -449,7 +449,7 @@ export default function DeployPage() {
       </Panel>
 
       {devices.map((d) => (
-        <Panel key={d.id} flush collapsible footer={<AddTile row label="Add an app" onClick={() => open(d.name)} />} title={d.name} description={`${d.online ? '' : 'Offline. '}Deploys only when you ask: it pulls the latest commit and restarts the app.`}>
+        <Panel key={d.id} flush collapsible startOpen={d.online} footer={<AddTile row label="Add an app" onClick={() => open(d.name)} />} title={d.name} description={`${d.online ? '' : 'Offline. '}Deploys only when you ask: it pulls the latest commit and restarts the app.`}>
           <AppTable rows={(apps || []).filter((a) => a.device?.id === d.id).map(row)} />
         </Panel>
       ))}

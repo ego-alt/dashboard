@@ -15,6 +15,7 @@ export default function Panel({
   aside,
   flush = false,
   collapsible = false,
+  startOpen = true,
   footer = null,
   as = 'section',
   className = '',
@@ -22,7 +23,8 @@ export default function Panel({
   ...rest
 }) {
   const Tag = as;
-  const [open, setOpen] = useState(true);
+  const [open, setOpen] = useState(startOpen);
+  const toggle = () => setOpen((o) => !o);
   const shut = collapsible && !open;
   return (
     <Tag className={`bp-card bp-panel ${flush ? 'bp-panel-flush' : ''} ${shut ? 'bp-panel-shut' : ''} ${className}`} {...rest}>
@@ -32,7 +34,7 @@ export default function Panel({
             {title && (
               <h3 className="bp-panel-title">
                 {collapsible ? (
-                  <button type="button" onClick={() => setOpen((o) => !o)} aria-expanded={open} className="cursor-pointer text-left after:absolute after:inset-0">
+                  <button type="button" onClick={toggle} aria-expanded={open} className="cursor-pointer text-left after:absolute after:inset-0">
                     {title}
                   </button>
                 ) : title}
