@@ -101,8 +101,8 @@ function Name({ a }) {
     : <span className="font-mono text-sm lowercase text-[var(--color-text-primary)]">{a.title}</span>;
 }
 
-/** A device's apps: a row each, or a card each where it's narrow, then a row to add one. */
-function AppTable({ rows, onAdd }) {
+/** A device's apps: a row each, or a card each where it's narrow, then a row to add one, which opens `form` in its place. */
+function AppTable({ rows, onAdd, form }) {
   return (
     <div className="@container">
       <table className="hidden w-full table-fixed text-sm @4xl:table">
@@ -130,7 +130,7 @@ function AppTable({ rows, onAdd }) {
               <td className="whitespace-nowrap px-4 py-2 text-right"><Actions {...props} /></td>
             </tr>
           ))}
-          {onAdd && <tr><td colSpan={5} className="p-0"><AddTile row label="Add an app" onClick={onAdd} /></td></tr>}
+          {!form && <tr><td colSpan={5} className="p-0"><AddTile row label="Add an app" onClick={onAdd} /></td></tr>}
         </tbody>
       </table>
       <ul className="divide-y divide-[var(--color-border)] @4xl:hidden">
@@ -147,36 +147,88 @@ function AppTable({ rows, onAdd }) {
             </div>
           </li>
         ))}
-        {onAdd && <li><AddTile row label="Add an app" onClick={onAdd} /></li>}
+        {!form && <li><AddTile row label="Add an app" onClick={onAdd} /></li>}
       </ul>
+      {form}
     </div>
   );
 }
 
-/** Adding an app to a device: it's installed there, from a clone of its repo, not from here. */
-function AddToDevice({ name, onClose }) {
+/** Where a table's add row was, while an app is being added: a heading, anything beside it, and Cancel. Esc cancels too. */
+function Adding({ onClose, head, children }) {
   return (
-    <Panel
-      title={`Add an app to ${name}`}
-      aside={<button className="btn btn-ghost" onClick={onClose} aria-label="Close" title="Close">×</button>}
+    <div
+      className="border-t border-[var(--color-border)] bg-[var(--color-bg-inset)]"
+      onKeyDown={(e) => { if (e.key === 'Escape') onClose(); }}
     >
-      <p className="text-sm text-[var(--color-text-secondary)]">
-        Give the repo a <span className="bp-code">homestack.toml</span> with <span className="bp-code">run</span>,{' '}
-        <span className="bp-code">port</span> and <span className="bp-code">health</span>, clone it on {name}, then run this there:
-      </p>
-      <code className="bp-cmd">
-        python3 ~/.config/home-reporter/reporter.py apply ~/folder
-      </code>
-      <p className="mt-3 text-sm text-[var(--color-text-secondary)]">It starts at once and shows here on its next report.</p>
-    </Panel>
+      <div className="flex items-center gap-3 px-4 py-2">
+        <span className="shrink-0 text-sm font-medium text-[var(--color-text-primary)]">Add an app</span>
+        {head}
+        <button type="button" className="btn-link ml-auto shrink-0 text-sm" onClick={onClose}>Cancel</button>
+      </div>
+      {children}
+    </div>
   );
 }
 
+/** Adding to a device: it's installed there, from a clone of its repo, not from here. */
+function AddToDevice({ name, onClose }) {
+  return (
+    <Adding onClose={onClose}>
+      <div className="px-4 pb-4 text-sm text-[var(--color-text-secondary)]">
+        <p>
+          Clone the repo on {name}, give it a <span className="bp-code">homestack.toml</span> with <span className="bp-code">run</span>,{' '}
+          <span className="bp-code">port</span> and <span className="bp-code">health</span>, then run there:
+        </p>
+        <code className="bp-cmd">python3 ~/.config/home-reporter/reporter.py apply ~/folder</code>
+        <p className="mt-2 text-xs text-[var(--color-text-muted)]">It starts at once and shows here on its next report.</p>
+      </div>
+    </Adding>
+  );
+}
+
+/** What the check found: a mark for each requirement, then what to fix and what the app will be. */
+function Verdict({ check, busy, onDeploy, onRecheck }) {
+  if (!check) return <p className="bp-loading px-4 pb-3">Checking…</p>;
+  const m = check.manifest;
+  return (
+    <div className="space-y-2 px-4 pb-3 text-xs">
+      <p className="flex flex-wrap gap-x-4 gap-y-1">
+        {check.checks.map((c) => (
+          <span key={c.label} title={c.detail || undefined} className={c.ok ? 'text-[var(--color-ok)]' : 'text-[var(--color-danger)]'}>
+            {c.ok ? '✓' : '✕'} <span className="text-[var(--color-text-secondary)]">{c.label}</span>
+          </span>
+        ))}
+      </p>
+      {check.checks.filter((c) => !c.ok && c.detail).map((c) => (
+        <p key={c.label} className="text-[var(--color-danger)]">{c.detail}</p>
+      ))}
+      {m && check.ok && (
+        <p className="font-mono text-[var(--color-text-muted)]">
+          {m.kind === 'android'
+            ? `${m.title} · phone app · ${m.package} · installed from Services`
+            : `${m.title} · port ${m.port} · health ${m.health}${m.data ? ` · keeps ${m.data}` : ''}`}
+        </p>
+      )}
+      <div className="flex items-center gap-4 pt-1">
+        {check.ok && (
+          <button className="btn btn-primary" disabled={busy} onClick={onDeploy}>
+            {busy ? 'Adding…' : m?.kind === 'android' ? `Add ${check.name} to Phone apps` : `Deploy ${check.name}`}
+          </button>
+        )}
+        <button className="btn-link text-sm" onClick={onRecheck}>Check again</button>
+      </div>
+    </div>
+  );
+}
+
+/** Adding to the Pi: pick one of your repos, see what it lacks, deploy it. */
 function AddApp({ onAdded, onClose }) {
   const [repos, setRepos] = useState(null);
   const [owner, setOwner] = useState('');
   const [privateHidden, setPrivateHidden] = useState(false);
   const [error, setError] = useState('');
+  const [q, setQ] = useState('');
   const [picked, setPicked] = useState(null);
   const [check, setCheck] = useState(null);
   const [busy, setBusy] = useState(false);
@@ -187,8 +239,7 @@ function AddApp({ onAdded, onClose }) {
       .catch((e) => setError(e.body?.detail || 'Couldn’t list your GitHub repos.'));
   }, []);
 
-  async function pick(name) {
-    setPicked(name);
+  async function run(name) {
     setCheck(null);
     setError('');
     try {
@@ -196,6 +247,12 @@ function AddApp({ onAdded, onClose }) {
     } catch (e) {
       setError(e.body?.detail || 'Couldn’t check that repo.');
     }
+  }
+
+  function pick(name) {
+    if (picked === name) { setPicked(null); return; }
+    setPicked(name);
+    run(name);
   }
 
   async function deploy() {
@@ -211,74 +268,58 @@ function AddApp({ onAdded, onClose }) {
     }
   }
 
+  const needle = q.trim().toLowerCase();
+  const shown = (repos || []).filter((r) => !needle || `${r.name} ${r.description || ''}`.toLowerCase().includes(needle));
+  const filter = repos?.length > 0 && (
+    <input
+      autoFocus
+      className="input h-7 w-full max-w-56 py-0 text-sm"
+      placeholder={`Filter ${owner || 'your'} repos`}
+      value={q}
+      onInput={(e) => setQ(e.currentTarget.value)}
+      aria-label="Filter repos"
+    />
+  );
+
   return (
-    <Panel
-      title="Add an app"
-      description={`Any repo under ${owner || 'your account'} with a Dockerfile, a homestack.toml and a CI workflow. It's served at /<repo name>/ behind your sign-in. A phone app (kind = "android") needs no Dockerfile and is installed from Services.`}
-      aside={<button className="btn btn-ghost" onClick={onClose} aria-label="Close" title="Close">×</button>}
-    >
-      {error && <p className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
+    <Adding onClose={onClose} head={filter}>
+      <p className="px-4 pb-2 text-xs text-[var(--color-text-muted)]">
+        Needs a Dockerfile, a <span className="font-mono">homestack.toml</span> and CI. Served at /&lt;repo&gt;/ behind your sign-in; a phone app needs no Dockerfile.
+      </p>
+      {error && <p className="px-4 pb-2 text-sm text-[var(--color-danger)]">{error}</p>}
       {repos === null ? (
-        <p className="text-sm text-[var(--color-text-muted)]">{error ? '' : 'Loading your repos…'}</p>
+        !error && <p className="bp-loading px-4 pb-3">Loading your repos…</p>
       ) : repos.length === 0 ? (
-        <p className="text-sm text-[var(--color-text-muted)]">Every repo is already on the stack.</p>
+        <p className="bp-loading px-4 pb-3">Every repo is already on the stack.</p>
+      ) : shown.length === 0 ? (
+        <p className="bp-loading px-4 pb-3">No repo matches.</p>
       ) : (
-        <ul className="divide-y divide-[var(--color-border)] rounded border border-[var(--color-border)]">
-          {repos.map((r) => (
-            <li key={r.repo}>
+        <ul className="divide-y divide-[var(--color-border)] border-t border-[var(--color-border)] bg-[var(--color-bg-elevated)]">
+          {shown.map((r) => (
+            <li key={r.repo} className={picked === r.name ? 'bg-[var(--color-highlight-soft)]' : ''}>
               <button
-                className={`flex w-full items-baseline gap-3 px-3 py-2 text-left hover:bg-[var(--color-highlight-soft)] ${picked === r.name ? 'bg-[var(--color-highlight-soft)]' : ''}`}
+                type="button"
+                aria-expanded={picked === r.name}
+                className="flex w-full cursor-pointer items-baseline gap-3 px-4 py-2 text-left hover:bg-[var(--color-highlight-soft)]"
                 onClick={() => pick(r.name)}
               >
-                <span className="font-mono text-sm text-[var(--color-text-primary)]">{r.name}</span>
-                <span className="truncate text-xs text-[var(--color-text-muted)]">{r.description}</span>
+                <span className="shrink-0 font-mono text-sm text-[var(--color-text-primary)]">{r.name}</span>
+                <span className="min-w-0 truncate text-xs text-[var(--color-text-muted)]">{r.description}</span>
                 <span className="ml-auto shrink-0 text-xs text-[var(--color-text-muted)]">
                   {r.private ? 'private · ' : ''}{ago(r.pushed_at)}
                 </span>
               </button>
-              {picked === r.name && (
-                <div className="border-t border-[var(--color-border)] bg-[var(--color-bg-inset)] px-3 py-3">
-                  {!check ? (
-                    <p className="text-sm text-[var(--color-text-muted)]">Checking…</p>
-                  ) : (
-                    <>
-                      <ul className="space-y-1 text-sm">
-                        {check.checks.map((c) => (
-                          <li key={c.label} className="flex gap-2">
-                            <span className={c.ok ? 'text-[var(--color-ok)]' : 'text-[var(--color-danger)]'}>{c.ok ? '✓' : '✕'}</span>
-                            <span className="text-[var(--color-text-primary)]">{c.label}</span>
-                            {c.detail && <span className="text-[var(--color-text-muted)]">{c.detail}</span>}
-                          </li>
-                        ))}
-                      </ul>
-                      {check.manifest && (
-                        <p className="mt-2 text-xs text-[var(--color-text-muted)]">
-                          {check.manifest.kind === 'android'
-                            ? `“${check.manifest.title}”, a phone app (${check.manifest.package}): installed from Services`
-                            : <>“{check.manifest.title}” on port {check.manifest.port}, health {check.manifest.health}
-                              {check.manifest.data ? `, keeps ${check.manifest.data}` : ''}</>}
-                        </p>
-                      )}
-                      <div className="mt-3 flex items-center gap-3">
-                        <button className="btn btn-primary" disabled={!check.ok || busy} onClick={deploy}>
-                          {busy ? 'Adding…' : check.manifest?.kind === 'android' ? `Add ${check.name} to Phone apps` : `Deploy ${check.name}`}
-                        </button>
-                        <button className="btn btn-secondary" onClick={() => pick(r.name)}>Check again</button>
-                      </div>
-                    </>
-                  )}
-                </div>
-              )}
+              {picked === r.name && <Verdict check={check} busy={busy} onDeploy={deploy} onRecheck={() => run(r.name)} />}
             </li>
           ))}
         </ul>
       )}
       {privateHidden && (
-        <p className="mt-3 text-xs text-[var(--color-text-muted)]">
+        <p className="border-t border-[var(--color-border)] px-4 py-2 text-xs text-[var(--color-text-muted)]">
           Private repos show here once the dashboard has a <span className="font-mono">DEPLOY_GITHUB_TOKEN</span> (see docs/OPERATIONS.md).
         </p>
       )}
-    </Panel>
+    </Adding>
   );
 }
 
@@ -369,8 +410,6 @@ export default function DeployPage() {
       <PageBar fresh={fresh} />
 
       <div className="space-y-6">
-
-      <div className="space-y-3">
       <Panel
         flush
         collapsible
@@ -383,29 +422,31 @@ export default function DeployPage() {
         {apps === null ? (
           !error && <p className="bp-loading bp-loading-inset">Loading…</p>
         ) : (
-          <AppTable rows={apps.filter((a) => !a.device).map(row)} onAdd={adding === 'pi' ? null : () => setAdding('pi')} />
+          <AppTable
+            rows={apps.filter((a) => !a.device).map(row)}
+            onAdd={() => setAdding('pi')}
+            form={adding === 'pi' && (
+              <AddApp
+                onClose={() => setAdding(null)}
+                onAdded={(name, phone) => {
+                  setAdding(null);
+                  setNotice(phone ? `Added ${name} to Phone apps on Services.` : `Added ${name}. The Pi is cloning and building it.`);
+                  load();
+                }}
+              />
+            )}
+          />
         )}
       </Panel>
 
-      {adding === 'pi' && (
-        <AddApp
-          onClose={() => setAdding(null)}
-          onAdded={(name, phone) => {
-            setAdding(null);
-            setNotice(phone ? `Added ${name} to Phone apps on Services.` : `Added ${name}. The Pi is cloning and building it.`);
-            load();
-          }}
-        />
-      )}
-      </div>
-
       {devices.map((d) => (
-        <div key={d.id} className="space-y-3">
-          <Panel flush collapsible title={d.name} description={`${d.online ? '' : 'Offline. '}Deploys only when you ask: it pulls the latest commit and restarts the app.`}>
-            <AppTable rows={(apps || []).filter((a) => a.device?.id === d.id).map(row)} onAdd={adding === d.name ? null : () => setAdding(d.name)} />
-          </Panel>
-          {adding === d.name && <AddToDevice name={d.name} onClose={() => setAdding(null)} />}
-        </div>
+        <Panel key={d.id} flush collapsible title={d.name} description={`${d.online ? '' : 'Offline. '}Deploys only when you ask: it pulls the latest commit and restarts the app.`}>
+          <AppTable
+            rows={(apps || []).filter((a) => a.device?.id === d.id).map(row)}
+            onAdd={() => setAdding(d.name)}
+            form={adding === d.name && <AddToDevice name={d.name} onClose={() => setAdding(null)} />}
+          />
+        </Panel>
       ))}
       </div>
 
