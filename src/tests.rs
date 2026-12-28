@@ -952,12 +952,14 @@ async fn the_deploy_tab_shows_the_pi_and_github_apart() {
     home.write("phone-apps/scanner.json", &json!({"name": "scanner", "repo": "ego-alt/scanner"}).to_string());
     home.write("status.json", &json!({
         "_heads": {"dashboard": "abc", "tapes": "old"}, "tapes": {"state": "rolled-back", "sha": "bad", "at": "2026-12-24T01:02:03+00:00"},
+        "mcp": {"state": "failed", "sha": "abc"},
     }).to_string());
     let mut root = home.admin().await;
     let list = root.get("/deploy/apps").await.json();
     let names: Vec<_> = list["apps"].as_array().unwrap().iter().map(|a| a["name"].as_str().unwrap()).collect();
-    assert_eq!(names, ["tapes", "dashboard", "mcp"]);
-    assert_eq!((&list["apps"][2]["running"], &list["apps"][2]["part_of"]), (&json!("abc"), &json!("dashboard")));
+    assert_eq!(names, ["tapes", "dashboard"]);
+    assert_eq!((&list["apps"][1]["running"], &list["apps"][1]["failed"]), (&json!("abc"), &json!(["mcp"])));
+    assert_eq!(list["apps"][0]["failed"], json!([]));
     let tapes = &list["apps"][0];
     assert_eq!(
         (&tapes["running"], &tapes["pi"]["sha"], &tapes["container"]["state"], &tapes["latest"]),
@@ -978,12 +980,13 @@ async fn the_deploy_tab_shows_the_pi_and_github_apart() {
     );
     let latest = root.get("/deploy/apps/latest").await.json()["latest"].clone();
     assert_eq!(latest["dashboard"], json!({"sha": "def", "message": "small/fix", "at": "2026-12-24T01:00:00Z", "ci": "passed"}));
-    assert_eq!((&latest["mcp"], &latest["tapes"]), (&latest["dashboard"], &Value::Null));
+    assert_eq!((latest.get("mcp"), &latest["tapes"]), (None, &Value::Null));
     assert_eq!(home.github.asked("/repos/ego-alt/dashboard/commits/master"), 1);
     assert_eq!(root.get("/deploy/apps").await.json()["apps"][1]["latest"]["sha"], "def");
 
     home.write("logs/dashboard.log", &(0..500).map(|i| format!("line {i}\n")).collect::<String>());
-    assert_eq!(root.get("/deploy/apps/mcp/log?tail=2").await.json()["lines"], json!(["line 498", "line 499"]));
+    assert_eq!(root.get("/deploy/apps/dashboard/log?tail=2").await.json()["lines"], json!(["line 498", "line 499"]));
+    assert_eq!(root.get("/deploy/apps/mcp/log").await.status, 404);
     assert_eq!(root.get("/deploy/apps/nothing/log").await.status, 404);
 }
 
@@ -1024,8 +1027,9 @@ async fn an_app_joins_and_leaves() {
     assert_eq!(root.get("/deploy/apps").await.json()["apps"][0]["queued"], true);
     assert_eq!(root.get("/deploy/repos/situation/check").await.json()["checks"][0]["detail"], "Already on the stack.");
 
-    assert_eq!(root.post("/deploy/apps/mcp/deploy", &[]).await.status, 202);
-    assert!(home.deploy("requests/mcp").exists());
+    assert_eq!(root.post("/deploy/apps/mcp/deploy", &[]).await.status, 404);
+    assert_eq!(root.post("/deploy/apps/dashboard/deploy", &[]).await.status, 202);
+    assert!(home.deploy("requests/dashboard").exists() && home.deploy("requests/mcp").exists());
     assert_eq!(root.delete("/deploy/apps/dashboard").await.status, 404);
     assert_eq!(root.delete("/deploy/apps/situation").await.json(), json!({"removed": "situation"}));
     assert!(!home.deploy("apps/situation.json").exists());

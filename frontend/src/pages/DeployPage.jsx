@@ -46,6 +46,7 @@ function standing(a, checking) {
   const pi = PI[a.pi?.state] && a.pi;
   // These hold whatever GitHub says: the Pi is busy, or what runs is broken.
   if (pi && (pi.state === 'deploying' || pi.state === 'rollback-failed')) return PI[pi.state];
+  if (a.failed?.length) return { text: `${a.failed.join(', ')} didn’t start: the Pi retries it`, tone: TONE.warn };
   if (!a.container && a.kind === 'app') return { text: 'Waiting for its first deploy', tone: TONE.busy };
   const latest = a.latest?.sha;
   if (pi && (!latest || pi.sha === latest)) return PI[pi.state];
@@ -83,7 +84,7 @@ function Actions({ a, busy, onDeploy, onLog }) {
       <button className="btn-link text-xs" onClick={() => onLog(a)}
         title={a.kind === 'device' ? 'What it has printed lately' : 'What the Pi did on its last deploys'}>Log</button>
       <button className="btn-link text-xs" disabled={busy || a.queued || a.device?.online === false} onClick={() => onDeploy(a)}
-        title={a.kind === 'device' ? 'Pull the latest commit and restart it' : a.part_of ? `Start it again on ${a.part_of}'s commit` : 'Deploy the latest commit now (it still has to pass CI)'}>
+        title={a.kind === 'device' ? 'Pull the latest commit and restart it' : 'Deploy the latest commit now (it still has to pass CI)'}>
         {busy && a.kind === 'device' ? 'Deploying…' : 'Deploy now'}
       </button>
     </span>
@@ -127,10 +128,7 @@ function AppTable({ rows }) {
           {rows.map(({ a, s, props }) => (
             <tr key={a.name} className="hover:bg-[var(--color-highlight-soft)]">
               <td className="whitespace-nowrap px-4 py-2">
-                <span className="flex items-center gap-2">
-                  <Name a={a} />
-                  {a.part_of && <span className="text-xs text-[var(--color-text-muted)]">with {a.part_of}</span>}
-                </span>
+                <Name a={a} />
               </td>
               <td className="px-3 py-2"><CommitCell commit={a.running ? { sha: a.running, at: a.pi?.sha === a.running ? a.pi.at : null } : null} /></td>
               <td className="px-3 py-2" title={a.latest?.message}><CommitCell commit={a.latest} ci={a.latest?.ci} /></td>

@@ -72,16 +72,15 @@ pub fn added(app: &App, folder: &str) -> Vec<Added> {
     apps
 }
 
-/// Something the Pi deploys: an app added here, or a part of the stack itself. Each one's
-/// container has its name.
+/// A repo the Pi deploys: an app added here, or the stack itself. Its container has its name;
+/// `others` are the repo's other containers, which run its commit too.
 struct Deployed {
     name: String,
     title: String,
     repo: String,
     branch: String,
     kind: &'static str,
-    /// Deployed with another: the MCP server comes with the dashboard.
-    part_of: Option<&'static str>,
+    others: &'static [&'static str],
 }
 
 /// The apps, then the stack.
@@ -92,18 +91,17 @@ fn deployed(app: &App) -> Vec<Deployed> {
         repo: a.repo,
         branch: a.branch,
         kind: "app",
-        part_of: None,
+        others: &[],
     });
-    let stack =
-        [("dashboard", "Dashboard", None), ("mcp", "MCP server", Some("dashboard"))].map(|(name, title, part_of)| Deployed {
-            name: name.into(),
-            title: title.into(),
-            repo: format!("{}/dashboard", app.config.github_owner),
-            branch: "master".into(),
-            kind: "stack",
-            part_of,
-        });
-    apps.chain(stack).collect()
+    let stack = Deployed {
+        name: "dashboard".into(),
+        title: "Dashboard".into(),
+        repo: format!("{}/dashboard", app.config.github_owner),
+        branch: "master".into(),
+        kind: "stack",
+        others: &["mcp"],
+    };
+    apps.chain([stack]).collect()
 }
 
 /// Asks the deploy script to run now.
@@ -131,15 +129,18 @@ pub fn rows(app: &App, containers: &[Container]) -> Vec<Value> {
     deployed(app)
         .into_iter()
         .map(|a| {
-            let pi = &status[&a.name];
+            let (pi, running) = (&status[&a.name], &status["_heads"][&a.name]);
+            let failed: Vec<_> =
+                a.others.iter().filter(|o| status[**o]["state"] == "failed" && status[**o]["sha"] == *running).collect();
             json!({
-                "running": status["_heads"][a.part_of.unwrap_or(&a.name)],
+                "running": running,
+                "failed": failed,
                 "pi": pi["state"].is_string().then(|| json!({"state": pi["state"], "sha": pi["sha"], "at": pi["at"]})),
                 "container": states.get(a.name.as_str()).map(|c| json!({"state": c.state(), "status": c.status})),
                 "container_name": a.name,
                 "queued": app.config.deploy.join("requests").join(&a.name).exists(),
                 "latest": app.github.known_commit(&a.repo, &a.branch),
-                "name": a.name, "title": a.title, "kind": a.kind, "part_of": a.part_of, "repo": a.repo, "branch": a.branch,
+                "name": a.name, "title": a.title, "kind": a.kind, "repo": a.repo, "branch": a.branch,
             })
         })
         .collect()
@@ -335,11 +336,13 @@ pub async fn keep_phone_app(app: &App, entry: Added, manifest: Manifest) -> Resu
 }
 
 async fn deploy_now(State(app): Ctx, _: Admin, Path(name): Path<String>) -> Result<impl IntoResponse> {
-    if !deployed(&app).iter().any(|a| a.name == name) {
+    let Some(repo) = deployed(&app).into_iter().find(|a| a.name == name) else {
         let phone = phone_apps::find(&app, &name).is_ok();
         return Err(refuse(404, if phone { "A phone app ships when its CI publishes a release." } else { "No such app." }));
+    };
+    for name in std::iter::once(repo.name.as_str()).chain(repo.others.iter().copied()) {
+        request(&app, name)?;
     }
-    request(&app, &name)?;
     Ok((StatusCode::ACCEPTED, Json(json!({"queued": true}))))
 }
 
@@ -369,9 +372,10 @@ fn three_hundred() -> usize {
 }
 
 async fn log(State(app): Ctx, _: Admin, Path(name): Path<String>, Query(q): Query<Tail>) -> Result<impl IntoResponse> {
-    let apps = deployed(&app);
-    let found = apps.iter().find(|a| a.name == name).ok_or_else(|| refuse(404, "No such app."))?;
-    let path = app.config.deploy.join(format!("logs/{}.log", found.part_of.unwrap_or(&found.name)));
+    if !deployed(&app).iter().any(|a| a.name == name) {
+        return Err(refuse(404, "No such app."));
+    }
+    let path = app.config.deploy.join(format!("logs/{name}.log"));
     let text = std::fs::read(path).map(|b| String::from_utf8_lossy(&b).into_owned()).unwrap_or_default();
     let lines: Vec<_> = text.lines().collect();
     Ok(Json(json!({"lines": lines[lines.len().saturating_sub(q.tail.clamp(1, 2000))..]})))

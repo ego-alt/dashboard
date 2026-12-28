@@ -232,7 +232,7 @@ restart_service() {
 # The MCP server lives in the dashboard repo but is its own container. Best
 # effort: a broken mcp build is logged and recorded, never a reason to roll
 # the dashboard back (nginx resolves mcp per request, so nothing else needs it).
-# "Deploy now" on its row in the Deploy tab retries just this.
+# "Deploy now" on the dashboard's row in the Deploy tab retries it too.
 restart_mcp() {
   local sha
   sha=$(git -C "$STACK_DIR/dashboard" rev-parse HEAD)
@@ -448,7 +448,7 @@ for entry in "${REPOS[@]}" ${APPS[@]+"${APPS[@]}"}; do
   fi
 done
 
-# The MCP server, when "Deploy now" asked for it alone or its container runs
+# The MCP server, when "Deploy now" asked for the dashboard or its container runs
 # another commit's image (a dashboard deploy above restarts it as well).
 if [[ -n ${FORCE[mcp]:-} ]] || { docker inspect mcp >/dev/null 2>&1 && ! runs_checked_out "$STACK_DIR/dashboard" mcp -mcp; }; then
   {
