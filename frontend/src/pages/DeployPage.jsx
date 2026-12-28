@@ -201,55 +201,71 @@ const PLACE = /^(Served at|Listed under)/;
 /** A check's short name for a repo's row: "Dockerfile", "CI workflow", or "address" for where it would go. */
 const short_label = (c) => (PLACE.test(c.label) ? 'address' : c.label.replace(/ \(.*\)$/, ''));
 
-/** A repo in the list: a mark for whether it can join, its name and description, and what it still needs. */
+/** A repo in the list, on two lines: a mark for whether it can join, its name and when it was
+ * pushed, then its description, or what it still needs. */
 function RepoRow({ r, check, open, onPick, children }) {
   const lacking = check ? check.checks.filter((c) => !c.ok).map(short_label) : [];
-  const [state, note] = check === undefined ? ['idle', 'checking']
-    : check === false ? ['down', 'couldn’t check']
-    : check.ok ? ['up', ''] : ['down', `needs ${lacking.join(' · ')}`];
+  const [state, note] = check === undefined ? ['idle', 'Checking…']
+    : check === false ? ['down', 'Couldn’t check']
+    : check.ok ? ['up', ''] : ['down', `Needs ${lacking.join(' · ')}`];
+  const warn = !!note && state === 'down' && !open;
+  const line = (warn || state === 'idle' ? note : '') || r.description;
   return (
     <li className={open ? 'bg-[var(--color-highlight-soft)]' : ''}>
       <button
         type="button"
         aria-expanded={open}
-        className="flex w-full cursor-pointer items-center gap-3 px-4 py-2 text-left hover:bg-[var(--color-highlight-soft)]"
+        className="grid w-full cursor-pointer grid-cols-[auto_1fr_auto] items-center gap-x-3 px-4 py-2 text-left hover:bg-[var(--color-highlight-soft)]"
         onClick={onPick}
       >
         <StateDot state={state} />
-        <span className="shrink-0 font-mono text-sm text-[var(--color-text-primary)]">{r.name}</span>
-        <span className="hidden min-w-0 truncate text-xs text-[var(--color-text-muted)] @xl:inline">{r.description}</span>
-        <span className={`ml-auto shrink-0 text-xs ${state === 'down' ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}>{note}</span>
-        <span className="shrink-0 text-xs text-[var(--color-text-muted)]">{r.private ? 'private · ' : ''}{ago(r.pushed_at)}</span>
+        <span className="truncate font-mono text-sm text-[var(--color-text-primary)]">{r.name}</span>
+        <span className="whitespace-nowrap text-xs text-[var(--color-text-muted)]">{r.private ? 'private · ' : ''}{ago(r.pushed_at)}</span>
+        {line && (
+          <span className={`col-start-2 col-end-4 truncate text-xs ${warn ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}>{line}</span>
+        )}
       </button>
       {open && children}
     </li>
   );
 }
 
-/** An opened repo: what it will be and a Deploy button, or what to fix and Check again. */
+/** An opened repo: each check with its mark and, when it fails, what to do; then what it will
+ * be and a Deploy button, or Check again. */
 function Verdict({ check, busy, onDeploy, onRecheck }) {
   if (check === undefined) return <p className="bp-loading px-4 pb-3">Checking…</p>;
   const m = check && check.manifest;
   const place = check && check.checks.find((c) => PLACE.test(c.label))?.label;
   return (
-    <div className="space-y-2 px-4 pb-3 text-xs">
+    <div className="grid grid-cols-[auto_1fr] gap-x-3 px-4 pb-4 text-xs">
+      <span className="invisible" aria-hidden="true"><StateDot state="idle" /></span>
+      <div className="min-w-0 space-y-3">
       {!check && <p className="text-[var(--color-danger)]">Couldn’t check that repo.</p>}
-      {check && !check.ok && check.checks.filter((c) => !c.ok).map((c) => (
-        <p key={c.label} className="text-[var(--color-danger)]">{c.detail || c.label}</p>
-      ))}
+      {check && !check.ok && (
+        <ul className="space-y-2">
+          {check.checks.map((c) => (
+            <li key={c.label} className="grid grid-cols-[auto_1fr] items-baseline gap-x-2">
+              <StateDot state={c.ok ? 'up' : 'down'} />
+              <span className={c.ok ? 'text-[var(--color-text-muted)]' : 'text-[var(--color-text-primary)]'}>{c.label}</span>
+              {!c.ok && c.detail && <span className="col-start-2 text-[var(--color-danger)]">{c.detail}</span>}
+            </li>
+          ))}
+        </ul>
+      )}
       {check?.ok && m && (
         <p className="font-mono text-[var(--color-text-muted)]">
           {[m.title, place, m.kind === 'android' ? m.package : `port ${m.port}`, m.health && `health ${m.health}`, m.data && `keeps ${m.data}`]
             .filter(Boolean).join(' · ')}
         </p>
       )}
-      <div className="flex items-center gap-4 pt-1 text-sm">
+      <div className="flex items-center gap-4 text-sm">
         {check?.ok && (
-          <button className="btn btn-primary" disabled={busy} onClick={onDeploy}>
+          <button className="btn btn-primary w-full sm:w-auto" disabled={busy} onClick={onDeploy}>
             {busy ? 'Adding…' : m?.kind === 'android' ? `Add ${check.name} to Phone apps` : `Deploy ${check.name}`}
           </button>
         )}
-        {!check?.ok && <button className="btn-link" onClick={onRecheck}>Check again</button>}
+        {!check?.ok && <button className="btn btn-secondary" onClick={onRecheck}>Check again</button>}
+      </div>
       </div>
     </div>
   );
@@ -307,13 +323,16 @@ function AddApp({ device, onAdded, onClose }) {
   }
 
   const needle = q.trim().toLowerCase();
-  const shown = (repos || []).filter((r) => !needle || `${r.name} ${r.description || ''}`.toLowerCase().includes(needle));
+  const settled = repos && repos.every((r) => checks[r.name] !== undefined);
+  const matching = (repos || []).filter((r) => !needle || `${r.name} ${r.description || ''}`.toLowerCase().includes(needle));
+  const shown = settled ? [...matching].sort((a, b) => !!checks[b.name]?.ok - !!checks[a.name]?.ok) : matching;
   const ready = repos ? repos.filter((r) => checks[r.name]?.ok).length : 0;
   const head = repos?.length > 0 && (
     <div className="flex items-center gap-3 border-b border-[var(--color-border)] px-4 py-3">
       <input
-        autoFocus
-        className="input flex-1"
+        autoFocus={window.matchMedia('(min-width: 1024px)').matches}
+        type="search"
+        className="input min-w-0 flex-1"
         placeholder={`Filter ${owner || 'your'} repos`}
         value={q}
         onInput={(e) => setQ(e.currentTarget.value)}
