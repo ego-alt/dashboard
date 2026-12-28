@@ -5,20 +5,18 @@ import { useAuth } from '../auth.jsx';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import AddDevice from '../components/AddDevice.jsx';
 import DeviceCard from '../components/DeviceCard.jsx';
-import MonitorHeader from '../components/MonitorHeader.jsx';
+import PageBar, { MONITOR } from '../components/PageBar.jsx';
 import ReportedDevice from '../components/ReportedDevice.jsx';
 import ServiceTable from '../components/ServiceTable.jsx';
 import { PROBLEM_RANK } from '../lib/state';
 import { age, cpuText, fmtMem, secondsSince, sentence } from '../lib/format';
 import { useKept } from '../lib/useKept';
-import { useNow, usePoll } from '../lib/usePoll';
+import { useFreshness, useNow, usePoll } from '../lib/usePoll';
 
 const POLL_MS = 5000;
 // On first load, take a second sample this soon after the first so CPU%
 // (which needs two reads) shows at once instead of after a full poll interval.
 const WARM_MS = 1000;
-// Data older than this many poll intervals is shown as stale.
-const STALE_AFTER = 3;
 const UPTIME_POLL_MS = 60_000;
 // Devices report once a minute.
 const DEVICES_POLL_MS = 15_000;
@@ -57,8 +55,8 @@ export default function MonitorPage() {
   const { pathname, searchParams } = useAddress();
   const [containers, setContainers] = useKept('monitor.containers', null);
   const [error, setError] = useState('');
-  const [updatedAt, setUpdatedAt] = useState(null);
-  const [live, setLive] = useState(true);
+  const fresh = useFreshness(POLL_MS);
+  const { live, done, fail } = fresh;
   const [pending, setPending] = useState({}); // id → verb in flight
   const [notice, setNotice] = useState('');
   const [uptime24, setUptime24] = useKept('monitor.uptime24', null);
@@ -103,12 +101,13 @@ export default function MonitorPage() {
         ),
       };
       setContainers(rows);
-      setUpdatedAt(ts);
+      done();
       setError('');
     } catch (err) {
+      fail();
       setError(sentence(err.body?.detail, 'Couldn’t reach the dashboard.'));
     }
-  }, [prevRef, setContainers]);
+  }, [prevRef, setContainers, done, fail]);
 
   // Fast first paint: metadata before the per-container stats, then a warm
   // second read so CPU% shows within a second, not after 5 s.
@@ -192,17 +191,6 @@ export default function MonitorPage() {
     }
   }
 
-  const ageS = updatedAt ? (now - updatedAt) / 1000 : null;
-  const stale = !!error || (live && ageS != null && ageS > (STALE_AFTER * POLL_MS) / 1000);
-  const freshness =
-    updatedAt == null
-      ? ''
-      : stale
-        ? `stale · last update ${age(ageS)} ago`
-        : live
-          ? `updated ${age(ageS)} ago`
-          : `paused · last update ${age(ageS)} ago`;
-
   const upCount = sorted.filter((c) => c.state === 'up').length;
   const piState = error ? 'unknown' : (sorted[0]?.state ?? 'unknown');
 
@@ -221,36 +209,11 @@ export default function MonitorPage() {
 
   return (
     <div>
-      <MonitorHeader
-        aside={
-          <>
-            <span
-              className={`hidden text-xs sm:inline ${stale ? 'text-[var(--color-danger)]' : 'text-[var(--color-text-muted)]'}`}
-              aria-live="polite"
-            >
-              {freshness}
-            </span>
-            <button
-              onClick={() => setLive((v) => !v)}
-              className={`btn ${
-                stale
-                  ? 'border-red-500/40 bg-red-500/10 text-red-300'
-                  : live
-                    ? 'border-green-500/40 bg-green-500/10 text-green-300'
-                    : 'btn-secondary'
-              }`}
-              title={live ? `Live: refreshing every ${POLL_MS / 1000} s. Click to pause.` : 'Paused. Click to resume.'}
-            >
-              <span
-                className={`h-2 w-2 rounded-full ${
-                  stale ? 'bg-red-500' : live ? 'bg-green-500' : 'bg-[var(--color-text-muted)]'
-                }`}
-              />
-              {stale ? 'Stale' : live ? 'Live' : 'Paused'}
-            </button>
-            {isAdmin && !adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add a device</button>}
-          </>
-        }
+      <PageBar
+        tabs={MONITOR}
+        label="Monitor"
+        fresh={fresh}
+        aside={isAdmin && !adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add a device</button>}
       />
 
       <div className="space-y-6">
@@ -261,7 +224,7 @@ export default function MonitorPage() {
         note={containers ? `${upCount} of ${sorted.length} up` : 'Loading…'}
         metrics={host}
         message={hostError || 'Loading…'}
-        stale={stale || !!hostError}
+        stale={fresh.stale || !!hostError}
       >
         {notice && <p className="px-4 pt-3 text-sm text-[var(--color-text-secondary)]" aria-live="polite">{notice}</p>}
         {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
@@ -270,7 +233,7 @@ export default function MonitorPage() {
         ) : sorted.length === 0 ? (
           <p className="px-4 py-6 text-center text-[var(--color-text-muted)]">No containers</p>
         ) : (
-          <div className={`transition-opacity ${stale ? 'opacity-50' : ''}`}>
+          <div className={`transition-opacity ${fresh.stale ? 'opacity-50' : ''}`}>
             <ServiceTable rows={sorted.map(row)} uptime={uptime24} />
           </div>
         )}

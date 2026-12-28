@@ -3,7 +3,8 @@ import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, depl
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import Panel from '../components/Panel.jsx';
 import { ago } from '../lib/format';
-import { usePoll } from '../lib/usePoll';
+import { useFreshness, usePoll } from '../lib/usePoll';
+import PageBar from '../components/PageBar.jsx';
 import { useKept } from '../lib/useKept';
 
 const short = (sha) => (sha ? sha.slice(0, 7) : '');
@@ -272,6 +273,8 @@ export default function DeployPage() {
   const [latest, setLatest] = useKept('deploy.latest', {});        // name → latest commit, from GitHub
   const [checking, setChecking] = useState(false);
   const asking = useRef(false);
+  const fresh = useFreshness(30000);
+  const { done, fail } = fresh;
 
   // The Pi's side first (instant), then GitHub's (seconds when not cached).
   const load = useCallback(async () => {
@@ -281,8 +284,10 @@ export default function DeployPage() {
       setApps(r.apps);
       setGithubProblem(r.github_problem || '');
       setError('');
+      done();
     } catch (e) {
       setError(e.body?.detail || 'Couldn’t load the deploy status.');
+      fail();
       return;
     }
     if (r.apps.every((a) => a.latest) || asking.current) return;
@@ -298,14 +303,11 @@ export default function DeployPage() {
       asking.current = false;
       setChecking(false);
     }
-  }, [setApps, setGithubProblem, setLatest]);
+  }, [setApps, setGithubProblem, setLatest, done, fail]);
 
-  useEffect(() => {
-    load();
-  }, [load]);
   // Faster while something is on its way out.
   const active = (apps || []).some((a) => a.queued || a.pi?.state === 'deploying' || (a.kind === 'app' && !a.container));
-  usePoll(load, active ? 5000 : 30000);
+  usePoll(load, active ? 5000 : 30000, fresh.live);
 
   async function run(a, fn, message) {
     setBusy((b) => ({ ...b, [a.name]: true }));
@@ -338,10 +340,10 @@ export default function DeployPage() {
 
   return (
     <div>
-      <div className="mb-4 flex justify-between gap-3 sm:justify-end">
-        <button className="btn btn-secondary" onClick={load}>Refresh</button>
-        {!adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add an app</button>}
-      </div>
+      <PageBar
+        fresh={fresh}
+        aside={!adding && <button className="btn btn-primary" onClick={() => setAdding(true)}>Add an app</button>}
+      />
 
       <div className="space-y-6">
       {adding && (

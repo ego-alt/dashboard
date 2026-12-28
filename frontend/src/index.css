@@ -21,6 +21,10 @@
   --color-on-accent-hover: #0f1a26;
   --color-danger: #e0697d;             /* muted rose — legible on slate */
   --color-danger-hover: #cf5570;
+  --color-ok: #6cc28a;                 /* up, saved, passed */
+  --color-warn: #d9a54a;               /* degraded, late, needs a look */
+  --color-warn-soft: rgba(217, 165, 74, 0.15);
+  --color-ok-soft: rgba(108, 194, 138, 0.15);
   --color-highlight-soft: rgba(111, 155, 196, 0.10);
 
   /* Drafting grid — a fine minor grid with a heavier major line every 5 cells. */
@@ -234,6 +238,13 @@ body {
 .btn-ghost     { background: transparent; border-color: transparent; color: var(--color-text-muted); padding: var(--control-py); font-size: var(--text-base); }
 .btn-ghost:hover:not(:disabled) { color: var(--color-text-primary); }
 /* Bare text actions for table rows and inline lists (Monitor, Users, Settings). */
+/* The square mark a state or a reading is shown with. */
+.bp-mark { display: inline-block; width: 0.5rem; height: 0.5rem; flex-shrink: 0; }
+/* A page's freshness, at the right of its bar: mono figures, quiet until it's stale. */
+.bp-fresh { display: inline-flex; align-items: center; gap: var(--space-2); background: none; border: none; padding: 0;
+  cursor: pointer; font-family: var(--font-mono); font-size: 0.75rem; color: var(--color-text-muted); white-space: nowrap; }
+.bp-fresh:hover { color: var(--color-text-primary); }
+.bp-fresh:focus-visible { outline: 2px solid var(--color-accent-hover); outline-offset: 2px; }
 .btn-link { background: none; border: none; padding: 0; font: inherit; white-space: nowrap; cursor: pointer; color: var(--color-text-secondary); transition: color 0.2s ease; }
 .btn-link:hover:not(:disabled) { color: var(--color-text-primary); text-decoration: underline; }
 .btn-link:disabled { color: var(--color-text-muted); cursor: not-allowed; }

@@ -1,14 +1,14 @@
 import { Fragment } from 'preact';
 import { useState } from 'preact/hooks';
 import { listDevices, modelUsage } from '../api';
-import MonitorHeader from '../components/MonitorHeader.jsx';
+import PageBar, { MONITOR } from '../components/PageBar.jsx';
 import Panel from '../components/Panel.jsx';
 import Readings from '../components/Readings.jsx';
 import StackedBars, { Swatch } from '../components/StackedBars.jsx';
 import { StateLabel } from '../components/Status.jsx';
 import Table from '../components/Table.jsx';
 import { day } from '../lib/format';
-import { usePoll } from '../lib/usePoll';
+import { useFreshness, usePoll } from '../lib/usePoll';
 import { useKept } from '../lib/useKept';
 
 const POLL_MS = 60_000;
@@ -180,6 +180,7 @@ export default function ModelsPage() {
   const [usage, setUsage] = useKept('models.usage', null);
   const [devices, setDevices] = useKept('devices', []);
   const [error, setError] = useState('');
+  const fresh = useFreshness(POLL_MS);
 
   async function load(days = period) {
     try {
@@ -187,11 +188,13 @@ export default function ModelsPage() {
       setUsage(u);
       setDevices(d);
       setError('');
+      fresh.done();
     } catch {
       setError('Couldn’t load the models’ numbers.');
+      fresh.fail();
     }
   }
-  usePoll(load, POLL_MS);
+  usePoll(load, POLL_MS, fresh.live);
 
   function choose(days) {
     setPeriod(Number(days));
@@ -203,7 +206,7 @@ export default function ModelsPage() {
 
   return (
     <div>
-      <MonitorHeader />
+      <PageBar tabs={MONITOR} label="Monitor" fresh={fresh} />
       <div className="space-y-6">
         {error && <p className="text-sm text-[var(--color-danger)]">{error}</p>}
         {!usage ? (
