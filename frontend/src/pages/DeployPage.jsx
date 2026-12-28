@@ -1,11 +1,10 @@
 import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
-import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, deviceAction, removeApp } from '../api';
+import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, deviceAction, deviceLogs, listDevices, removeApp } from '../api';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import Panel from '../components/Panel.jsx';
 import { ago } from '../lib/format';
 import { useFreshness, usePoll } from '../lib/usePoll';
 import PageBar from '../components/PageBar.jsx';
-import AddTile from '../components/AddTile.jsx';
 import { useKept } from '../lib/useKept';
 
 const short = (sha) => (sha ? sha.slice(0, 7) : '');
@@ -79,9 +78,8 @@ function CommitCell({ commit, ci }) {
 function Actions({ a, busy, onDeploy, onLog, onRemove }) {
   return (
     <span className="flex items-center justify-end gap-3 whitespace-nowrap">
-      {a.kind !== 'device' && (
-        <button className="btn-link text-xs" onClick={() => onLog(a)} title="What the Pi did on its last deploys">Log</button>
-      )}
+      <button className="btn-link text-xs" onClick={() => onLog(a)}
+        title={a.kind === 'device' ? 'What it has printed lately' : 'What the Pi did on its last deploys'}>Log</button>
       <button className="btn-link text-xs" disabled={busy || a.queued || a.device?.online === false} onClick={() => onDeploy(a)}
         title={a.kind === 'device' ? 'Pull the latest commit and restart it' : a.part_of ? `Start it again on ${a.part_of}'s commit` : 'Deploy the latest commit now (it still has to pass CI)'}>
         {busy && a.kind === 'device' ? 'Deploying…' : 'Deploy now'}
@@ -102,12 +100,24 @@ function Name({ a }) {
     : <span className="font-mono text-sm lowercase text-[var(--color-text-primary)]">{a.title}</span>;
 }
 
-/** A device's apps: a row each, or a card each where it's narrow. */
-function AppTable({ rows }) {
+/** The commit GitHub has, when it isn't the one running: said once, not twice. */
+const newer = (a) => (a.latest && a.latest.sha !== a.running ? a.latest : null);
+
+/** The last row of a device's table, for putting another app on it. */
+function AddRow({ onAdd }) {
+  return (
+    <button type="button" className="bp-add-row" onClick={onAdd} aria-label="Add an app" title="Add an app">
+      <span aria-hidden>+</span>
+    </button>
+  );
+}
+
+/** A device's apps: a row each, or a card each where it's narrow, then a row to add one. */
+function AppTable({ rows, onAdd }) {
   return (
     <div className="@container">
       <table className="hidden w-full table-fixed text-sm @4xl:table">
-        <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
+        {rows.length > 0 && <thead className="bg-[var(--color-bg-inset)] text-left text-[var(--color-text-muted)]">
           <tr>
             <th className="w-[22%] px-4 py-2 font-medium">App</th>
             <th className="w-[17%] px-3 py-2 font-medium">Running</th>
@@ -115,7 +125,7 @@ function AppTable({ rows }) {
             <th className="w-[18%] px-3 py-2 font-medium">Status</th>
             <th className="px-4 py-2"></th>
           </tr>
-        </thead>
+        </thead>}
         <tbody className="divide-y divide-[var(--color-border)]">
           {rows.map(({ a, s, props }) => (
             <tr key={a.name} className="hover:bg-[var(--color-highlight-soft)]">
@@ -126,11 +136,12 @@ function AppTable({ rows }) {
                 </span>
               </td>
               <td className="px-3 py-2"><CommitCell commit={a.running ? { sha: a.running, at: a.pi?.sha === a.running ? a.pi.at : null } : null} /></td>
-              <td className="px-3 py-2" title={a.latest?.message}><CommitCell commit={a.latest} ci={a.latest?.ci} /></td>
+              <td className="px-3 py-2" title={a.latest?.message}>{newer(a) ? <CommitCell commit={a.latest} ci={a.latest.ci} /> : <span className="text-[var(--color-text-muted)]">—</span>}</td>
               <td className={`px-3 py-2 text-xs ${s.tone}`}>{s.text}</td>
               <td className="whitespace-nowrap px-4 py-2 text-right"><Actions {...props} /></td>
             </tr>
           ))}
+          {onAdd && <tr><td colSpan={5} className="p-0"><AddRow onAdd={onAdd} /></td></tr>}
         </tbody>
       </table>
       <ul className="divide-y divide-[var(--color-border)] @4xl:hidden">
@@ -142,11 +153,12 @@ function AppTable({ rows }) {
             </div>
             <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)]">
               <span>running <span className="font-mono">{short(a.running) || '—'}</span></span>
-              <span>latest <span className="font-mono">{short(a.latest?.sha) || '—'}</span></span>
+              {newer(a) && <span>latest <span className="font-mono">{short(a.latest.sha)}</span></span>}
               <span className="ml-auto"><Actions {...props} /></span>
             </div>
           </li>
         ))}
+        {onAdd && <li><AddRow onAdd={onAdd} /></li>}
       </ul>
     </div>
   );
@@ -292,6 +304,7 @@ export default function DeployPage() {
 
   const [latest, setLatest] = useKept('deploy.latest', {});        // name → latest commit, from GitHub
   const [checking, setChecking] = useState(false);
+  const [devices, setDevices] = useKept('devices', []);
   const asking = useRef(false);
   const fresh = useFreshness(30000);
   const { done, fail } = fresh;
@@ -300,7 +313,7 @@ export default function DeployPage() {
   const load = useCallback(async () => {
     let r;
     try {
-      r = await deployApps();
+      [r] = await Promise.all([deployApps(), listDevices().then(setDevices).catch(() => {})]);
       setApps(r.apps);
       setGithubProblem(r.github_problem || '');
       setError('');
@@ -323,7 +336,7 @@ export default function DeployPage() {
       asking.current = false;
       setChecking(false);
     }
-  }, [setApps, setGithubProblem, setLatest, done, fail]);
+  }, [setApps, setDevices, setGithubProblem, setLatest, done, fail]);
 
   // Faster while something is on its way out.
   const active = (apps || []).some((a) => a.queued || a.pi?.state === 'deploying' || (a.kind === 'app' && !a.container));
@@ -342,7 +355,9 @@ export default function DeployPage() {
     }
   }
 
-  const fetchLog = useCallback(async () => (await deployLog(logFor, 300)).lines.join('\n'), [logFor]);
+  const fetchLog = useCallback(async () => (logFor.device
+    ? (await deviceLogs(logFor.device.id, logFor.title)).text
+    : (await deployLog(logFor.name, 300)).lines.join('\n')), [logFor]);
 
   const row = (app) => {
     const a = { ...app, latest: app.latest || latest[app.name] || null };   // GitHub's answer, when it's in
@@ -352,7 +367,7 @@ export default function DeployPage() {
       onDeploy: (x) => (x.device
         ? run(x, () => deviceAction(x.device.id, x.title, 'deploy'), `${x.title} is on its latest commit.`)
         : run(x, deployNow, `Asked the Pi to deploy ${x.name}.`)),
-      onLog: (x) => setLogFor(x.name),
+      onLog: (x) => setLogFor(x),
       onRemove: (x) => window.confirm(`Remove ${x.title} from the stack? Its container stops; its repo and data stay on the Pi.`)
         && run(x, removeApp, `Removing ${x.name}.`),
     } };
@@ -368,7 +383,7 @@ export default function DeployPage() {
       <Panel
         flush
         title="Raspberry Pi"
-        description="Commits that pass CI deploy on their own within 5 minutes; a deploy that doesn't come up healthy is rolled back."
+        description={<span className="font-mono text-xs">deploys itself after CI · rolls back if it doesn't start</span>}
         aside={notice && <span className="text-xs text-[var(--color-text-secondary)]">{notice}</span>}
       >
         {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
@@ -376,7 +391,7 @@ export default function DeployPage() {
         {apps === null ? (
           !error && <p className="bp-loading bp-loading-inset">Loading…</p>
         ) : (
-          <AppTable rows={apps.filter((a) => !a.device).map(row)} />
+          <AppTable rows={apps.filter((a) => !a.device).map(row)} onAdd={adding === 'pi' ? null : () => setAdding('pi')} />
         )}
       </Panel>
 
@@ -389,25 +404,21 @@ export default function DeployPage() {
             load();
           }}
         />
-      ) : (
-        <AddTile label="Add an app to Raspberry Pi" onClick={() => setAdding('pi')} />
-      )}
+      ) : null}
       </div>
 
-      {[...new Set((apps || []).filter((a) => a.device).map((a) => a.device.name))].map((name) => (
-        <div key={name} className="space-y-3">
-          <Panel flush title={name} description="Deploys only when you ask: it pulls the latest commit and restarts the app.">
-            <AppTable rows={apps.filter((a) => a.device?.name === name).map(row)} />
+      {devices.map((d) => (
+        <div key={d.id} className="space-y-3">
+          <Panel flush title={d.name} description={<span className="font-mono text-xs">deploys when asked{d.online ? '' : ' · offline'}</span>}>
+            <AppTable rows={(apps || []).filter((a) => a.device?.id === d.id).map(row)} onAdd={adding === d.name ? null : () => setAdding(d.name)} />
           </Panel>
-          {adding === name
-            ? <AddToDevice name={name} onClose={() => setAdding(null)} />
-            : <AddTile label={`Add an app to ${name}`} onClick={() => setAdding(name)} />}
+          {adding === d.name && <AddToDevice name={d.name} onClose={() => setAdding(null)} />}
         </div>
       ))}
       </div>
 
       {logFor && (
-        <LogsDrawer title={`deploy · ${logFor}`} fetchText={fetchLog} onClose={() => setLogFor(null)} />
+        <LogsDrawer title={logFor.device ? `${logFor.device.name} · ${logFor.title}` : `deploy · ${logFor.name}`} fetchText={fetchLog} onClose={() => setLogFor(null)} />
       )}
     </div>
   );
