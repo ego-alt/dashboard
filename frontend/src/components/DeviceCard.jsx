@@ -60,9 +60,9 @@ export default function DeviceCard({ name, state, note, metrics, message, stale 
           <button
             onClick={() => setOpen((o) => !o)}
             aria-expanded={open}
-            className="flex shrink-0 cursor-pointer items-center gap-3 text-left after:absolute after:inset-0 @2xl:w-48"
+            className="flex shrink-0 cursor-pointer items-start gap-3 text-left after:absolute after:inset-0 @2xl:w-48"
           >
-            <StateDot state={state} />
+            <StateDot state={state} className="mt-1.5" />
             <span className="min-w-0 flex-1">
               <span className="block truncate font-semibold leading-5 text-[var(--color-text-primary)]">{name}</span>
               <span className="block text-xs text-[var(--color-text-secondary)]">{note}</span>
