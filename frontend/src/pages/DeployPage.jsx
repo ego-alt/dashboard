@@ -100,14 +100,12 @@ function Name({ a }) {
     : <span className="font-mono text-sm lowercase text-[var(--color-text-primary)]">{a.title}</span>;
 }
 
-/** The commit GitHub has, when it isn't the one running: said once, not twice. */
-const newer = (a) => (a.latest && a.latest.sha !== a.running ? a.latest : null);
-
 /** The last row of a device's table, for putting another app on it. */
 function AddRow({ onAdd }) {
   return (
-    <button type="button" className="bp-add-row" onClick={onAdd} aria-label="Add an app" title="Add an app">
+    <button type="button" className="bp-add-row" onClick={onAdd}>
       <span aria-hidden>+</span>
+      Add an app
     </button>
   );
 }
@@ -136,7 +134,7 @@ function AppTable({ rows, onAdd }) {
                 </span>
               </td>
               <td className="px-3 py-2"><CommitCell commit={a.running ? { sha: a.running, at: a.pi?.sha === a.running ? a.pi.at : null } : null} /></td>
-              <td className="px-3 py-2" title={a.latest?.message}>{newer(a) ? <CommitCell commit={a.latest} ci={a.latest.ci} /> : <span className="text-[var(--color-text-muted)]">—</span>}</td>
+              <td className="px-3 py-2" title={a.latest?.message}><CommitCell commit={a.latest} ci={a.latest?.ci} /></td>
               <td className={`px-3 py-2 text-xs ${s.tone}`}>{s.text}</td>
               <td className="whitespace-nowrap px-4 py-2 text-right"><Actions {...props} /></td>
             </tr>
@@ -153,7 +151,7 @@ function AppTable({ rows, onAdd }) {
             </div>
             <div className="flex items-center gap-3 text-xs text-[var(--color-text-muted)]">
               <span>running <span className="font-mono">{short(a.running) || '—'}</span></span>
-              {newer(a) && <span>latest <span className="font-mono">{short(a.latest.sha)}</span></span>}
+              <span>latest <span className="font-mono">{short(a.latest?.sha) || '—'}</span></span>
               <span className="ml-auto"><Actions {...props} /></span>
             </div>
           </li>
@@ -383,7 +381,7 @@ export default function DeployPage() {
       <Panel
         flush
         title="Raspberry Pi"
-        description={<span className="font-mono text-xs">deploys itself after CI · rolls back if it doesn't start</span>}
+        description="Commits that pass CI deploy on their own within 5 minutes; a deploy that doesn't come up healthy is rolled back."
         aside={notice && <span className="text-xs text-[var(--color-text-secondary)]">{notice}</span>}
       >
         {error && <p className="px-4 pt-3 text-sm text-[var(--color-danger)]">{error}</p>}
@@ -409,7 +407,7 @@ export default function DeployPage() {
 
       {devices.map((d) => (
         <div key={d.id} className="space-y-3">
-          <Panel flush title={d.name} description={<span className="font-mono text-xs">deploys when asked{d.online ? '' : ' · offline'}</span>}>
+          <Panel flush title={d.name} description={`${d.online ? '' : 'Offline. '}Deploys only when you ask: it pulls the latest commit and restarts the app.`}>
             <AppTable rows={(apps || []).filter((a) => a.device?.id === d.id).map(row)} onAdd={adding === d.name ? null : () => setAdding(d.name)} />
           </Panel>
           {adding === d.name && <AddToDevice name={d.name} onClose={() => setAdding(null)} />}
