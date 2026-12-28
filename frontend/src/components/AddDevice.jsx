@@ -24,7 +24,7 @@ export default function AddDevice({ onAdded, onClose }) {
 
   return (
     <Panel
-      title={added ? `Set up ${added.name}` : 'Add a device'}
+      title={added ? `Set up ${added.name}` : 'New device'}
       aside={
         <button onClick={onClose} className="btn btn-ghost" aria-label="Close" title="Close">×</button>
       }

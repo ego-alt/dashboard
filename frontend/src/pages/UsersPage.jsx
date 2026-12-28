@@ -215,7 +215,7 @@ export default function UsersPage() {
     <div>
       {error && <p className="mb-3 text-sm text-[var(--color-danger)]">{error}</p>}
 
-      <Panel as="form" onSubmit={onCreate} title="Add a user" className="mb-6">
+      <Panel as="form" onSubmit={onCreate} title="New account" className="mb-6">
         <div className="flex flex-col gap-3 sm:flex-row sm:items-end">
           <label className={fieldCls}>
             Username
