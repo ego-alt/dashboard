@@ -25,7 +25,7 @@ use serde_json::{Value, json};
 use super::{Ctx, devices, phone_apps};
 use crate::App;
 use crate::auth::Admin;
-use crate::docker::Container;
+use crate::docker::Row;
 use crate::error::{Result, refuse};
 use crate::github::{self, Commit, Repo, app_name};
 use crate::manifest::{ICON_MAX_BYTES, Manifest, name_problem, parse};
@@ -122,10 +122,10 @@ fn replace(path: &FilePath, text: &str) -> Result<()> {
 
 /// The stack as the Pi sees it. What GitHub has is there only if it's known already: asking
 /// takes seconds, and the page does that apart (/deploy/apps/latest).
-pub fn rows(app: &App, containers: &[Container]) -> Vec<Value> {
+pub fn rows(app: &App, containers: &[Row]) -> Vec<Value> {
     let status = std::fs::read_to_string(app.config.deploy.join("status.json")).ok();
     let status: Value = status.and_then(|s| serde_json::from_str(&s).ok()).unwrap_or_default();
-    let states: HashMap<_, _> = containers.iter().map(|c| (c.name(), c)).collect();
+    let states: HashMap<_, _> = containers.iter().map(|c| (c.name.as_str(), c)).collect();
     deployed(app)
         .into_iter()
         .map(|a| {
@@ -136,7 +136,7 @@ pub fn rows(app: &App, containers: &[Container]) -> Vec<Value> {
                 "running": running,
                 "failed": failed,
                 "pi": pi["state"].is_string().then(|| json!({"state": pi["state"], "sha": pi["sha"], "at": pi["at"]})),
-                "container": states.get(a.name.as_str()).map(|c| json!({"state": c.state(), "status": c.status})),
+                "container": states.get(a.name.as_str()).map(|c| json!({"state": c.state, "status": c.status, "since": c.history.since})),
                 "container_name": a.name,
                 "queued": app.config.deploy.join("requests").join(&a.name).exists(),
                 "latest": app.github.known_commit(&a.repo, &a.branch),
@@ -158,7 +158,7 @@ fn elsewhere(app: &App) -> Result<Vec<Value>> {
 }
 
 async fn list(State(app): Ctx, _: Admin) -> Result<impl IntoResponse> {
-    let mut apps = rows(&app, &app.docker.list().await.unwrap_or_default());
+    let mut apps = rows(&app, &app.docker.rows(false).await.unwrap_or_default());
     apps.extend(elsewhere(&app)?);
     let devices: Vec<_> =
         devices::devices(&app)?.into_iter().map(|d| json!({"id": d.id, "name": d.name, "online": d.online})).collect();

@@ -20,6 +20,13 @@ export function secondsSince(iso, now = Date.now()) {
   return Number.isNaN(t) ? null : (now - t) / 1000;
 }
 
+/** "up 32 s" or "down 3 min": how long something has been as it is, '' when that isn't known. */
+export function upFor(state, since, now = Date.now()) {
+  const s = secondsSince(since, now);
+  const word = state === 'down' ? 'down' : 'up';
+  return s == null ? (word === 'down' ? word : '') : `${word} ${age(s)}`;
+}
+
 /** "just now", "12 min ago", "3 h ago", "4 d ago": how long ago a timestamp was. */
 export function ago(iso, now = Date.now()) {
   const s = secondsSince(iso, now);

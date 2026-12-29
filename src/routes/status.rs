@@ -25,7 +25,7 @@ pub fn routes() -> Router<Arc<App>> {
 }
 
 async fn status(State(app): Ctx, _: Reader) -> Result<impl IntoResponse> {
-    let (latest, containers) = tokio::join!(deploy::newest(&app), app.docker.list());
+    let (latest, containers) = tokio::join!(deploy::newest(&app), app.docker.rows(false));
     let (latest, containers) = (latest?, containers.unwrap_or_default());
     let uptime = strips(&app, 1, 0, Stamp::now())?.services;
     let about = |row: &mut Value, name: &str, watched: &str| {
@@ -47,8 +47,8 @@ async fn status(State(app): Ctx, _: Reader) -> Result<impl IntoResponse> {
     }
     let helpers: Vec<Value> = containers
         .iter()
-        .filter(|c| !apps.iter().any(|a| a["name"] == c.name()))
-        .map(|c| json!({"name": c.name(), "state": c.state()}))
+        .filter(|c| !apps.iter().any(|a| a["name"] == c.name))
+        .map(|c| json!({"name": c.name, "state": c.state}))
         .collect();
     Ok(Json(json!({
         "apps": apps,

@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, deviceAction, deviceLogs, removeApp } from '../api';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import Panel from '../components/Panel.jsx';
-import { ago } from '../lib/format';
+import { ago, upFor } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
 import AddTile from '../components/AddTile.jsx';
 import SidePane, { PANE_QUERY } from '../components/SidePane.jsx';
@@ -59,7 +59,8 @@ function standing(a, checking) {
   return { text: 'Up to date', tone: TONE.quiet };
 }
 
-function CommitCell({ commit, ci }) {
+/** A commit: its sha, its CI mark, then `note`, or else how long ago it was made. */
+function CommitCell({ commit, ci, note }) {
   if (!commit) return <span className="text-[var(--color-text-muted)]">—</span>;
   return (
     <span className="flex items-center gap-2 whitespace-nowrap">
@@ -72,7 +73,7 @@ function CommitCell({ commit, ci }) {
           {ci === 'passed' ? '✓' : ci === 'failed' ? '✕' : ci === 'running' ? '…' : '–'}
         </span>
       )}
-      <span className="text-xs text-[var(--color-text-muted)]">{ago(commit.at)}</span>
+      <span className="text-xs text-[var(--color-text-muted)]">{note ?? ago(commit.at)}</span>
     </span>
   );
 }
@@ -130,7 +131,7 @@ function AppTable({ rows }) {
               <td className="whitespace-nowrap px-4 py-2">
                 <Name a={a} />
               </td>
-              <td className="px-3 py-2"><CommitCell commit={a.running ? { sha: a.running, at: a.pi?.sha === a.running ? a.pi.at : null } : null} /></td>
+              <td className="px-3 py-2"><CommitCell commit={a.running ? { sha: a.running } : null} note={upFor(a.container?.state, a.container?.since)} /></td>
               <td className="px-3 py-2" title={a.latest?.message}><CommitCell commit={a.latest} ci={a.latest?.ci} /></td>
               <td className={`px-3 py-2 text-xs ${s.tone}`}>{s.text}</td>
               <td className="whitespace-nowrap px-4 py-2 text-right"><Actions {...props} /></td>
@@ -150,6 +151,7 @@ function AppTable({ rows }) {
                 {short(a.running) || '—'}
                 {a.latest?.sha && a.latest.sha !== a.running && <> → {short(a.latest.sha)}</>}
               </span>
+              <span className="whitespace-nowrap">{upFor(a.container?.state, a.container?.since)}</span>
               <span className="ml-auto whitespace-nowrap"><Actions {...props} /></span>
             </div>
           </li>

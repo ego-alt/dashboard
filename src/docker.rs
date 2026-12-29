@@ -108,10 +108,10 @@ pub struct Row {
     pub name: String,
     title: String,
     pub state: State,
-    status: String,
+    pub status: String,
     hub: bool,
     #[serde(flatten)]
-    history: History,
+    pub history: History,
     #[serde(flatten)]
     stats: Option<Stats>,
 }

@@ -10,7 +10,7 @@ import PageBar, { MONITOR } from '../components/PageBar.jsx';
 import ReportedDevice from '../components/ReportedDevice.jsx';
 import ServiceTable from '../components/ServiceTable.jsx';
 import { PROBLEM_RANK } from '../lib/state';
-import { age, cpuText, fmtMem, secondsSince, sentence } from '../lib/format';
+import { cpuText, fmtMem, sentence, upFor } from '../lib/format';
 import { useKept } from '../lib/useKept';
 import { useNow, usePoll } from '../lib/usePoll';
 import { useStale } from '../lib/live.jsx';
@@ -42,12 +42,6 @@ function sortContainers(rows) {
       (b.hub ? 1 : 0) - (a.hub ? 1 : 0) ||
       a.title.localeCompare(b.title),
   );
-}
-
-function uptimeText(c, now) {
-  const s = secondsSince(c.since, now);
-  const word = c.state === 'down' ? 'down' : 'up';
-  return s == null ? (word === 'down' ? word : '') : `${word} ${age(s)}`;
 }
 
 export default function MonitorPage() {
@@ -198,7 +192,7 @@ export default function MonitorPage() {
     return {
       name: c.name, title: c.title, minor: !c.hub, state: c.state, detail: `docker: ${c.status}`,
       pending: pending[c.id] && VERBS[pending[c.id]].pending,
-      uptime: uptimeText(c, now), restarts: c.restart_count,
+      uptime: upFor(c.state, c.since, now), restarts: c.restart_count,
       cpu: cpuText(c), memory: fmtMem(c),
       onLogs: () => openLogs(c),
       actions: !isAdmin ? [] : c.status === 'running' ? running : [act('start', 'Start')],

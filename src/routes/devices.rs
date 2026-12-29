@@ -188,7 +188,10 @@ pub fn deployed(app: &App) -> Result<Vec<(Value, Code)>> {
         let device = json!({"id": d.id, "name": d.name, "online": d.online});
         for s in d.latest.services {
             let Some(code) = s.code.filter(|c| c.repo.starts_with(&format!("{}/", app.config.github_owner))) else { continue };
-            let row = json!({"name": format!("{}/{}", d.id, s.name), "title": s.name, "kind": "device", "device": device});
+            let row = json!({
+                "name": format!("{}/{}", d.id, s.name), "title": s.name, "kind": "device", "device": device,
+                "container": {"state": s.state, "since": s.since},
+            });
             rows.push((row, code));
         }
     }
