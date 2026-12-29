@@ -1,6 +1,25 @@
 #!/bin/sh
-# A git hook: has the Pi look for the commit being pushed, once GitHub has it and has
-# started its checks. It goes in each repo's .git/hooks (docs/OPERATIONS.md, "Install").
+# A git hook, in each repo's .git/hooks (docs/OPERATIONS.md, "Install"). It refuses a push
+# that rewrites a branch, as the Pi won't deploy one whose history changed, or that carries
+# a commit whose message isn't one line of "size/verb phrase" in 80 characters, without a
+# semicolon. Then it has the Pi look for the commit, once GitHub has it.
+
+zero=0000000000000000000000000000000000000000
+while read -r _ local_sha _ remote_sha; do
+  [ "$local_sha" = "$zero" ] && continue
+  if [ "$remote_sha" != "$zero" ] && ! git merge-base --is-ancestor "$remote_sha" "$local_sha" 2>/dev/null; then
+    echo "pre-push: this rewrites the branch's history, which stops the Pi deploying it." >&2
+    exit 1
+  fi
+  for c in $(git rev-list "$local_sha" --not --remotes); do
+    subject=$(git log -1 --format=%s "$c")
+    body=$(git log -1 --format=%b "$c")
+    if ! printf '%s' "$subject" | grep -Eq '^(tiny|small|medium|large)/[^;]+$' || [ ${#subject} -gt 80 ] || [ -n "$body" ]; then
+      echo "pre-push: $(git rev-parse --short "$c") \"$subject\" isn't one line of size/verb phrase in 80 characters." >&2
+      exit 1
+    fi
+  done
+done
 
 pi=$(git config homestack.pi) || exit 0
 (sleep 20; ssh -o BatchMode=yes -o ConnectTimeout=10 "$pi" touch /var/lib/home-stack-deploy/requests/look) </dev/null >/dev/null 2>&1 &
