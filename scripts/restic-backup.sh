@@ -23,9 +23,7 @@ set -euo pipefail
 # tapes/ and dashboard/ sit side by side), derived from this script's location.
 STACK_ROOT="${STACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
-# Where the bulk media lives is the stack's own setting — the FOLDER_BOOKS /
-# FOLDER_MUSIC lines of the dashboard's .env (docs/APPS.md) — read by the same
-# script that renders the Deploy tab's mounts.
+# Bulk media: the stack's FOLDER_BOOKS and FOLDER_MUSIC (docs/APPS.md).
 BOOK_DIR="$(python3 "$STACK_ROOT/dashboard/scripts/stack_render.py" folder books)"
 MUSIC_DIR="$(python3 "$STACK_ROOT/dashboard/scripts/stack_render.py" folder music)"
 

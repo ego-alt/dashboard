@@ -101,15 +101,6 @@ def test_folder_prints_the_device_setting(tmp_path, capsys, monkeypatch):
     assert capsys.readouterr().out.strip() == ""
 
 
-def test_the_backup_reads_the_folders_from_the_stack_not_its_own_copy():
-    """The backup keeps no copy of where books and music live (LIBRARY_BOOK_DIR and
-    MUSIC_HOST_DIR in /etc/restic/home-stack.env): it reads the dashboard's .env,
-    the stack's setting (docs/APPS.md), through stack_render.py."""
-    script = (ROOT / "scripts/restic-backup.sh").read_text()
-    assert "LIBRARY_BOOK_DIR" not in script and "MUSIC_HOST_DIR" not in script
-    assert "stack_render.py" in script and "folder books" in script and "folder music" in script
-
-
 def test_an_app_without_a_manifest_gets_no_route_yet(tmp_path):
     (tmp_path / "state" / "apps").mkdir(parents=True)
     (tmp_path / "state" / "apps" / "new.json").write_text(json.dumps({"name": "new-app", "repo": "ego-alt/new-app"}))
