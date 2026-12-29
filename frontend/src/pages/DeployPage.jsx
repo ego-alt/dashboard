@@ -2,7 +2,7 @@ import { useCallback, useEffect, useRef, useState } from 'preact/hooks';
 import { addApp, checkRepo, deployApps, deployLatest, deployLog, deployNow, deployRepos, deviceAction, deviceLogs, removeApp } from '../api';
 import LogsDrawer from '../components/LogsDrawer.jsx';
 import Panel from '../components/Panel.jsx';
-import { ago, upFor } from '../lib/format';
+import { ago, secondsSince, upFor } from '../lib/format';
 import { usePoll } from '../lib/usePoll';
 import AddTile from '../components/AddTile.jsx';
 import SidePane, { PANE_QUERY } from '../components/SidePane.jsx';
@@ -58,6 +58,18 @@ function standing(a, checking) {
   if (latest !== a.running) return GITHUB[a.latest.ci] || GITHUB.none;
   return { text: 'Up to date', tone: TONE.quiet };
 }
+
+/** How long it has run as it is, in the accent for the first minutes after a restart. */
+const FRESH_S = 600;
+
+function Uptime({ c }) {
+  const s = secondsSince(c?.since);
+  const fresh = c?.state !== 'down' && s != null && s < FRESH_S;
+  return <span className={fresh ? 'text-[var(--color-accent)]' : ''} title={fresh ? 'Restarted in the last 10 minutes' : undefined}>{upFor(c?.state, c?.since)}</span>;
+}
+
+/** GitHub's newest commit, when it isn't the one running. */
+const newer = (a) => (a.latest?.sha && a.latest.sha !== a.running ? a.latest : null);
 
 /** A commit: its sha, its CI mark, then `note`, or else how long ago it was made. */
 function CommitCell({ commit, ci, note }) {
@@ -131,8 +143,8 @@ function AppTable({ rows }) {
               <td className="whitespace-nowrap px-4 py-2">
                 <Name a={a} />
               </td>
-              <td className="px-3 py-2"><CommitCell commit={a.running ? { sha: a.running } : null} note={upFor(a.container?.state, a.container?.since)} /></td>
-              <td className="px-3 py-2" title={a.latest?.message}><CommitCell commit={a.latest} ci={a.latest?.ci} /></td>
+              <td className="px-3 py-2" title={newer(a) ? undefined : a.latest?.message}><CommitCell commit={a.running ? { sha: a.running } : null} note={<Uptime c={a.container} />} /></td>
+              <td className="px-3 py-2" title={newer(a)?.message}><CommitCell commit={newer(a)} ci={newer(a)?.ci} /></td>
               <td className={`px-3 py-2 text-xs ${s.tone}`}>{s.text}</td>
               <td className="whitespace-nowrap px-4 py-2 text-right"><Actions {...props} /></td>
             </tr>
@@ -149,9 +161,9 @@ function AppTable({ rows }) {
             <div className="flex flex-wrap items-center gap-x-3 gap-y-1 text-xs text-[var(--color-text-muted)]">
               <span className="whitespace-nowrap font-mono" title="Running, then the newer commit on GitHub">
                 {short(a.running) || '—'}
-                {a.latest?.sha && a.latest.sha !== a.running && <> → {short(a.latest.sha)}</>}
+                {newer(a) && <> → {short(newer(a).sha)}</>}
               </span>
-              <span className="whitespace-nowrap">{upFor(a.container?.state, a.container?.since)}</span>
+              <span className="whitespace-nowrap"><Uptime c={a.container} /></span>
               <span className="ml-auto whitespace-nowrap"><Actions {...props} /></span>
             </div>
           </li>
