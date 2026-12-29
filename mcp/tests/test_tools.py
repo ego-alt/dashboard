@@ -378,6 +378,14 @@ async def test_tapes_download_onto_a_playlist(config, backend, fake):
     assert body(fake.last())["playlist_id"] is None
 
 
+async def test_tapes_download_says_when_the_queue_is_paused(config, backend, fake):
+    fake.on("POST", "tapes", r"/api/downloads")(lambda r, m: httpx.Response(201, json={
+        "queued": 1, "playlist": None, "playlist_id": None, "job_ids": [7],
+        "paused": "paused: the music disk has 2.0 GB free"}))
+    err, text = await run(config, backend, "tapes_download", urls=["https://youtu.be/x"])
+    assert text == "https://youtu.be/x: queued 1 download(s) (#7); paused: the music disk has 2.0 GB free"
+
+
 async def test_tapes_download_many_links_reports_each_one(config, backend, fake):
     @fake.on("POST", "tapes", r"/api/downloads")
     def rip(request, m):

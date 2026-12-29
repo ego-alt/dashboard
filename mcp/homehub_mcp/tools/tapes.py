@@ -379,6 +379,8 @@ def register(server: MCPServer, deps: Deps) -> None:
             line = f"{url}: queued {res['queued']} download(s) ({ids})"
             if res.get("playlist"):
                 line += f" for playlist #{res['playlist_id']} '{res['playlist']}'"
+            if res.get("paused"):
+                line += f"; {res['paused']}"
             lines.append(line)
         return "\n".join(lines)
 
