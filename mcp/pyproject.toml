@@ -29,5 +29,5 @@ packages = ["homehub_mcp"]
 testpaths = ["tests"]
 
 [tool.ruff]
-line-length = 110
+line-length = 120
 target-version = "py311"
