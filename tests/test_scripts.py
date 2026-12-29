@@ -91,6 +91,16 @@ def test_an_app_runs_only_where_its_folders_are(tmp_path, capsys):
     assert "films needs folders this device doesn't have: films" in capsys.readouterr().err
 
 
+def test_folder_prints_the_device_setting(tmp_path, capsys, monkeypatch):
+    (tmp_path / "dashboard").mkdir()
+    (tmp_path / "dashboard" / ".env").write_text('FOLDER_BOOKS="/mnt/backup/books"\nFOLDER_MUSIC=\n')
+    monkeypatch.setattr(stack_render, "STACK_DIR", tmp_path)
+    assert stack_render.main(["stack_render.py", "folder", "books"]) == 0
+    assert capsys.readouterr().out.strip() == "/mnt/backup/books"
+    assert stack_render.main(["stack_render.py", "folder", "music"]) == 0
+    assert capsys.readouterr().out.strip() == ""
+
+
 def test_an_app_without_a_manifest_gets_no_route_yet(tmp_path):
     (tmp_path / "state" / "apps").mkdir(parents=True)
     (tmp_path / "state" / "apps" / "new.json").write_text(json.dumps({"name": "new-app", "repo": "ego-alt/new-app"}))

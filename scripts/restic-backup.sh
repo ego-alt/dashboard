@@ -23,9 +23,9 @@ set -euo pipefail
 # tapes/ and dashboard/ sit side by side), derived from this script's location.
 STACK_ROOT="${STACK_ROOT:-$(cd "$(dirname "${BASH_SOURCE[0]}")/../.." && pwd)}"
 
-# Bulk media on the Pi's backup disk (match docker-compose.yml mounts).
-BOOK_DIR="${LIBRARY_BOOK_DIR:-/mnt/backup/books}"
-MUSIC_DIR="${MUSIC_HOST_DIR:-/mnt/backup/tapes}"
+# Bulk media: the stack's FOLDER_BOOKS and FOLDER_MUSIC (docs/APPS.md).
+BOOK_DIR="$(python3 "$STACK_ROOT/dashboard/scripts/stack_render.py" folder books)"
+MUSIC_DIR="$(python3 "$STACK_ROOT/dashboard/scripts/stack_render.py" folder music)"
 
 # Stable staging dir for the consistent DB snapshots (kept off the repo tree).
 STAGING="${BACKUP_STAGING_DIR:-/var/lib/home-stack-backup}"
@@ -164,8 +164,8 @@ KEYS_DIR="${SIGNING_KEYS_DIR:-$STACK_ROOT/../keys}"
 [[ -d "$KEYS_DIR" ]] && PATHS+=( "$KEYS_DIR" )
 
 # Bulk media.
-[[ -d "$BOOK_DIR"  ]] && PATHS+=( "$BOOK_DIR" )  || log "WARN  books dir $BOOK_DIR missing — skipping"
-[[ -d "$MUSIC_DIR" ]] && PATHS+=( "$MUSIC_DIR" ) || log "WARN  music dir $MUSIC_DIR missing — skipping"
+[[ -d "$BOOK_DIR"  ]] && PATHS+=( "$BOOK_DIR" )  || log "WARN  books dir ${BOOK_DIR:-unset} missing — skipping"
+[[ -d "$MUSIC_DIR" ]] && PATHS+=( "$MUSIC_DIR" ) || log "WARN  music dir ${MUSIC_DIR:-unset} missing — skipping"
 
 # --- 4. back up --------------------------------------------------------------
 STAGE="backing up"

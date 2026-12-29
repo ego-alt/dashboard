@@ -1,11 +1,12 @@
 #!/usr/bin/env python3
 """Turn the apps enabled in the Deploy tab into compose services and nginx
-routes. Run by deploy.sh on the Pi; standard library only.
+routes. Run by deploy.sh and restic-backup.sh on the Pi; standard library only.
 
     stack_render.py apps                print name:branch:name:name:owner/repo per enabled app
     stack_render.py render              write generated/compose.apps.yml and generated/nginx/*.locations;
                                         prints "changed" when nginx needs a reload
     stack_render.py health <name>       print "<port> <path>" from the app's manifest
+    stack_render.py folder <name>       print the path of the device's FOLDER_<NAME> shared folder
 
 Enabled apps are files in $DEPLOY_STATE_DIR/apps/<name>.json, written by the
 dashboard: {"name", "repo", "branch"}. Each app's homestack.toml is read from
@@ -200,6 +201,8 @@ def main(argv: list[str]) -> int:
         if not m:
             return 1
         print(m["port"], m["health"])
+    elif cmd == "folder" and len(argv) > 2:
+        print(shared_folders(STACK_DIR).get(argv[2].lower(), ""))
     else:
         print(__doc__, file=sys.stderr)
         return 2
