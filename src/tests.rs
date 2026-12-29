@@ -248,7 +248,9 @@ async fn soon(what: impl Fn() -> bool) {
     panic!("it never happened");
 }
 
-fn container(name: &str, status: &str, summary: &str, labels: Value) -> Value {
+/// A container as Docker lists it, one Compose runs.
+fn container(name: &str, status: &str, summary: &str, mut labels: Value) -> Value {
+    labels["com.docker.compose.service"] = json!(name);
     json!({"Id": format!("{name}-id"), "Names": [format!("/{name}")], "State": status, "Status": summary, "Labels": labels})
 }
 

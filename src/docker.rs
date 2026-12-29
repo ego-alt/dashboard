@@ -74,9 +74,11 @@ impl Container {
     }
 }
 
-/// The containers without the replacements still waiting: while Compose updates one, the new
-/// container is there beside the old, named after it with an id in front ("a3c9b40474cb_tapes").
+/// The stack's containers, those Compose runs: not a job's run once and gone (signing an app),
+/// nor the replacements still waiting: while Compose updates one, the new container is there
+/// beside the old, named after it with an id in front ("a3c9b40474cb_tapes").
 fn settled(mut containers: Vec<Container>) -> Vec<Container> {
+    containers.retain(|c| c.labels.contains_key("com.docker.compose.service"));
     let names: HashSet<String> = containers.iter().map(|c| c.name().to_string()).collect();
     containers.retain(|c| {
         let old = c.name().split_once('_').filter(|(id, _)| id.len() == 12 && id.bytes().all(|b| b.is_ascii_hexdigit()));
@@ -232,7 +234,7 @@ mod tests {
             names: vec!["/music".into()],
             status: status.into(),
             summary: summary.into(),
-            labels: HashMap::new(),
+            labels: HashMap::from([("com.docker.compose.service".into(), "music".into())]),
         }
     }
 
@@ -256,6 +258,15 @@ mod tests {
         assert_eq!(kept(&["a3c9b40474cb_tapes", "tapes", "library"]), ["tapes", "library"]);
         assert_eq!(kept(&["a3c9b40474cb_tapes", "library"]), ["a3c9b40474cb_tapes", "library"], "the old one is gone");
         assert_eq!(kept(&["my_tapes", "tapes"]), ["my_tapes", "tapes"]);
+    }
+
+    #[test]
+    fn a_job_run_once_is_not_the_stacks() {
+        let job =
+            Container { names: vec!["/goofy_elgamal".into()], labels: HashMap::new(), ..container("running", "Up 2 seconds") };
+        let kept: Vec<String> =
+            settled(vec![job, container("running", "Up 2 hours")]).iter().map(|c| c.name().to_string()).collect();
+        assert_eq!(kept, ["music"]);
     }
 
     #[test]
