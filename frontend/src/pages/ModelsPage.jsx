@@ -198,7 +198,7 @@ export default function ModelsPage() {
   }
 
   const apps = usage ? byApp(usage, usage.prices.find((p) => p.id === against)) : [];
-  const only = apps.filter((a) => a.app === app);
+  const shown = apps.some((a) => a.app === app) ? app : '';
 
   return (
     <div>
@@ -212,17 +212,17 @@ export default function ModelsPage() {
             <div className="grid grid-cols-2 gap-3 sm:grid-cols-4">
               <Select label="Period" value={period} onChoose={choose} options={PERIODS.map((n) => [n, `Last ${n} days`])} />
               <Select label="Metric" value={metric} onChoose={setMetric} options={METRICS.map((m) => [m.key, m.label])} />
-              <Select label="App" value={only.length ? app : ''} onChoose={setApp} options={[['', 'All apps'], ...apps.map((a) => [a.app, a.app.toLowerCase()])]} />
+              <Select label="App" value={shown} onChoose={setApp} options={[['', 'All apps'], ...apps.map((a) => [a.app, a.app.toLowerCase()])]} />
               <Select label="Prices" value={against} onChoose={setAgainst} options={usage.prices.map((p) => [p.id, `${p.name.replace('Claude ', '')} prices`])} />
             </div>
             {apps.length ? (
-              <Usage days={usage.days.map((d) => day(`${d.date}T12:00:00`))} apps={only.length ? only : apps} metric={METRICS.find((m) => m.key === metric)} />
+              <Usage days={usage.days.map((d) => day(`${d.date}T12:00:00`))} apps={shown ? apps.filter((a) => a.app === shown) : apps} metric={METRICS.find((m) => m.key === metric)} />
             ) : (
               <Panel title="Apps">
                 <p className="text-sm text-[var(--color-text-muted)]">No model calls in this period.</p>
               </Panel>
             )}
-            <Tools tools={usage.tools.filter((t) => !only.length || t.app === app)} />
+            <Tools tools={usage.tools.filter((t) => !shown || t.app === shown)} />
           </>
         )}
         <ModelServers devices={devices} />
