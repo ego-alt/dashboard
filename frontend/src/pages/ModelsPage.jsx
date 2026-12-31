@@ -34,9 +34,10 @@ const COLOURS = {
   situation: '#1ba995',
   library: '#af8cd8',
   tapes: '#9e502b',
+  other: '#55657a',
 };
 const NEW_APP = '#cfe0f0';
-const OTHER = { app: 'other', colour: '#55657a' };
+const OTHER = 'other';
 
 const SERVER_COLUMNS = [
   { key: 'name', label: 'Model' },
@@ -60,15 +61,12 @@ function cost(d, price) {
   return ((d.input - d.cached) * price.input + d.cached * price.cached + d.output * price.output) / 1e6;
 }
 
-/** Each app with its days and totals, then `other`: the calls no app reported as its own. */
-function byApp({ days, apps }, price) {
-  const rest = days.map((d, i) =>
-    Object.fromEntries(['calls', 'input', 'cached', 'output'].map((k) => [k, Math.max(0, d[k] - apps.reduce((n, a) => n + a.days[i][k], 0))])),
-  );
-  return [...apps.map((a) => ({ ...a, colour: COLOURS[a.app.toLowerCase()] || NEW_APP })), { ...OTHER, days: rest }]
+/** Each app with its days and totals; `other` is the calls that named no app. */
+function byApp({ apps }, price) {
+  return apps
     .map((a) => {
       const priced = a.days.map((d) => ({ ...d, cost: cost(d, price) }));
-      return { ...a, days: priced, ...Object.fromEntries(METRICS.map((m) => [m.key, total(priced, m.key)])) };
+      return { ...a, colour: COLOURS[a.app.toLowerCase()] || NEW_APP, days: priced, ...Object.fromEntries(METRICS.map((m) => [m.key, total(priced, m.key)])) };
     })
     .filter((a) => a.calls > 0);
 }
@@ -86,7 +84,7 @@ function Select({ label, value, options, onChoose }) {
 /** The totals, the chart and the table of one selection. */
 function Usage({ days, apps, metric }) {
   const all = total(apps, metric.key);
-  const shown = [...apps].sort((a, b) => (a.app === OTHER.app) - (b.app === OTHER.app) || b[metric.key] - a[metric.key]);
+  const shown = [...apps].sort((a, b) => (a.app === OTHER) - (b.app === OTHER) || b[metric.key] - a[metric.key]);
   const row = (a, name) => ({
     id: a.app, app: name, share: all ? `${((100 * a[metric.key]) / all).toFixed(1)}%` : '—',
     ...Object.fromEntries(METRICS.map((m) => [m.key, m.show(a[m.key])])),

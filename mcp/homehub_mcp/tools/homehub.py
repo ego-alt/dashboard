@@ -106,10 +106,8 @@ def usage(data: dict[str, Any]) -> str:
         return f"{name}: {t['calls']:,} calls, {t['input']:,} tokens in, {t['output']:,} out"
 
     apps = sorted(((a["app"], total(a["days"])) for a in data["apps"]), key=lambda a: -a[1]["calls"])
-    everything = total(data["days"])
-    other = {k: max(0, n - sum(t[k] for _, t in apps)) for k, n in everything.items()}
-    lines = [said("All model calls", everything)]
-    lines += ["  " + said(*a) for a in [*apps, ("not reported by any app", other)] if a[1]["calls"]]
+    lines = [said("All model calls", total(data["days"]))]
+    lines += ["  " + said(*a) for a in apps if a[1]["calls"]]
     tools = []
     for t in sorted(data["tools"], key=lambda t: (-t["failed"], -t["calls"])):
         parts = [f"{t['calls']} calls"] + [f"{t[k]} {k}" for k in ("failed", "refused") if t[k]]

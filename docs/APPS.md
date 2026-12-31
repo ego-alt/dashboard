@@ -145,7 +145,7 @@ An app that serves models of its own (Speech does) lists them in its health answ
 
 ## Counting model calls
 
-Monitor → Models takes its totals from the model server's log, which doesn't say who called. Apps report their own calls to `/models/calls` (`app`, `input` with `cached` in it, `cached`, `output`): those using `llm-caller` do it by themselves, others post after each answer. An app that counts its own can post totals to `/models/hours` instead (`app`, and `hours` with `hour`, `calls`, `input`, `cached`, `output`), where an hour sent again replaces the one before. Calls no app reported, including all those from before apps began reporting, show as `other`. Claude's prices for the comparison are in `src/routes/models.rs`, with the date they were read.
+Monitor → Models counts calls where they're answered. Splash's meter (`meter.py` in its folder) passes every call through and counts its tokens by model, hour and the app named in its `X-Home-App` header, percent-encoded; a call without one counts as `other`. The device's reporter sends those counts with its report. An app only sets the header: those using `llm-caller` send it by themselves. Claude's prices for the comparison are in `src/routes/models.rs`, with the date they were read.
 
 An app whose model uses tools can post what they did to `/models/tools`: its `app`, and `hours`, the totals for each `tool` and `hour` (`calls`, `failed`, `refused`, `timed`, `ms`, and `scheduled` for those made in jobs). An hour sent again replaces the one before. Send the counts only, never what a tool was asked.
 

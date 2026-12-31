@@ -127,10 +127,11 @@ struct Latest {
     models: Vec<ModelServer>,
 }
 
-/// One model's calls in one hour: totals, so sending them twice is harmless.
+/// One app's calls to one model in one hour: totals, so sending them twice is harmless.
 #[derive(Deserialize)]
 struct Hour {
     model: String,
+    app: String,
     hour: Stamp,
     calls: u32,
     input: u32,
@@ -239,8 +240,8 @@ async fn report(State(app): Ctx, device: Device, Body(report): Body<Report>) -> 
         let change = db.transaction()?;
         for h in &report.usage {
             change
-                .prepare_cached("INSERT OR REPLACE INTO model_hours (device_id, model, hour, calls, input, cached, output) VALUES (?, ?, ?, ?, ?, ?, ?)")?
-                .execute(params![device.id, h.model, h.hour.hour(), h.calls, h.input, h.cached, h.output])?;
+                .prepare_cached("INSERT OR REPLACE INTO call_hours (device_id, model, app, hour, calls, input, cached, output) VALUES (?, ?, ?, ?, ?, ?, ?, ?)")?
+                .execute(params![device.id, h.model, h.app, h.hour.hour(), h.calls, h.input, h.cached, h.output])?;
         }
         change.commit()?;
     }

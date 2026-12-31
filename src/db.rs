@@ -10,6 +10,25 @@ use rusqlite::{Connection, OptionalExtension, Params, Row};
 
 pub struct Db(Mutex<Connection>);
 
+/// Once, from before the model server counted calls by app: each hour's total becomes `other`,
+/// less what the apps reported themselves, on the device and model that served that hour.
+const FOLD: &str = "BEGIN;
+INSERT INTO call_hours SELECT device_id, model, 'other', hour, calls, input, cached, output FROM model_hours;
+INSERT INTO call_hours (device_id, model, app, hour, calls, input, cached, output)
+    SELECT coalesce(s.device_id, b.device_id), coalesce(s.model, b.model), a.app, a.hour, a.calls, a.input, a.cached, a.output
+    FROM app_hours a
+    CROSS JOIN (SELECT device_id, model FROM model_hours GROUP BY device_id, model ORDER BY sum(calls) DESC LIMIT 1) b
+    LEFT JOIN model_hours s ON s.rowid = (SELECT rowid FROM model_hours WHERE hour = a.hour ORDER BY calls DESC LIMIT 1);
+UPDATE call_hours AS o SET (calls, input, cached, output) = (
+    SELECT max(0, o.calls - sum(a.calls)), max(0, o.input - sum(a.input)), max(0, o.cached - sum(a.cached)), max(0, o.output - sum(a.output))
+    FROM call_hours a WHERE a.device_id = o.device_id AND a.model = o.model AND a.hour = o.hour AND a.app <> 'other')
+WHERE o.app = 'other'
+    AND EXISTS (SELECT 1 FROM call_hours a WHERE a.device_id = o.device_id AND a.model = o.model AND a.hour = o.hour AND a.app <> 'other');
+DELETE FROM call_hours WHERE app = 'other' AND calls = 0;
+DROP TABLE app_hours;
+DROP TABLE model_hours;
+COMMIT;";
+
 type Result<T> = rusqlite::Result<T>;
 
 impl Db {
@@ -18,6 +37,9 @@ impl Db {
         conn.busy_timeout(std::time::Duration::from_secs(10))?;
         conn.execute_batch("PRAGMA journal_mode = WAL; PRAGMA synchronous = NORMAL; PRAGMA foreign_keys = ON;")?;
         conn.execute_batch(include_str!("schema.sql"))?;
+        if conn.query_row("SELECT count(*) FROM sqlite_master WHERE name = 'app_hours'", [], |r| r.get::<_, i64>(0))? > 0 {
+            conn.execute_batch(FOLD)?;
+        }
         conn.set_prepared_statement_cache_capacity(64);
         Ok(Self(Mutex::new(conn)))
     }

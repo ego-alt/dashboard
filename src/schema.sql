@@ -68,28 +68,18 @@ CREATE TABLE IF NOT EXISTS devices (
     report TEXT NOT NULL
 );
 
-CREATE TABLE IF NOT EXISTS model_hours (
+CREATE TABLE IF NOT EXISTS call_hours (
     device_id INTEGER NOT NULL REFERENCES devices (id) ON DELETE CASCADE,
     model VARCHAR(120) NOT NULL,
-    hour DATETIME NOT NULL,
-    calls INTEGER NOT NULL,
-    input INTEGER NOT NULL,
-    cached INTEGER NOT NULL,
-    output INTEGER NOT NULL,
-    PRIMARY KEY (device_id, model, hour)
-);
-CREATE INDEX IF NOT EXISTS ix_model_hours_hour ON model_hours (hour);
-
-CREATE TABLE IF NOT EXISTS app_hours (
     app VARCHAR(60) NOT NULL,
     hour DATETIME NOT NULL,
     calls INTEGER NOT NULL,
     input INTEGER NOT NULL,
     cached INTEGER NOT NULL,
     output INTEGER NOT NULL,
-    PRIMARY KEY (app, hour)
+    PRIMARY KEY (device_id, model, app, hour)
 );
-CREATE INDEX IF NOT EXISTS ix_app_hours_hour ON app_hours (hour);
+CREATE INDEX IF NOT EXISTS ix_call_hours_hour ON call_hours (hour);
 
 CREATE TABLE IF NOT EXISTS tool_hours (
     app VARCHAR(60) NOT NULL,

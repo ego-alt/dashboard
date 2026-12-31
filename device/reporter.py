@@ -22,7 +22,7 @@ certificate, and from then on talks to nothing that shows another one.
 only what that file names can be read, restarted, updated or backed up. The dashboard
 never connects here: the reporter asks it for work. --service only watches an address.
 
---splash is the folder with Splash's `api-key`; its calls are read from its log.
+--splash is the folder with Splash's `api-key` and its meter's `calls.json`, the calls it took by app.
 
 `apply` makes each app's launchd service from its homestack.toml (`service`, `run` with `{port}`,
 `log`), the same way as the reporter's own, so no app keeps a launchd file of its own. One whose
@@ -49,7 +49,7 @@ import threading
 import time
 import urllib.error
 import urllib.request
-from datetime import datetime, timedelta, timezone
+from datetime import datetime, timezone
 from pathlib import Path
 from urllib.parse import urlparse
 
@@ -67,8 +67,6 @@ GB = MB * 1024
 SPLASH_URL = "http://127.0.0.1:8000"
 SERVICE_PATH = f"{HOME}/.local/bin:/opt/homebrew/bin:/usr/local/bin:/usr/bin:/bin:/usr/sbin:/sbin"
 SPLASH_LOG = HOME / "Library/Logs/splash/splash.log"
-CLOCK = re.compile(r"(\d\d):(\d\d):(\d\d) ")
-DONE = re.compile(r"Done · request \d+ · input ([\d,]+)(?: · cached ([\d,]+))?.*? · output ([\d,]+)")
 SPEED = re.compile(r"([\d.]+) tok/s")
 
 
@@ -347,48 +345,28 @@ def back_up(config):
 
 # ---------- the model server's calls ----------
 
-def read_calls(log, state):
-    """Count the calls finished since the last read into `state["hours"]`, by UTC hour.
-
-    The log has times but no dates. Its last line is about as old as the file's
-    last change, so days are counted back from there, one at each midnight.
-    """
-    size = log.stat().st_size
-    inode = log.stat().st_ino
+def read_speed(log, state):
+    """The speed of the last answer in Splash's log since the last read, into `state["tokens_per_second"]`."""
+    size, inode = log.stat().st_size, log.stat().st_ino
     if state.get("inode") != inode or size < state.get("offset", 0):
         state.update(inode=inode, offset=0)
-    changed = datetime.fromtimestamp(log.stat().st_mtime).astimezone()
     with log.open("rb") as f:
         f.seek(state["offset"])
         text = f.read(size - state["offset"])
     text = text[:text.rfind(b"\n") + 1]
     state["offset"] += len(text)
-    calls, day, previous = [], 0, None
-    for line in text.decode(errors="replace").splitlines():
-        clock = CLOCK.match(line)
-        if not clock:
-            continue
-        h, m, s = map(int, clock.groups())
-        seconds = h * 3600 + m * 60 + s
-        if previous is not None and seconds < previous - 300:
-            day += 1
-        previous = seconds
-        done = DONE.search(line)
-        if done:
-            calls.append((day, h, [int((x or "0").replace(",", "")) for x in done.groups()]))
-            speed = SPEED.search(line)
-            if speed:
-                state["tokens_per_second"] = float(speed[1])
-    if previous is not None and previous > changed.hour * 3600 + changed.minute * 60 + changed.second + 300:
-        changed -= timedelta(days=1)
-    for d, h, (read, cached, written) in calls:
-        local = datetime.combine(changed.date() - timedelta(days=day - d), datetime.min.time()).replace(hour=h)
-        hour = local.astimezone(timezone.utc).replace(minute=0).isoformat()
-        total = state.setdefault("hours", {}).setdefault(hour, [0, 0, 0, 0])
-        for i, n in enumerate((1, read, cached, written)):
-            total[i] += n
-        if hour not in state.setdefault("unsent", []):
-            state["unsent"].append(hour)
+    speeds = SPEED.findall(text.decode(errors="replace"))
+    if speeds:
+        state["tokens_per_second"] = float(speeds[-1])
+
+
+def calls(folder, since):
+    """The meter's counts by model, app and hour (Splash's meter.py), from the hour `since` on."""
+    try:
+        rows = json.loads((Path(folder) / "calls.json").read_text())
+    except (OSError, ValueError):
+        return []
+    return [r for r in rows if r["hour"] >= since]
 
 
 def served(answer):
@@ -437,16 +415,12 @@ def build(config, state):
         if model:
             state["model"] = model
         try:
-            read_calls(SPLASH_LOG, state)
+            read_speed(SPLASH_LOG, state)
         except OSError as e:
             print(f"can't read Splash's log: {e}", file=sys.stderr)
         report["models"] = remembered(state, "splash", model and [
             {"name": model, "state": "up", "tokens_per_second": state.get("tokens_per_second")}])
-        if state.get("model"):
-            report["usage"] = [
-                dict(zip(("model", "hour", "calls", "input", "cached", "output"), (state["model"], h, *state["hours"][h])))
-                for h in state.get("unsent", [])
-            ]
+        report["usage"] = calls(config["splash"], state.get("sent", ""))
     report["models"] += [m for a, _, answer in checked for m in remembered(state, a["title"], served(answer))]
     return report
 
@@ -476,15 +450,14 @@ def report_once():
 
 
 def _report_once():
-    """Send one report. Hours whose counts got through are only sent again once they change."""
+    """Send one report. The model's calls go from the hour of the last report that got through."""
     config = json.loads(CONFIG.read_text())
     state = json.loads(STATE.read_text()) if STATE.exists() else {}
+    hour = datetime.now(timezone.utc).strftime("%Y-%m-%dT%H:00:00+00:00")
     report = build(config, state)
     try:
         send(config, report)
-        if report["usage"]:
-            state["unsent"] = []
-            state["hours"] = dict(sorted(state["hours"].items())[-48:])
+        state["sent"] = hour
     finally:
         _write_json(STATE, state)
 

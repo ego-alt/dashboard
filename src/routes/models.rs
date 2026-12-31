@@ -1,5 +1,5 @@
-//! What the home's own models were asked, and Claude's prices to compare with. The totals
-//! come with the devices' reports; each app reports its own calls here.
+//! What the home's own models were asked, by app, and Claude's prices to compare with. The
+//! counts come with the reports of the devices that serve the models; the apps report their tools here.
 
 use std::collections::BTreeMap;
 use std::sync::Arc;
@@ -20,11 +20,7 @@ use crate::error::Result;
 use crate::stamp::Stamp;
 
 pub fn routes() -> Router<Arc<App>> {
-    Router::new()
-        .route("/models/calls", post(call))
-        .route("/models/hours", post(hours))
-        .route("/models/tools", post(tools))
-        .route("/models/usage", get(usage))
+    Router::new().route("/models/tools", post(tools)).route("/models/usage", get(usage))
 }
 
 #[derive(Serialize)]
@@ -43,58 +39,6 @@ const PRICES: [Price; 3] = [
     Price { id: "opus", name: "Claude Opus 5.6", input: 5.00, cached: 0.20, output: 20.0 },
     Price { id: "haiku", name: "Claude Haiku 5.5", input: 0.125, cached: 0.01, output: 0.50 },
 ];
-
-#[derive(Deserialize)]
-struct Call {
-    app: String,
-    /// With `cached` in it.
-    input: u32,
-    cached: u32,
-    output: u32,
-}
-
-/// One call, from the app that made it.
-async fn call(State(app): Ctx, _: Caller, Body(call): Body<Call>) -> Result<impl IntoResponse> {
-    named(&call.app, 60)?;
-    app.db.run(
-        "INSERT INTO app_hours (app, hour, calls, input, cached, output) VALUES (?1, ?2, 1, ?3, ?4, ?5)
-         ON CONFLICT (app, hour) DO UPDATE SET calls = calls + 1, input = input + ?3, cached = cached + ?4, output = output + ?5",
-        params![call.app, Stamp::now().hour(), call.input, call.cached, call.output],
-    )?;
-    Ok(done())
-}
-
-/// An app's calls in one hour: totals, so sending them twice is harmless.
-#[derive(Deserialize)]
-struct Hour {
-    hour: Stamp,
-    calls: u32,
-    input: u32,
-    cached: u32,
-    output: u32,
-}
-
-#[derive(Deserialize)]
-struct Hours {
-    app: String,
-    hours: Vec<Hour>,
-}
-
-/// Calls by the hour, from an app that counts its own.
-async fn hours(State(app): Ctx, _: Caller, Body(made): Body<Hours>) -> Result<impl IntoResponse> {
-    named(&made.app, 60)?;
-    let mut db = app.db.lock();
-    let change = db.transaction()?;
-    for h in &made.hours {
-        change
-            .prepare_cached(
-                "INSERT OR REPLACE INTO app_hours (app, hour, calls, input, cached, output) VALUES (?, ?, ?, ?, ?, ?)",
-            )?
-            .execute(params![made.app, h.hour.hour(), h.calls, h.input, h.cached, h.output])?;
-    }
-    change.commit()?;
-    Ok(done())
-}
 
 /// One tool's calls in one hour: totals, so sending them twice is harmless.
 #[derive(Deserialize)]
@@ -153,6 +97,17 @@ struct Counts {
     output: i64,
 }
 
+impl std::iter::Sum for Counts {
+    fn sum<I: Iterator<Item = Self>>(all: I) -> Self {
+        all.fold(Self::default(), |a, b| Self {
+            calls: a.calls + b.calls,
+            input: a.input + b.input,
+            cached: a.cached + b.cached,
+            output: a.output + b.output,
+        })
+    }
+}
+
 impl Counts {
     /// From four columns of a row, the first at `at`.
     fn read(r: &Row, at: usize) -> rusqlite::Result<Self> {
@@ -208,34 +163,35 @@ async fn usage(State(app): Ctx, _: Reader, Query(period): Query<Period>) -> Resu
     let today = (Stamp::now() + offset).0.date_naive();
     let first = today - TimeDelta::days(days - 1);
     let start = Stamp(first.and_time(chrono::NaiveTime::MIN).and_utc()) - offset;
-    let daily = |counted: &[(String, String, Counts)]| -> Vec<Day> {
-        let mut counted = counted.iter().peekable();
-        (0..days)
-            .map(|i| {
-                let date = (first + TimeDelta::days(i)).to_string();
-                let counts = counted.next_if(|(_, day, _)| *day == date).map(|(_, _, c)| *c).unwrap_or_default();
-                Day { date, counts }
-            })
-            .collect()
-    };
-    // Rows of an app, a day and its counts; `app_name` is how the table names the app.
-    let counted = |table: &str, app_name: &str| {
-        app.db.all(
-            &format!(
-                "SELECT {app_name} AS app, date(hour, ?1 || ' minutes') AS day, sum(calls), sum(input), sum(cached), sum(output)
-                 FROM {table} WHERE hour >= ?2 GROUP BY app, day ORDER BY app, day"
-            ),
-            params![tz, start],
-            |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, Counts::read(r, 2)?)),
-        )
-    };
+    let counted = app.db.all(
+        "SELECT app, date(hour, ?1 || ' minutes') AS day, sum(calls), sum(input), sum(cached), sum(output)
+         FROM call_hours WHERE hour >= ?2 GROUP BY app, day ORDER BY app, day",
+        params![tz, start],
+        |r| Ok((r.get::<_, String>(0)?, r.get::<_, String>(1)?, Counts::read(r, 2)?)),
+    )?;
+    let dates: Vec<String> = (0..days).map(|i| (first + TimeDelta::days(i)).to_string()).collect();
     let containers = app.docker.list().await.unwrap_or_default();
     let title = |name: &str| containers.iter().find(|c| c.name() == name).map_or(name.into(), |c| c.title().into());
-    let apps: Vec<_> = counted("app_hours", "app")?
+    let apps: Vec<AppShare> = counted
         .chunk_by(|a, b| a.0 == b.0)
-        .map(|rows| AppShare { app: title(&rows[0].0), days: daily(rows) })
+        .map(|rows| {
+            let name = title(&rows[0].0);
+            let mut rows = rows.iter().peekable();
+            let days = dates
+                .iter()
+                .map(|date| Day {
+                    date: date.clone(),
+                    counts: rows.next_if(|(_, day, _)| day == date).map(|(_, _, c)| *c).unwrap_or_default(),
+                })
+                .collect();
+            AppShare { app: name, days }
+        })
         .collect();
-    let days = daily(&counted("model_hours", "''")?);
+    let days: Vec<Day> = dates
+        .iter()
+        .enumerate()
+        .map(|(i, date)| Day { date: date.clone(), counts: apps.iter().map(|a| a.days[i].counts).sum() })
+        .collect();
     let mut failures = app.db.all(
         "SELECT app, tool, reason, sum(count) FROM tool_failures WHERE hour >= ? GROUP BY app, tool, reason ORDER BY sum(count) DESC, reason",
         [start],

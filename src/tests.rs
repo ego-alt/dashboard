@@ -14,7 +14,6 @@ use rusqlite::params;
 use serde_json::{Value, json};
 use tower::ServiceExt;
 
-use crate::App;
 use crate::auth::User;
 use crate::config::Config;
 use crate::docker::State as Health;
@@ -23,6 +22,7 @@ use crate::secrets::totp_now;
 use crate::server::router;
 use crate::stamp::Stamp;
 use crate::uptime::{record, strips, tidy};
+use crate::{App, db};
 
 const PASSWORD: &str = "hunter2-secret";
 
@@ -701,7 +701,7 @@ async fn a_device_reports_itself() {
     assert_eq!(root.get("/devices").await.json()[0]["online"], false);
 
     let mut mac = home.visitor().with("authorization", format!("Bearer {key}"));
-    let hour = |calls| json!({"model": "qwen", "hour": Stamp::now().hour().iso(), "calls": calls, "input": 100, "cached": 80, "output": 10});
+    let hour = |calls| json!({"model": "qwen", "app": "other", "hour": Stamp::now().hour().iso(), "calls": calls, "input": 100, "cached": 80, "output": 10});
     let report = |calls| {
         json!({
             "metrics": {"cpu_percent": 12.5}, "services": [{"name": "splash", "state": "up"}],
@@ -821,29 +821,75 @@ async fn a_device_does_what_its_apps_allow() {
 }
 
 #[tokio::test]
-async fn apps_report_their_own_calls() {
+async fn calls_are_counted_by_app_where_the_model_answers() {
     let home = Home::new().await;
     let mut root = home.admin().await;
     home.docker.put("/containers/json", json!([container("library", "running", "Up", json!({"homehub.name": "Library"}))]));
-    let call = json!({"app": "library", "input": 100, "cached": 80, "output": 10});
-    assert_eq!(home.visitor().json("/models/calls", call.clone()).await.status, 401);
-    assert_eq!(home.visitor().with("x-internal-auth", "no").json("/models/calls", call.clone()).await.status, 401);
+    let key = root.json("/devices", json!({"name": "mini"})).await.json()["key"].as_str().unwrap().to_string();
+    let mut mini = home.visitor().with("authorization", format!("Bearer {key}"));
+    let hour = Stamp::now().hour().iso();
+    let row = |app: &str, calls: u32| json!({"model": "qwen", "app": app, "hour": hour, "calls": calls, "input": 100, "cached": 80, "output": 10});
     for _ in 0..2 {
-        assert_eq!(home.visitor().with("x-internal-auth", "s3cret").json("/models/calls", call.clone()).await.status, 200);
+        let usage = json!({"services": [], "usage": [row("library", 2), row("大鵰 terminal", 3), row("other", 1)]});
+        assert_eq!(mini.json("/devices/report", usage).await.status, 200);
     }
     let usage = root.get("/models/usage?days=1").await.json();
-    let today = json!({"date": Utc::now().date_naive().to_string(), "calls": 2, "input": 200, "cached": 160, "output": 20});
-    assert_eq!(usage["apps"], json!([{"app": "Library", "days": [today]}]));
+    let today =
+        |calls| json!([{"date": Utc::now().date_naive().to_string(), "calls": calls, "input": 100, "cached": 80, "output": 10}]);
+    assert_eq!(
+        usage["apps"],
+        json!([{"app": "Library", "days": today(2)}, {"app": "other", "days": today(1)}, {"app": "大鵰 terminal", "days": today(3)}])
+    );
+    assert_eq!(usage["days"][0]["calls"], 6);
     assert_eq!(usage["prices"].as_array().unwrap().len(), 3);
+}
 
-    let mut agent = home.visitor().with("x-internal-auth", "s3cret");
-    let made = json!({"app": "terminal", "hours": [{"hour": Utc::now().to_rfc3339(), "calls": 3, "input": 30, "cached": 20, "output": 6}]});
-    assert_eq!(home.visitor().json("/models/hours", made.clone()).await.status, 401);
-    for _ in 0..2 {
-        assert_eq!(agent.json("/models/hours", made.clone()).await.status, 200);
-    }
-    let apps = root.get("/models/usage?days=1").await.json()["apps"].clone();
-    assert_eq!((&apps[1]["app"], &apps[1]["days"][0]["calls"]), (&json!("terminal"), &json!(3)));
+#[test]
+fn the_old_totals_fold_into_calls_by_app() {
+    let files = tempfile::tempdir().unwrap();
+    let path = files.path().join("home.db");
+    let old = rusqlite::Connection::open(&path).unwrap();
+    old.execute_batch(
+        "CREATE TABLE devices (id INTEGER PRIMARY KEY, name TEXT);
+         INSERT INTO devices VALUES (1, 'mini');
+         CREATE TABLE model_hours (device_id INTEGER, model TEXT, hour DATETIME, calls INTEGER, input INTEGER, cached INTEGER, output INTEGER);
+         CREATE TABLE app_hours (app TEXT, hour DATETIME, calls INTEGER, input INTEGER, cached INTEGER, output INTEGER);
+         INSERT INTO model_hours VALUES (1, 'qwen', '2026-12-30 10:00:00', 10, 1000, 800, 100), (1, 'qwen', '2026-12-30 11:00:00', 4, 400, 0, 40);
+         INSERT INTO app_hours VALUES ('library', '2026-12-30 10:00:00', 3, 300, 200, 30), ('tapes', '2026-12-30 11:00:00', 4, 400, 0, 40),
+             ('situation', '2026-12-30 12:00:00', 1, 10, 0, 1);",
+    )
+    .unwrap();
+    drop(old);
+    let db = db::Db::open(&path).unwrap();
+    let rows = db
+        .all("SELECT app, hour, calls, input, cached, output FROM call_hours ORDER BY hour, app", [], |r| {
+            Ok((
+                r.get::<_, String>(0)?,
+                r.get::<_, String>(1)?[11..13].to_string(),
+                r.get::<_, i64>(2)?,
+                r.get::<_, i64>(3)?,
+                r.get::<_, i64>(4)?,
+                r.get::<_, i64>(5)?,
+            ))
+        })
+        .unwrap();
+    let row = |app: &str, hour: &str, c, i, k, o| (app.to_string(), hour.to_string(), c, i, k, o);
+    assert_eq!(
+        rows,
+        [
+            row("library", "10", 3, 300, 200, 30),
+            row("other", "10", 7, 700, 600, 70),
+            row("tapes", "11", 4, 400, 0, 40),
+            row("situation", "12", 1, 10, 0, 1)
+        ]
+    );
+    assert!(
+        db.get("SELECT 1 FROM sqlite_master WHERE name IN ('app_hours', 'model_hours')", [], |r| r.get::<_, i64>(0))
+            .unwrap()
+            .is_none()
+    );
+    drop(db);
+    db::Db::open(&path).unwrap();
 }
 
 #[tokio::test]

@@ -624,14 +624,14 @@ async def test_homehub_status(config, backend, fake):
 async def test_homehub_usage(config, backend, fake):
     day = {"date": "2026-12-25", "calls": 10, "input": 1000, "cached": 0, "output": 50}
     fake.on("GET", "dashboard", r"/models/usage")(lambda r, m: httpx.Response(200, json={
-        "days": [day, day], "apps": [{"app": "Library", "days": [day]}], "tools": [
+        "days": [day, day], "apps": [{"app": "Library", "days": [day]}, {"app": "other", "days": [day]}], "tools": [
             {"app": "chat", "tool": "web_search", "calls": 9, "failed": 0, "refused": 0, "scheduled": 4, "reasons": []},
             {"app": "chat", "tool": "web_fetch_file", "calls": 5, "failed": 3, "refused": 1, "scheduled": 0,
              "reasons": [{"reason": "The link answered 404.", "count": 3}]}]}))
     err, text = await run(config, backend, "homehub_usage", days=2)
     assert text.splitlines() == [
         "All model calls: 20 calls, 2,000 tokens in, 100 out", "  Library: 10 calls, 1,000 tokens in, 50 out",
-        "  not reported by any app: 10 calls, 1,000 tokens in, 50 out", "Tools, those that failed most first:",
+        "  other: 10 calls, 1,000 tokens in, 50 out", "Tools, those that failed most first:",
         "  chat · web_fetch_file: 5 calls, 3 failed, 1 refused. Why: 3× The link answered 404.",
         "  chat · web_search: 9 calls, 4 more in scheduled jobs"]
     assert fake.last().url.params["days"] == "2"
