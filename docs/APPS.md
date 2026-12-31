@@ -73,14 +73,6 @@ What every app owes the stack:
 7. **Keep its data in `instance/`**, git-ignored (mounted at `data`), and nothing that can't be rebuilt anywhere else. The nightly backup finds it by this rule alone: the whole folder is backed up, and every `*.db` in it (SQLite) is first copied with the online backup and checked. Put what can be rebuilt in a folder named `cache`, `thumbs` or `covers`, which it skips. (The dashboard, being the stack, keeps its own in `data/`.)
 8. **Look like itself, by the shared rules** in [design.md](design.md): its own theme and tokens, the shared principles and stylesheet rules.
 
-Where the apps stand:
-
-| | Signs people in by the header | On its own |
-|---|---|---|
-| Calendar, Library | yes | its own sign-in |
-| Tapes | yes | **open**: one local user, for development |
-| Situation | reads it only to keep each person's forecast answers | refuses whatever lacks `X-Internal-Auth` once the secret is set, open without it |
-
 ## Phone apps
 
 An Android app joins the same way, without a `Dockerfile`:
@@ -150,12 +142,3 @@ An app that serves models of its own (Speech does) lists them in its health answ
 Monitor → Models counts calls where they're answered. Splash's meter (`meter.py` in its folder) passes every call through and counts its tokens by model, hour and the app named in its `X-Home-App` header, percent-encoded; a call without one counts as `other`. The device's reporter sends those counts with its report. An app only sets the header: those using `llm-caller` send it by themselves. Claude's prices for the comparison are in `src/routes/models.rs`, with the date they were read.
 
 An app whose model uses tools can post what they did to `/models/tools`: its `app`, and `hours`, the totals for each `tool` and `hour` (`calls`, `failed`, `refused`, `timed`, `ms`, and `scheduled` for those made in jobs). An hour sent again replaces the one before. Send the counts only, never what a tool was asked.
-
-## Capture
-
-Capture, the Android app in the `doc-scanner` repo, is the phone's way into the stack: scans today, conversations next. It isn't a store, and follows four rules:
-
-1. **Everything lands in an owner**: the app that owns that kind of thing, like Calendar for receipts. There's no general inbox. Until an owner exists, an item leaves through the phone's share sheet.
-2. **Apps say what they accept** in `homestack.toml`, so a new destination needs no Capture update (planned).
-3. **Models live with the owner.** Capture does only what must happen on the phone: edges, a date, a live draft of the words.
-4. **Nothing is lost on the way**: an item stays on the phone until its owner confirms it (planned, with recordings).
