@@ -139,7 +139,7 @@ Pick one existing version as the model and match it; never build a second.
 
 ## Stylesheet rules
 
-Each Flask app (calendar, library, situation, tapes) has:
+Each web app but the dashboard (calendar, library, situation, tapes) has:
 
 - **`tokens.css`**: every size and colour it uses (spacing, corners, type, fonts, motion, colours), with its own values;
 - **`controls.css`**: its one definition of buttons and inputs;
@@ -160,7 +160,7 @@ The dashboard (React with Tailwind) keeps the same colour role names in its glob
 1. **No raw sizes or colours outside `tokens.css`.** That includes letter-spacing, line heights and the finger-target size: a short scale of each, so values a hair apart (0.08em beside 0.1em) can't creep in, and one rule for a small control's larger tap area rather than one per control. `tokens.css` also sets `color-scheme` to the theme's (dark or light), so what the browser draws itself (date pickers, open dropdowns, scrollbars, autofill, a search field's ×) matches.
    - Stylesheets use `var(--text-*)`, `var(--space-*)` and `var(--color-*)`.
    - Relative sizes (`em`, `%`) are fine for things sized to the text around them.
-   - Each app's `tests/test_style_tokens.py` fails on a raw font size outside `tokens.css`.
+   - Each app's style test fails on a raw font size outside `tokens.css`: `tests/test_style_tokens.py`, or `rust/tests/style_tokens.rs` in Tapes.
 2. **At most five type sizes and two typefaces.**
    - Sizes are tokens named `--text-xs`, `-sm`, `-base`, `-lg` and `-xl`, with the app's own values, no two a pixel apart. The test fails above five.
    - Text an app doesn't own (a book's own styles in the reader) keeps its sizes.
@@ -227,5 +227,5 @@ Apps' own roles:
 |---|---|---|---|---|---|
 | Calendar | 11 | 14 | 16 | 20 | 32 |
 | Library | 12 | 14 | 16 | 20 | 24 |
-| Tapes | 12 | 14 | 16 | 20 | 24 |
+| Tapes | 12 | 14 | 16 | 20 | 22 |
 | Situation | 11 | 13 | 15 | 17 | 24 |

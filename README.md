@@ -52,7 +52,7 @@ The Pi is the **hub**: the front door and the record of what runs where. It's a 
 
 Only the glue between standard parts is written here: nginx is the front door, GitHub Actions and `scripts/deploy.sh` deploy, Docker and launchd run things, restic backs up, and Tailscale is the network. Scheduling, failover and clustering are never built here; if they're needed, move to a tool that has them (Komodo is the closest, but can't use a Mac's GPU; Nomad is mainly a scheduler; Kubernetes is more work than the apps).
 
-Where it falls short today: the Pi has its own deploy script instead of the reporter; **Deploy now** on a Mac doesn't wait for checks, test health or roll back; and the dashboard's `.env` holds the model's IP address. Each is a ticket.
+Where it falls short today: the Pi has its own deploy script instead of the reporter; **Deploy now** on a Mac doesn't wait for checks, test health or roll back; and the dashboard's `.env` holds the model's IP address.
 
 ## Adding to it
 

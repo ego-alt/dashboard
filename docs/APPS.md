@@ -12,9 +12,9 @@ This page is about web apps on the Pi first, then [phone apps](#phone-apps) and 
 
    | File | What it's for |
    |---|---|
-   | `Dockerfile` | At the root. It serves HTTP on the manifest's port, and holds how the app starts: the command, any migrations, a `HEALTHCHECK`. For a Python app, start from Library's: only the code is sent on an ordinary push, everything is compiled beforehand, and the check, which runs all day, doesn't start Python. |
+   | `Dockerfile` | At the root. It serves HTTP on the manifest's port, and holds how the app starts: the command, any migrations, a `HEALTHCHECK`. Start from one in the same language: Situation's or Tapes' for Rust (one binary, built in a stage of its own), Library's for Python (only the code is sent on an ordinary push, and the check, which runs all day, doesn't start Python). |
    | `homestack.toml` | [What the app is and needs](#homestacktoml). |
-   | `.github/workflows/ci.yml` | Its tests; only commits that pass are deployed. Give it an `image` job like the library's, which publishes `ghcr.io/<owner>/<repo>:<commit>`. Without one the Pi builds the image itself, which is slow and heavy on it. |
+   | `.github/workflows/ci.yml` | Its tests; only commits that pass are deployed. Give it an `image` job like the library's, which publishes `ghcr.io/<owner>/<repo>:<commit>`: the Pi only pulls images. (Without one the deploy script still builds the image on the Pi, which is slow and heavy on it.) |
 
 2. Push it to GitHub under the stack's account. A private repo needs a `DEPLOY_GITHUB_TOKEN` that can read it ([OPERATIONS.md](OPERATIONS.md#install)).
 3. In the dashboard, **Deploy → Add an app**, and pick it. A checklist says what's missing.
@@ -52,7 +52,7 @@ The rules are in `src/manifest.rs` for the Deploy tab and `scripts/stack_manifes
 
 What the stack gives every app:
 
-- **Sign-in.** nginx lets a request through only with a dashboard session (or a dashboard API token, for native apps), and adds `X-Forwarded-User`: who it is. Which apps a user may open will be decided here too (a ticket), so apps never need to know.
+- **Sign-in.** nginx lets a request through only with a dashboard session (or a dashboard API token, for native apps), and adds `X-Forwarded-User`: who it is. Which apps a user may open would be decided here too, so apps never need to know.
 - **Signed out.** When the session ends, nginx answers the page's requests with a 401 and `X-Signed-Out: 1`, and a full page load goes to the dashboard's sign-in.
 - **Its own path:** `/<name>/` (or its `path`), with the prefix removed before the request reaches the app and passed as `X-Forwarded-Prefix`. `APPLICATION_ROOT` is set to `/<name>` (in Flask, `ProxyFix(x_prefix=1)` makes `url_for` use it).
 - **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, `INTERNAL_AUTH_SECRET` (empty until the Pi's `.env` sets it), `DASHBOARD_URL` (the dashboard on the stack's own network), and anything under `[env]`.
@@ -68,7 +68,7 @@ What every app owes the stack:
 2. **Fail safe on its own.** Without the header (run outside the stack, or reached directly) an app has its own sign-in, or refuses. It is never open to whoever reaches it.
 3. **Answer the health path** without signing in, and only when it can do its job.
 4. **Build every link from the prefix.** Never assume the app is at `/`.
-5. **Notice being signed out.** A 401 with `X-Signed-Out` keeps what was being saved on the page and offers to sign in again (the Flask apps share `signed_out.js` for this, copied byte for byte).
+5. **Notice being signed out.** A 401 with `X-Signed-Out` keeps what was being saved on the page and offers to sign in again (the apps share `signed_out.js` for this, copied byte for byte).
 6. **Send times with their zone** (`2026-11-08T03:59:44+00:00`), for the browser to show in the viewer's zone. A wall-clock time someone typed (a diary entry at 12:30) is sent as written.
 7. **Keep its data in `instance/`**, git-ignored (mounted at `data`), and nothing that can't be rebuilt anywhere else. The nightly backup finds it by this rule alone: the whole folder is backed up, and every `*.db` in it (SQLite) is first copied with the online backup and checked. Put what can be rebuilt in a folder named `cache`, `thumbs` or `covers`, which it skips. (The dashboard, being the stack, keeps its own in `data/`.)
 8. **Look like itself, by the shared rules** in [design.md](design.md): its own theme and tokens, the shared principles and stylesheet rules.
@@ -78,7 +78,7 @@ Where the apps stand:
 | | Signs people in by the header | On its own |
 |---|---|---|
 | Calendar, Library | yes | its own sign-in |
-| Tapes | yes | **open**: one local user, for development (a ticket) |
+| Tapes | yes | **open**: one local user, for development |
 | Situation | reads it only to keep each person's forecast answers | refuses whatever lacks `X-Internal-Auth` once the secret is set, open without it |
 
 ## Phone apps
