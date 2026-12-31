@@ -110,7 +110,7 @@ It starts without apps: those come from the Deploy tab, once the [deploy script 
 - **Settings** are in `.env`, each explained in [`.env.example`](.env.example).
 - **Data** is in `data/`, owned by uid 10001.
 - **Accounts from the command line:** `docker compose exec dashboard dashboard <command>`, with `create-admin`, `create-user`, `passwd` (each followed by a username) or `list-users`.
-- **Away from home:** the Pi is on Tailscale. Its certificate is self-signed, so browsers warn unless the device trusts it.
+- **Away from home:** the Pi is on Tailscale. Its certificate is self-signed, so browsers warn unless the device trusts it. Phones use `https://raspberrypi.tail4dd650.ts.net:8443`, Tailscale's own certificate, set up once with `sudo tailscale serve --bg --https=8443 http://127.0.0.1:8081`: Tailscale encrypts the request and nginx takes it on its loopback port, so it isn't encrypted twice.
 
 ## Documents
 
