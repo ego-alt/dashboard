@@ -33,6 +33,7 @@ port = 8000                      # what the container listens on (default 8000)
 health = "/healthz"              # answers 2xx when the app is up (default /healthz)
 data = "/app/instance"           # a folder kept across deploys: <repo>/instance/ on the Pi
 folders = ["books"]              # shared folders it uses, each at /data/<folder>
+files = ["books"]                # of those, the ones nginx hands out on links the app signs
 path = "music"                   # its address, when it isn't the repo's name
 
 [env]                            # more environment; "${VAR}" reads the dashboard's .env
@@ -57,6 +58,7 @@ What the stack gives every app:
 - **Environment:** `APPLICATION_ROOT`, `AUTH_PROXY_HEADER=X-Forwarded-User`, `INTERNAL_AUTH_SECRET` (empty until the Pi's `.env` sets it), `DASHBOARD_URL` (the dashboard on the stack's own network), and anything under `[env]`.
 - **A secret with the user header.** nginx and `mcp` send `X-Internal-Auth: <INTERNAL_AUTH_SECRET>` alongside `X-Forwarded-User` (nginx renders it from `nginx/templates/` into a tmpfs at start).
 - **Notifications** to everyone's phone, through the Home stack phone app, which collects what's new every quarter of an hour and shows each under the app it opens. `POST $DASHBOARD_URL/notify/send` with `X-Internal-Auth` and `{"app", "title", "body", "url", "tag"}`: `url` is a path on this site (`/situation/`), and a later one with the same `tag` replaces the last on the phone. Send only what can't wait: everything sent is listed under **Settings → Notifications**, with when each phone last checked.
+- **Files straight from disk.** A shared folder listed under `files` is served by nginx at `/<path>/files/<folder>/<file>?v=<version>&s=<signature>`, with no sign-in round trip and kept by the browser for good. The app makes the links: `s` is the MD5 of `"/<path>/files/<folder>/<file> <version> <INTERNAL_AUTH_SECRET>"` (the path as nginx decodes it), base64url without padding, and `v` changes whenever the file does. A link works for whoever holds it, so give them only to people who may have the file.
 - **Deploys, rollbacks and backups** ([OPERATIONS.md](OPERATIONS.md)), websockets, and uploads of up to 2 GB.
 - **API tokens** for clients that can't hold a session cookie, like phone apps and assistants. One is made in **Settings → API tokens** and sent as `Authorization: Bearer <token>`. It works for the apps like a browser session. In the dashboard itself it reaches only phone-app updates and, for an admin, what the MCP server reads: `/stack/status`, `/stack/logs` and `/models/usage`.
 

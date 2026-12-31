@@ -69,6 +69,18 @@ def test_render_compose_and_routes(tmp_path):
     assert "services: {}" in (state_dir / "generated" / "compose.apps.yml").read_text()
 
 
+def test_signed_files_come_straight_from_the_folder(tmp_path):
+    """A file the app signed is sent by nginx from the shared folder, with no sign-in, and
+    only on a signature made with the stack's secret."""
+    routes = stack_render.nginx_locations(
+        "tapes", stack_manifest.parse('title = "Tapes"\npath = "music"\nfolders = ["music"]\nfiles = ["music"]'))
+    block = routes.split("location ^~ /music/files/music/ {", 1)[1].split("\n}", 1)[0]
+    assert "alias              /data/music/;" in block
+    assert 'secure_link_md5    "$uri $arg_v $internal_auth";' in block
+    assert "return 403;" in block and "auth_request" not in block
+    assert "files/" not in stack_render.nginx_locations("situation", stack_manifest.parse('title = "Situation"'))
+
+
 def test_an_app_runs_only_where_its_folders_are(tmp_path, capsys):
     stack, state_dir = tmp_path / "stack", tmp_path / "state"
     (state_dir / "apps").mkdir(parents=True)

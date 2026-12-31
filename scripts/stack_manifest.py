@@ -26,6 +26,8 @@ homestack.toml (everything but `title` is optional):
                                      # (on the Pi: <stack>/<name>/instance)
     folders = ["books"]              # the device's shared folders it uses, each at /data/<folder>;
                                      # it runs only where they are (FOLDER_BOOKS in the device's .env)
+    files = ["books"]                # of those, the ones nginx hands out on links the app signs:
+                                     # /<path>/files/<folder>/<file>?v=…&s=…, straight from disk
     path = "music"                   # its address, when it isn't the repo's name
 
     [env]                            # extra environment; "${VAR}" reads the Pi's .env
@@ -106,6 +108,9 @@ def parse(text: str) -> dict:
     folders = raw.get("folders", [])
     if not isinstance(folders, list) or not all(isinstance(f, str) and _FOLDER.match(f) for f in folders):
         raise ManifestError('folders must be a list of names, like ["books"].')
+    files = raw.get("files", [])
+    if not isinstance(files, list) or not all(isinstance(f, str) and f in folders for f in files):
+        raise ManifestError('files must be a list of the folders it uses, like ["books"].')
     path = raw.get("path", "")
     if not isinstance(path, str) or (path and name_problem(path)):
         raise ManifestError("path must be lowercase letters, digits and dashes, and not one the stack uses.")
@@ -131,6 +136,7 @@ def parse(text: str) -> dict:
         "health": health,
         "data": data,
         "folders": folders,
+        "files": files,
         "path": path,
         "env": {k: str(v) for k, v in env.items()},
     }

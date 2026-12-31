@@ -1,9 +1,9 @@
 {
   "manifests": [
-    {"toml": "title = \"X\"\n", "reads": {"title": "X", "kind": "web", "package": "", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "path": "", "env": {}}},
-    {"toml": "title = \" Situation \"\ndescription = \"World news\"\nicon = \"art/icon.svg\"\naccent = \"#FFB020\"\nport = 80\nhealth = \"/up\"\ndata = \"/app/instance\"\nfolders = [\"books\", \"comics\"]\npath = \"world\"\n[env]\nTOPIC = \"${TOPIC}\"\nEVERY = 15\n", "reads": {"title": "Situation", "kind": "web", "package": "", "description": "World news", "icon": "art/icon.svg", "accent": "#ffb020", "port": 80, "health": "/up", "data": "/app/instance", "folders": ["books", "comics"], "path": "world", "env": {"TOPIC": "${TOPIC}", "EVERY": "15"}}},
-    {"toml": "title = \"Scanner\"\nkind = \"Android\"\npackage = \"com.scanner.app\"\n", "reads": {"title": "Scanner", "kind": "android", "package": "com.scanner.app", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "path": "", "env": {}}},
-    {"toml": "title = \"X\"\npackage = \"ignored\"\n", "reads": {"title": "X", "kind": "web", "package": "", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "path": "", "env": {}}},
+    {"toml": "title = \"X\"\n", "reads": {"title": "X", "kind": "web", "package": "", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "files": [], "path": "", "env": {}}},
+    {"toml": "title = \" Situation \"\ndescription = \"World news\"\nicon = \"art/icon.svg\"\naccent = \"#FFB020\"\nport = 80\nhealth = \"/up\"\ndata = \"/app/instance\"\nfolders = [\"books\", \"comics\"]\nfiles = [\"books\"]\npath = \"world\"\n[env]\nTOPIC = \"${TOPIC}\"\nEVERY = 15\n", "reads": {"title": "Situation", "kind": "web", "package": "", "description": "World news", "icon": "art/icon.svg", "accent": "#ffb020", "port": 80, "health": "/up", "data": "/app/instance", "folders": ["books", "comics"], "files": ["books"], "path": "world", "env": {"TOPIC": "${TOPIC}", "EVERY": "15"}}},
+    {"toml": "title = \"Scanner\"\nkind = \"Android\"\npackage = \"com.scanner.app\"\n", "reads": {"title": "Scanner", "kind": "android", "package": "com.scanner.app", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "files": [], "path": "", "env": {}}},
+    {"toml": "title = \"X\"\npackage = \"ignored\"\n", "reads": {"title": "X", "kind": "web", "package": "", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "files": [], "path": "", "env": {}}},
     {"toml": "port = 80\n"},
     {"toml": "title = \"\"\n"},
     {"toml": "title = \n"},
@@ -21,6 +21,9 @@
     {"toml": "title = \"X\"\nfolders = [5]\n"},
     {"toml": "title = \"X\"\nfolders = [\"../etc\"]\n"},
     {"toml": "title = \"X\"\nfolders = [\"\"]\n"},
+    {"toml": "title = \"X\"\nfiles = [\"books\"]\n"},
+    {"toml": "title = \"X\"\nfolders = [\"books\"]\nfiles = \"books\"\n"},
+    {"toml": "title = \"X\"\nfolders = [\"books\"]\nfiles = [\"comics\"]\n"},
     {"toml": "title = \"X\"\npath = \"a/b\"\n"},
     {"toml": "title = \"X\"\npath = \"admin\"\n"},
     {"toml": "title = \"X\"\npath = 5\n"},

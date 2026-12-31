@@ -50,6 +50,8 @@ pub struct Manifest {
     pub data: Option<String>,
     /// The device's shared folders it uses, each at /data/<folder>.
     pub folders: Vec<String>,
+    /// Of those, the ones nginx hands out on links the app signs.
+    pub files: Vec<String>,
     /// Its address, when that isn't the repo's name.
     pub path: String,
     pub env: BTreeMap<String, String>,
@@ -109,6 +111,11 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
         Some(list) => list.as_array().and_then(|l| l.iter().map(folder).collect()),
     };
     let folders: Vec<String> = folders.ok_or("folders must be a list of names, like [\"books\"].")?;
+    let files = match raw.get("files") {
+        None => Some(vec![]),
+        Some(list) => list.as_array().and_then(|l| l.iter().map(|f| folder(f).filter(|f| folders.contains(f))).collect()),
+    };
+    let files: Vec<String> = files.ok_or("files must be a list of the folders it uses, like [\"books\"].")?;
     let path = raw.get("path").map_or(Some(""), Value::as_str).filter(|p| p.is_empty() || name_problem(p).is_none());
     let path = path.ok_or("path must be lowercase letters, digits and dashes, and not one the stack uses.")?;
     let icon = word("icon", "");
@@ -136,6 +143,7 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
         health,
         data: data.flatten(),
         folders,
+        files,
         path: path.into(),
         env,
     })

@@ -96,6 +96,24 @@ def compose_yaml(apps: list[tuple[dict, dict]], folders: dict[str, str], stack_d
     return "\n".join(lines)
 
 
+def file_locations(path: str, folders: list[str]) -> str:
+    """The shared folders an app hands out: a file on a link the app signed, sent from disk by
+    nginx with no sign-in round trip, and kept by the browser for good (the link names the
+    file's version). The signature is md5 of "<path> <v> <INTERNAL_AUTH_SECRET>", base64url."""
+    return "".join(f"""
+location ^~ /{path}/files/{f}/ {{
+    secure_link        $arg_s;
+    secure_link_md5    "$uri $arg_v $internal_auth";
+    if ($secure_link = "") {{
+        return 403;
+    }}
+    alias              /data/{f}/;
+    add_header         Cache-Control "public, max-age=31536000, immutable";
+    add_header         X-Content-Type-Options "nosniff";
+}}
+""" for f in folders)
+
+
 def nginx_locations(name: str, m: dict) -> str:
     var = "$app_" + name.replace("-", "_")
     path = m["path"] or name
@@ -141,7 +159,7 @@ location /{path}/ {{
     proxy_read_timeout      600s;
     proxy_send_timeout      600s;
 }}
-"""
+""" + file_locations(path, m["files"])
 
 
 def render(state_dir: pathlib.Path = STATE_DIR, stack_dir: pathlib.Path = STACK_DIR) -> bool:
