@@ -162,7 +162,7 @@ The dashboard (React with Tailwind) keeps the same colour role names in its glob
    - Relative sizes (`em`, `%`) are fine for things sized to the text around them.
    - Each app's style test fails on a raw font size outside `tokens.css`: `tests/test_style_tokens.py`, or `rust/tests/style_tokens.rs` in Tapes.
 2. **At most five type sizes and two typefaces.**
-   - Sizes are tokens named `--text-xs`, `-sm`, `-base`, `-lg` and `-xl`, with the app's own values, no two a pixel apart. The test fails above five.
+   - Sizes are tokens named `--text-xs`, `-sm`, `-base`, `-lg` and `-xl`, with the app's own values, no two a pixel apart. The test fails above five. Tapes keeps four, without `-xl`, and its test fails above four.
    - Text an app doesn't own (a book's own styles in the reader) keeps its sizes.
 3. **One spacing scale and one set of corners** per app, as tokens.
 4. **One button definition per app**, in `controls.css`: a main action, a quiet one and bare words. Nothing else restyles them; a component may only place or size one.
@@ -227,5 +227,5 @@ Apps' own roles:
 |---|---|---|---|---|---|
 | Calendar | 11 | 14 | 16 | 20 | 32 |
 | Library | 12 | 14 | 16 | 20 | 24 |
-| Tapes | 12 | 14 | 16 | 20 | 22 |
+| Tapes | 12 | 14 | 16 | 20 | – |
 | Situation | 11 | 13 | 15 | 17 | 24 |
