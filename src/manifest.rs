@@ -128,7 +128,7 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
     let dark = format!("accent {accent} is too dark to see on the tile; pick a lighter colour.");
     must(accent.is_empty() || contrast(&accent, TILE) >= 3.0, &dark)?;
     let memory = raw.get("memory").map(|m| m.as_integer().filter(|m| (64..=65536).contains(m)));
-    must(memory != Some(None), "memory must be a number of MB between 64 and 65536, like 768.")?;
+    let memory = memory.map(|m| m.ok_or("memory must be a number of MB between 64 and 65536, like 768.")).transpose()?;
     let env = match raw.get("env") {
         None => Table::new(),
         Some(Value::Table(t)) => t.clone(),
@@ -149,7 +149,7 @@ pub fn parse(text: &str) -> Result<Manifest, String> {
         folders,
         files,
         path: path.into(),
-        memory: memory.flatten(),
+        memory,
         env,
     })
 }
