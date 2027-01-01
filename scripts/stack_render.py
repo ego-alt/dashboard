@@ -72,6 +72,7 @@ def compose_yaml(apps: list[tuple[dict, dict]], folders: dict[str, str], stack_d
             f"    image: {n}:dev",
             f"    container_name: {n}",
             "    restart: unless-stopped",
+            *([f"    mem_limit: {m['memory']}m"] if m["memory"] else []),
             "    env_file:",
             f"      - path: {json.dumps(str(stack_dir / n / '.env'))}",
             "        required: false",

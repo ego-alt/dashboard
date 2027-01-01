@@ -21,6 +21,7 @@ data = "/app/instance"           # kept across deploys: <repo>/instance/ on the 
 folders = ["books"]              # shared folders, each at /data/<folder>
 files = ["books"]                # of those, what nginx serves on signed links
 path = "music"                   # its address, when it isn't the repo's name
+memory = 768                     # MB the container may use; default no ceiling
 
 [env]                            # "${VAR}" reads the dashboard's .env
 FETCH_EVERY_MINUTES = "15"

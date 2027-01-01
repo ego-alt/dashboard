@@ -1,9 +1,9 @@
 {
   "manifests": [
-    {"toml": "title = \"X\"\n", "reads": {"title": "X", "kind": "web", "package": "", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "files": [], "path": "", "env": {}}},
-    {"toml": "title = \" Situation \"\ndescription = \"World news\"\nicon = \"art/icon.svg\"\naccent = \"#FFB020\"\nport = 80\nhealth = \"/up\"\ndata = \"/app/instance\"\nfolders = [\"books\", \"comics\"]\nfiles = [\"books\"]\npath = \"world\"\n[env]\nTOPIC = \"${TOPIC}\"\nEVERY = 15\n", "reads": {"title": "Situation", "kind": "web", "package": "", "description": "World news", "icon": "art/icon.svg", "accent": "#ffb020", "port": 80, "health": "/up", "data": "/app/instance", "folders": ["books", "comics"], "files": ["books"], "path": "world", "env": {"TOPIC": "${TOPIC}", "EVERY": "15"}}},
-    {"toml": "title = \"Scanner\"\nkind = \"Android\"\npackage = \"com.scanner.app\"\n", "reads": {"title": "Scanner", "kind": "android", "package": "com.scanner.app", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "files": [], "path": "", "env": {}}},
-    {"toml": "title = \"X\"\npackage = \"ignored\"\n", "reads": {"title": "X", "kind": "web", "package": "", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "files": [], "path": "", "env": {}}},
+    {"toml": "title = \"X\"\n", "reads": {"title": "X", "kind": "web", "package": "", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "files": [], "path": "", "memory": null, "env": {}}},
+    {"toml": "title = \" Situation \"\ndescription = \"World news\"\nicon = \"art/icon.svg\"\naccent = \"#FFB020\"\nport = 80\nhealth = \"/up\"\ndata = \"/app/instance\"\nfolders = [\"books\", \"comics\"]\nfiles = [\"books\"]\npath = \"world\"\nmemory = 768\n[env]\nTOPIC = \"${TOPIC}\"\nEVERY = 15\n", "reads": {"title": "Situation", "kind": "web", "package": "", "description": "World news", "icon": "art/icon.svg", "accent": "#ffb020", "port": 80, "health": "/up", "data": "/app/instance", "folders": ["books", "comics"], "files": ["books"], "path": "world", "memory": 768, "env": {"TOPIC": "${TOPIC}", "EVERY": "15"}}},
+    {"toml": "title = \"Scanner\"\nkind = \"Android\"\npackage = \"com.scanner.app\"\n", "reads": {"title": "Scanner", "kind": "android", "package": "com.scanner.app", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "files": [], "path": "", "memory": null, "env": {}}},
+    {"toml": "title = \"X\"\npackage = \"ignored\"\n", "reads": {"title": "X", "kind": "web", "package": "", "description": "", "icon": "", "accent": "", "port": 8000, "health": "/healthz", "data": null, "folders": [], "files": [], "path": "", "memory": null, "env": {}}},
     {"toml": "port = 80\n"},
     {"toml": "title = \"\"\n"},
     {"toml": "title = \n"},
@@ -35,7 +35,10 @@
     {"toml": "title = \"X\"\nenv = \"A\"\n"},
     {"toml": "title = \"X\"\n[env]\nlower = \"1\"\n"},
     {"toml": "title = \"X\"\n[env]\n1A = \"1\"\n"},
-    {"toml": "title = \"X\"\n[env]\n\"\" = \"1\"\n"}
+    {"toml": "title = \"X\"\n[env]\n\"\" = \"1\"\n"},
+    {"toml": "title = \"X\"\nmemory = \"768m\"\n"},
+    {"toml": "title = \"X\"\nmemory = 32\n"},
+    {"toml": "title = \"X\"\nmemory = true\n"}
   ],
   "names": {"situation": true, "doc-scanner": true, "a1": true, "a": false, "1a": false, "Situation": false, "a_b": false, "a.b": false, "": false, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": true, "aaaaaaaaaaaaaaaaaaaaaaaaaaaaaaaa": false, "library": true, "users": false, "mcp": false}
 }

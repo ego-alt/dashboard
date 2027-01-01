@@ -43,7 +43,7 @@ def test_names_follow_the_shared_rule():
 def test_render_compose_and_routes(tmp_path):
     stack, state_dir = tmp_path / "stack", tmp_path / "state"
     (stack / "situation").mkdir(parents=True)
-    (stack / "situation" / "homestack.toml").write_text('title = "Situation"\nport = 5000\ndata = "/app/instance"\nicon = "icon.svg"\naccent = "#ffb020"\n')
+    (stack / "situation" / "homestack.toml").write_text('title = "Situation"\nport = 5000\ndata = "/app/instance"\nicon = "icon.svg"\naccent = "#ffb020"\nmemory = 768\n')
     (stack / "situation" / "icon.svg").write_text('<svg viewBox="0 0 24 24"><circle r="9"/></svg>')
     (state_dir / "apps").mkdir(parents=True)
     (state_dir / "apps" / "situation.json").write_text(json.dumps({"name": "situation", "repo": "ego-alt/situation"}))
@@ -54,6 +54,7 @@ def test_render_compose_and_routes(tmp_path):
     assert f'build: "{stack / "situation"}"' in compose and 'APPLICATION_ROOT: "/situation"' in compose
     assert f'"{stack / "situation" / "instance"}:/app/instance"' in compose and '"5000"' in compose
     assert 'homehub.accent: "#ffb020"' in compose
+    assert "mem_limit: 768m" in compose
     assert 'INTERNAL_AUTH_SECRET: "${INTERNAL_AUTH_SECRET:-}"' in compose          # read from the Pi's .env
     assert 'DASHBOARD_URL: "http://dashboard:8000"' in compose
     route = (state_dir / "generated" / "nginx" / "situation.locations").read_text()

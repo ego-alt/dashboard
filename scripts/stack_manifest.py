@@ -29,6 +29,7 @@ homestack.toml (everything but `title` is optional):
     files = ["books"]                # of those, the ones nginx hands out on links the app signs:
                                      # /<path>/files/<folder>/<file>?v=…&s=…, straight from disk
     path = "music"                   # its address, when it isn't the repo's name
+    memory = 768                     # MB the container may use, when it needs a ceiling
 
     [env]                            # extra environment; "${VAR}" reads the Pi's .env
     FETCH_EVERY_MINUTES = "15"
@@ -122,6 +123,9 @@ def parse(text: str) -> dict:
         raise ManifestError('accent must be a colour like "#ffb020".')
     if accent and contrast(accent, TILE_BG) < 3:
         raise ManifestError(f"accent {accent} is too dark to see on the tile; pick a lighter colour.")
+    memory = raw.get("memory")
+    if memory is not None and not (isinstance(memory, int) and not isinstance(memory, bool) and 64 <= memory <= 65536):
+        raise ManifestError("memory must be a number of MB between 64 and 65536, like 768.")
     env = raw.get("env", {})
     if not isinstance(env, dict) or not all(_ENV_KEY.match(k) for k in env):
         raise ManifestError("env keys must be UPPER_CASE names.")
@@ -138,5 +142,6 @@ def parse(text: str) -> dict:
         "folders": folders,
         "files": files,
         "path": path,
+        "memory": memory,
         "env": {k: str(v) for k, v in env.items()},
     }
